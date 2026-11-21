@@ -37,7 +37,7 @@ export function jsonResponse(body, init = {}) {
 
 /**
  * 覆盖 window.matchMedia。
- * happy-dom 默认窗口宽度 1024，`(max-width: 767px)` 不匹配（桌面端路径）。
+ * happy-dom 默认窗口宽度 1024，`(max-width: 776px)` 不匹配（桌面端路径）。
  *
  * 返回的函数用于还原；额外挂载 `change(matches)` 可手动触发媒体查询变化，
  * 以及 `listenerCount()` 用于断言监听器是否被正确清理。
@@ -74,7 +74,7 @@ export function stubMatchMedia(matches) {
 	};
 	restore.change = (next) => {
 		current = next;
-		for (const fn of [...listeners]) fn({ matches: next, media: '(max-width: 767px)' });
+		for (const fn of [...listeners]) fn({ matches: next, media: '(max-width: 776px)' });
 	};
 	restore.listenerCount = () => listeners.size;
 	return restore;

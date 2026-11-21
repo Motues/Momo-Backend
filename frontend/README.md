@@ -42,9 +42,25 @@
 
 ## 自定义样式
 
-目前可以修改评论组件的颜色，后续会推出自定义样式的功能。颜色通过设置全局变量来修改，并且支持黑暗模式：
-在 `html` / `body` 上挂 `[data-theme="dark"]` 即可，组件自带一套深色默认值（白字、深色边框、亮色链接），
-下面这些 `--momo-*` 变量只是覆盖默认值。
+目前可以修改评论组件的颜色与圆角，后续会推出更完整的自定义样式功能。它们都通过全局变量覆盖，
+并且支持黑暗模式：在 `html` / `body` 上挂 `[data-theme="dark"]` 即可，组件自带一套深色默认值
+（白字、深色边框、亮色链接），下面这些 `--momo-*` 变量只是覆盖默认值。
+
+### 颜色 / 圆角（与 Momo 站点同一套设计 token）
+
+| 变量 | 作用 |
+| --- | --- |
+| `--momo-text-color` | 文字颜色（次要文字 `--text-color-70` 由它按 70% 推导） |
+| `--momo-button-border-color` | 输入框 / 按钮 / 描边色 |
+| `--momo-button-hover-bg-color` | 悬停浅色底（别名 `--momo-button-hover-color` 同样生效） |
+| `--momo-link-color` | 链接与强调色 |
+| `--momo-verify-success-color` / `--momo-verify-success-border-color` | 无感验证「成功」 |
+| `--momo-verify-error-color` / `--momo-verify-error-border-color` | 无感验证「失败」 |
+| `--momo-radius-xs` / `--momo-radius-sm` | 圆角（默认 4px / 6px；输入框、按钮、预览框、表情面板都用 `sm`） |
+
+> 圆角等设计 token 是**与 Momo 站点同名同值**的一套，写在 `:where(:root)` 上：宿主在任何
+> `:root` / `html` / `.comment-container` 上声明同名变量都能覆盖它，也不受样式表先后顺序影响。
+> 表情面板会挂到 `document.body` 上，这些 token 挂在根节点上它才继承得到。
 
 ```css
 :root {
@@ -52,6 +68,7 @@
     --momo-button-border-color: #e5e5e5;   /* 按钮边框颜色 */
     --momo-button-hover-bg-color: #f5f5f5; /* 按钮背景颜色（hover 状态）*/
     --momo-link-color: #003b6e;            /* 链接颜色 */
+    --momo-radius-sm: 6px;                 /* 输入框 / 按钮 / 面板的圆角 */
     /* 无感验证「验证成功」的绿色（文字 / 边框），可选；默认与博主徽章同色 */
     --momo-verify-success-color: #047857;
     --momo-verify-success-border-color: rgba(4, 120, 87, 0.45);
@@ -72,6 +89,14 @@
 }
 ```
 
+### 入场动画
+
+评论区在滚动到可视区域时上浮浮现，**不需要宿主再装 AOS**：组件自带一份精简的
+`IntersectionObserver` 实现（`src/utils/reveal.ts` + `src/style/main.css`），
+与 Momo 站点共用 `data-reveal="rise"` 的 HTML 契约 —— 只有顶层评论参与入场，
+整串回复跟着根评论一起浮出。样式规则挂在 `.comment-container.is-reveal-on` 这个闸门下，
+脚本没跑起来时评论照常可见；`prefers-reduced-motion: reduce` 直接落位，不做位移。
+
 > **无感验证的配色跟随主题**：验证成功的绿色与博主徽章（`.blogger-badge`）使用同一个颜色口径
 > （浅色 `#047857`、深色 `#33da98`）；验证失败的红色是刻意降低饱和度的灰玫瑰红，与绿色视觉重量一致。
 > 四组颜色都可以通过 `--momo-verify-success-color` / `--momo-verify-success-border-color` /
@@ -86,14 +111,15 @@
 
 - **面板挂在 `document.body` 上、用 `position: fixed` 定位**：二级评论（和移动端拍平后的回复）外面套着
   `overflow-hidden` 的容器，`absolute` 面板会被直接裁掉 —— 调高 `z-index` 没用，它只在最近的层叠上下文里比较，
-  裁剪切盒照裁。挂到 body 之后才真正盖在最上层；面板配色变量（定义在 `.comment-container` 而不是 `:root`）
-  会在打开时从按钮的计算样式复制到面板内联样式，深色模式照常跟随。
+  裁剪切盒照裁。挂到 body 之后才真正盖在最上层；面板的文字 / 描边 / 底色变量（定义在 `.comment-container`
+  而不是 `:root`）会在打开时从按钮的计算样式复制到面板内联样式，圆角等设计 token 挂在 `:where(:root)`
+  上、直接继承，深色模式照常跟随。
 - **默认开在按钮下方**（不挡输入框），高度按「按钮底边 → 可视视口底边」的剩余空间自适应（96–256px，
   表情区纵向滚动）；只有下方连 96px 都放不下、且上方更宽裕时才临时翻到按钮上方
   （移动端软键盘弹起时的兜底）。窗口 resize / 页面滚动 / `visualViewport` 变化（键盘、缩放）时重算。
 - 面板宽度为 `min(24rem, 可视宽 - 24px)`，由脚本夹住左右边缘：窄屏或按钮本身有缩进（回复框的头像缩进）
   时也不会从右边溢出被裁；**切换标签不会改变宽度**。
-- 移动端（≤767px）选中一个表情后面板自动收起，把屏幕还给输入区；桌面端保持打开，可连续选。
+- 移动端（≤776px）选中一个表情后面板自动收起，把屏幕还给输入区；桌面端保持打开，可连续选。
 - **颜文字按内容宽度自适应**（换行排布），长短不一的颜文字不会被固定列宽的网格挤在一起；
   图片类表情尺寸一致，用 2rem 等宽网格（列数随面板宽度 auto-fill，窄屏自动减列）。
 - 面板与标签栏都不做横向滚动（标签栏宽度不足时换行，超长颜文字在自身按钮内换行）。

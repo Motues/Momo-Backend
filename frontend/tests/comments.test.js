@@ -168,6 +168,32 @@ describe('Comments —— 初始加载', () => {
 	});
 });
 
+describe('Comments —— 入场动画（data-reveal 契约）', () => {
+	it('容器被脚本打上 is-reveal-on 闸门，评论块与表单都声明了 data-reveal', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment({ author: 'Alice' })])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('Alice'));
+
+		const root = container.querySelector('.comment-container');
+		expect(root).toBeTruthy();
+		// 闸门由 src/utils/reveal.ts 加：脚本没跑起来时隐藏态不生效，内容照常可见
+		expect(root.classList.contains('is-reveal-on')).toBe(true);
+		expect(container.querySelector('[data-reveal="rise"]')).toBeTruthy();
+		expect(container.querySelector('[data-aos]')).toBeNull();
+	});
+
+	it('不再套 in:fly 包装层（外层飞入 + 内层上浮会叠成两段动画）', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment({ author: 'Alice' })])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('Alice'));
+
+		// 根评论直接是 #comment-<id>，中间不应再有额外的 div
+		const item = container.querySelector('#comment-1');
+		expect(item).toBeTruthy();
+		expect(item.parentElement?.className).toBe('space-y-6');
+	});
+});
+
 describe('Comments —— 加载失败处理', () => {
 	it('HTTP 非 2xx 时显示状态码', async () => {
 		fetchMock(async () => jsonResponse({}, { ok: false, status: 500 }));
@@ -1133,8 +1159,8 @@ describe('Comments —— 预览', () => {
 		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
 		await fireEvent.input(mainTextarea(container), { target: { value: '# 标题\n\n<script>bad()</script>' } });
 		await fireEvent.click(findButton(container, '预览'));
-		expect(container.querySelector('.markdown-preview h1')?.textContent).toBe('标题');
-		expect(container.querySelector('.markdown-preview script')).toBeNull();
+		expect(container.querySelector('.comment-preview h1')?.textContent).toBe('标题');
+		expect(container.querySelector('.comment-preview script')).toBeNull();
 		expect(findButton(container, '编辑')).toBeTruthy();
 	});
 

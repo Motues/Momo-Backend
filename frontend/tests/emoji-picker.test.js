@@ -385,8 +385,8 @@ describe('EmojiPicker —— 面板布局', () => {
 		expect(panel().className).toContain('fixed');
 		expect(panel().className).not.toContain('absolute');
 		expect(panel().style.position).toBe('fixed');
-		// 圆角比原来的 rounded-lg（0.5rem）更小
-		expect(panel().className).toContain('rounded ');
+		// 圆角走 Momo 的设计 token（6px），不再用 Tailwind 自带的圆角类
+		expect(panel().className).toContain('rounded-[var(--momo-radius-sm)]');
 		expect(panel().className).not.toContain('rounded-lg');
 	});
 

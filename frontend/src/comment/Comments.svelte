@@ -7,7 +7,7 @@
   import SilentVerify from '../verify/SilentVerify.svelte';
   import i18nit from '../i18n/translation';
   import { parseMarkdown, validateMarkdown } from '../utils/markdown';
-  import { fly } from 'svelte/transition';
+  import { initReveal } from '../utils/reveal';
   import DOMPurify from 'dompurify';
   import { notify } from '../utils/notify';
 
@@ -498,6 +498,9 @@
   }
 
   onMount(() => {
+    // 入场动画：与 Momo 站点同一套 data-reveal 契约，脚本只加 .is-revealed（见 utils/reveal.ts）。
+    // 放在 onMount 里而不是全局初始化：此时容器已经存在，隐藏态能在首帧前生效，不会闪一下。
+    initReveal();
     loadUserInfoFromStorage();
     const draft = localStorage.getItem(STORAGE_KEY_DRAFT);
     if (draft) content = draft;
@@ -509,30 +512,30 @@
 <div class="mt-4 mx-auto comment-container" id="comments">
   <!-- <div class="my-6 border border-[var(--text-color)]/70"></div> -->
   <!-- 评论输入 -->
-  <div data-aos="fade-up" class="mt-4">
+  <div data-reveal="rise" class="mt-4">
     <form on:submit|preventDefault={() => submitComment()} class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div class="">
           <label for="author" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.name')}<span class="text-red-500">*</span></label>
           <input id="author" type="text" placeholder={placeholderName || t('comments.required')} bind:value={author}
-            class="rounded w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
         </div>
         <div class="">
           <label for="email" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.email')}<span class="text-red-500">*</span></label>
           <input id="email" type="email" placeholder={placeholderEmail || t('comments.required')} bind:value={email}
-            class="rounded w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
         </div>
         <div class="">
           <label for="url" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.site')}</label>
           <input id="url" type="url" placeholder={placeholderUrl || t('comments.optional')} bind:value={url}
-            class="rounded w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
         </div>
 
         {#if adminCommentKeyConfigured && isAdminEmail}
           <div>
             <label for="admin-key" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.adminKey')}<span class="text-red-500">*</span></label>
             <input id="admin-key" type="password" placeholder={t('comments.adminKeyPlaceholder')} bind:value={adminKey}
-              class="rounded w-full text-[var(--text-color)] border border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+              class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
           </div>
         {/if}
       </div>
@@ -540,7 +543,7 @@
       <div class="mb-2">
         {#if showPreview}
           <div
-            class="rounded border text-[var(--text-color)] border-[var(--button-border-color)] p-3 min-h-[100px] text-sm leading-relaxed markdown-preview"
+            class="rounded-[var(--momo-radius-sm)] border text-[var(--text-color)] border-[var(--button-border-color)] p-3 min-h-[100px] text-sm leading-relaxed comment-preview"
             use:emojify={{ images: emojiImages, html: content }}>
             {#if content.trim() === ''}
               <p>{t('comments.preview') || '预览'}</p>
@@ -557,7 +560,7 @@
           {/if}
         {:else}
           <textarea placeholder={placeholderContent || t('comments.welcome')}
-            class="rounded w-full border text-[var(--text-color)] border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm p-3 min-h-[100px]"
+            class="rounded-[var(--momo-radius-sm)] w-full border text-[var(--text-color)] border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm p-3 min-h-[100px]"
             bind:this={contentEl}
             bind:value={content}></textarea>
         {/if}
@@ -591,12 +594,12 @@
             type="button"
             on:click={togglePreview}
             disabled={!showPreview && !content.trim()}
-            class="rounded px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed"
+            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {showPreview ? t('comments.write') : t('comments.preview')}
           </button>
           <button type="submit" disabled={submitting || !isContentWithinLimit(content) || (verifyEnabled && verifyTicket === null)}
-            class="rounded px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50">
+            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50">
             {submitting ? t('comments.sending') : t('comments.send')}
           </button>
         </div>
@@ -607,7 +610,7 @@
   <!-- 评论区 -->
   <div class="" id="comments-content">
     {#if !loadingMore && loading}
-      <div data-aos="fade-up" data-test="comments-loading"
+      <div data-reveal="rise" data-test="comments-loading"
         class="flex flex-col items-center justify-center gap-3 py-10 text-center">
         <svg class="animate-spin h-6 w-6 text-[var(--text-color)]/70" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -616,33 +619,33 @@
         <p class="text-sm text-[var(--text-color)]/80">{t('comments.loading') || '正在加载评论...'}</p>
       </div>
     {:else if error}
-      <div data-aos="fade-up" data-test="comments-error"
+      <div data-reveal="rise" data-test="comments-error"
         class="flex flex-col items-center justify-center gap-3 py-10 text-center">
         <p class="text-sm text-red-500" data-test="comments-error-text">{error}</p>
       </div>
     {:else}
-      <h4 data-aos="fade-up" class="text-[var(--text-color)] text-base font-semibold mt-6 mb-4">{countComments(comments)} {t('comments.comments')}</h4>
+      <h4 data-reveal="rise" class="text-[var(--text-color)] text-base font-semibold mt-6 mb-4">{countComments(comments)} {t('comments.comments')}</h4>
 
       <div class="space-y-6">
         {#each comments as c}
-          <div in:fly={{ y: 24, duration: 400, opacity: 0 }}>
-            <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
-              {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
-              emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled}
-              on:emojiSetChange={(e) => (emojiSet = e.detail)}
-              on:reply={(e) => setReplyingTo(e.detail)}
-              on:cancel={() => setReplyingTo(null)}
-              on:submit={async (e) => {
-                await submitComment(e.detail.parentId, e.detail);
-              }}
-              replyingToId={replyingToId}
-              replySubmittingId={replySubmittingId}
-              on:userInfoChange={(e) => {
-                author = e.detail.author;
-                email = e.detail.email;
-                url = e.detail.url;
-              }} />
-          </div>
+          <!-- 入场交给 CommentItem 自己的 data-reveal（整串评论一起浮出）。
+               这里不要再套 in:fly：一外层飞入、一内层上浮，两段动画会叠在一起。 -->
+          <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
+            {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
+            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled}
+            on:emojiSetChange={(e) => (emojiSet = e.detail)}
+            on:reply={(e) => setReplyingTo(e.detail)}
+            on:cancel={() => setReplyingTo(null)}
+            on:submit={async (e) => {
+              await submitComment(e.detail.parentId, e.detail);
+            }}
+            replyingToId={replyingToId}
+            replySubmittingId={replySubmittingId}
+            on:userInfoChange={(e) => {
+              author = e.detail.author;
+              email = e.detail.email;
+              url = e.detail.url;
+            }} />
         {/each}
       </div>
 
@@ -650,7 +653,7 @@
         <div class="flex justify-center mt-8">
           <button on:click={loadMoreComments}
             disabled={loadingMore}
-            class="px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] transition-all duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+            class="rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
             {#if loadingMore}
               <svg class="animate-spin h-4 w-4 text-[var(--text-color)]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -666,34 +669,34 @@
 </div>
 
 <style>
-  .markdown-preview :global(h1),
-  .markdown-preview :global(h2),
-  .markdown-preview :global(h3),
-  .markdown-preview :global(h4) {
+  .comment-preview :global(h1),
+  .comment-preview :global(h2),
+  .comment-preview :global(h3),
+  .comment-preview :global(h4) {
     margin-top: 1rem;
     margin-bottom: 0.5rem;
     font-weight: 600;
     line-height: 1.3;
   }
-  .markdown-preview :global(h1) { font-size: 1.5rem; }
-  .markdown-preview :global(h2) { font-size: 1.25rem; }
-  .markdown-preview :global(h3) { font-size: 1.1rem; }
-  .markdown-preview :global(p) { margin-bottom: 0.5rem; }
-  .markdown-preview :global(ul),
-  .markdown-preview :global(ol) {
+  .comment-preview :global(h1) { font-size: 1.5rem; }
+  .comment-preview :global(h2) { font-size: 1.25rem; }
+  .comment-preview :global(h3) { font-size: 1.1rem; }
+  .comment-preview :global(p) { margin-bottom: 0.5rem; }
+  .comment-preview :global(ul),
+  .comment-preview :global(ol) {
     margin-bottom: 0.5rem;
     padding-left: 1.5rem;
   }
-  .markdown-preview :global(ul) { list-style-type: disc; }
-  .markdown-preview :global(ol) { list-style-type: decimal; }
-  .markdown-preview :global(li) { margin-bottom: 0.25rem; }
-  .markdown-preview :global(blockquote) {
+  .comment-preview :global(ul) { list-style-type: disc; }
+  .comment-preview :global(ol) { list-style-type: decimal; }
+  .comment-preview :global(li) { margin-bottom: 0.25rem; }
+  .comment-preview :global(blockquote) {
     border-left: 3px solid var(--link-color, #6366f1);
     padding-left: 0.75rem;
     margin: 0.5rem 0;
     opacity: 0.85;
   }
-  .markdown-preview :global(pre) {
+  .comment-preview :global(pre) {
     background: color-mix(in srgb, var(--text-color) 8%, transparent);
     border-radius: 4px;
     padding: 0.75rem;
@@ -701,50 +704,50 @@
     margin: 0.5rem 0;
     font-size: 0.85rem;
   }
-  .markdown-preview :global(code) {
+  .comment-preview :global(code) {
     background: color-mix(in srgb, var(--text-color) 6%, transparent);
     border-radius: 3px;
     padding: 0.15rem 0.3rem;
     font-size: 0.85rem;
     font-family: monospace;
   }
-  .markdown-preview :global(pre code) {
+  .comment-preview :global(pre code) {
     background: none;
     padding: 0;
     border-radius: 0;
   }
-  .markdown-preview :global(a) {
+  .comment-preview :global(a) {
     color: var(--link-color, #6366f1);
     text-decoration: underline;
   }
-  .markdown-preview :global(img) {
+  .comment-preview :global(img) {
     max-width: 100%;
     height: auto;
     border-radius: 4px;
     margin: 0.5rem 0;
   }
-  .markdown-preview :global(hr) {
+  .comment-preview :global(hr) {
     border: none;
     border-top: 1px solid var(--button-border-color, #ddd);
     margin: 1rem 0;
   }
-  .markdown-preview :global(table) {
+  .comment-preview :global(table) {
     border-collapse: collapse;
     width: 100%;
     margin: 0.5rem 0;
     font-size: 0.9rem;
   }
-  .markdown-preview :global(th),
-  .markdown-preview :global(td) {
+  .comment-preview :global(th),
+  .comment-preview :global(td) {
     border: 1px solid var(--button-border-color, #ddd);
     padding: 0.4rem 0.6rem;
     text-align: left;
   }
-  .markdown-preview :global(th) {
+  .comment-preview :global(th) {
     font-weight: 600;
-    background: color-mix(in srgb, var(--text-color) 4%, transparent);
+    background: color-mix(in srgb, var(--text-color) 8%, transparent);
   }
-  .markdown-preview :global(del) {
+  .comment-preview :global(del) {
     text-decoration: line-through;
     opacity: 0.7;
   }

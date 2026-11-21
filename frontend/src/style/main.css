@@ -1,11 +1,47 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/*
+ * 设计 token：与 Momo 站点 `src/styles/variables.css` **同名同值**。
+ * 组件模板只写类名（例如 `rounded-[var(--momo-radius-sm)]`），具体数值全在这里，
+ * 这样同一份 Svelte 文件在两个仓库之间可以直接复制。
+ *
+ * 为什么写在 `:where(:root)` 而不是 `.comment-container`：
+ *  1. 表情面板会 portal 到 `document.body`，写在容器里的自定义属性它继承不到
+ *     （旧实现要把变量逐个复制到面板的内联样式里）；挂在根上就没这个问题。
+ *  2. `:where()` 的特异度是 0，宿主在 `:root` / `html` / `.comment-container` 上写同名
+ *     变量都能覆盖它，**不依赖样式表的先后顺序**（本文件的样式是组件运行时注入的，
+ *     一定会排在宿主样式之后，普通 `:root` 规则会把宿主的覆盖顶掉）。
+ *  3. 只提供默认值，宿主不覆盖时用这里的值。
+ */
+:where(:root) {
+  /* 圆角：Momo 圆角只有这六档，评论区统一用 sm（6px）、角标用 xs（4px） */
+  --momo-radius-xs: 4px; /* 行内代码、角标 */
+  --momo-radius-sm: 6px; /* 小标签、提示气泡、评论区的输入框 / 按钮 / 预览框 */
+  --momo-radius-md: 8px; /* 按钮、输入框、页码 */
+  --momo-radius-lg: 12px; /* 卡片、代码块、目录面板 */
+  --momo-radius-xl: 16px; /* 弹窗、抽屉、大容器 */
+  --momo-radius-pill: 999px;
+
+  /* 入场动画：时长、曲线与行程（见下方 reveal 段落） */
+  --momo-t-reveal: 800ms;
+  --momo-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --momo-rise-prose: 120px;
+}
+
 .comment-container {
   --text-color: var(--momo-text-color, #000000);
-  --text-color-70: var(--momo-text-color, #000000);
+  /*
+   * 次要文字色：与 Momo 的 `--text-color-70` 同一角色（0.7 强度）。
+   * Momo 站点因为底色固定，直接写死成实色（浅色 #4c4c4c / 深色 #b5b5b5，等于
+   * 「70% 正文色压在页面底色上」的结果）；小组件要嵌进各种底色的站点，用等价的
+   * 半透明式推导，跟着 --text-color 与宿主底色自动适配，渲染效果与那两个实色一致。
+   */
+  --text-color-70: var(--momo-text-color-70, color-mix(in srgb, var(--text-color) 70%, transparent));
   --button-border-color: var(--momo-button-border-color, #e5e5e5);
   --button-hover-bg-color: var(--momo-button-hover-bg-color, #f5f5f5);
+  /* Momo 把「浅色悬停底」叫 --button-hover-color（历史命名），这里保持同义别名 */
+  --button-hover-color: var(--momo-button-hover-color, var(--button-hover-bg-color));
   --link-color: var(--momo-link-color, #003b6e);
   /*
    * 无感验证「验证成功」框的绿色：与博主徽章（`.blogger-badge`）保持同一个颜色口径，
@@ -24,7 +60,6 @@
 
 [data-theme="dark"] .comment-container {
   --text-color: var(--momo-text-color, #ffffff);
-  --text-color-70: var(--momo-text-color, #ffffff);
   --button-border-color: var(--momo-button-border-color, #3d3d3d);
   --button-hover-bg-color: var(--momo-button-hover-bg-color, #262626);
   --link-color: var(--momo-link-color, #57ace7);
@@ -55,19 +90,52 @@
   }
 }
 
+/*
+ * 入场动画：与 Momo 站点共用同一套 HTML 契约 —— 模板里写 data-reveal="rise"，
+ * 脚本（src/utils/reveal.ts）只在元素越过触发线时加 `.is-revealed`。起止态、曲线、
+ * 时长全在这里，脚本不写内联样式，因此同一份 Svelte 模板在两个仓库里表现一致。
+ *
+ * 闸门 `.is-reveal-on` 由脚本在第一次对账前打到容器上：脚本没跑起来（被 CSP 拦了、
+ * 报错，或者模板被别的渲染器用出了这个组件）时整段规则不生效，评论照常可见 ——
+ * 宁可没有动画，也不能把内容永久藏成 opacity: 0。
+ */
+.comment-container.is-reveal-on [data-reveal] {
+  transition-property: opacity, transform;
+  transition-duration: var(--momo-t-reveal);
+  transition-timing-function: var(--momo-ease-out);
+}
 
-.comment-container [data-aos][data-aos].aos-animate {
-  transform: none;
+.comment-container.is-reveal-on [data-reveal]:not(.is-revealed) {
+  opacity: 0;
+}
+
+/* rise：正文 / 评论块只做减速，不回弹（文字回弹显廉价），行程比卡片大得多 */
+.comment-container.is-reveal-on [data-reveal="rise"]:not(.is-revealed) {
+  transform: translate3d(0, var(--momo-rise-prose), 0);
+}
+
+.comment-container.is-reveal-on [data-reveal].is-revealed {
+  opacity: 1;
+}
+
+/* 减弱动效：直接落位，别让 800ms 的上浮跟在阅读节奏后面 */
+@media (prefers-reduced-motion: reduce) {
+  .comment-container.is-reveal-on [data-reveal],
+  .comment-container.is-reveal-on [data-reveal].is-revealed {
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /*
  * 自定义表情（评论正文里由 :name: 水合出来的内联小图）。
  *
- * 必须比 `.markdown-content :global(img)`（max-width/圆角/上下外边距）更具体，
+ * 必须比 `.comment-content :global(img)`（max-width/圆角/上下外边距）更具体，
  * 否则表情会被当成普通配图撑成块级、并带上 0.5rem 的上下间距。
  */
-.comment-container .markdown-content img.momo-emoji,
-.comment-container .markdown-preview img.momo-emoji,
+.comment-container .comment-content img.momo-emoji,
+.comment-container .comment-preview img.momo-emoji,
 .comment-container img.momo-emoji {
   display: inline-block;
   width: 1.25em;

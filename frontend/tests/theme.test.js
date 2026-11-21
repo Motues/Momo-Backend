@@ -90,6 +90,56 @@ describe('主题样式 —— 无感验证配色（成功=博主徽章绿，失�
 	});
 });
 
+describe('主题样式 —— 设计 token（与 Momo 同名同值）', () => {
+	it('圆角 / 动效 token 挂在 :where(:root) 上：表情面板 portal 到 body 后仍继承得到，宿主也能覆盖', () => {
+		expect(css).toMatch(/:where\(:root\)\s*\{/);
+		expect(css).toContain('--momo-radius-xs: 4px');
+		expect(css).toContain('--momo-radius-sm: 6px');
+		expect(css).toContain('--momo-t-reveal:');
+		expect(css).toContain('--momo-rise-prose:');
+	});
+
+	it('次要文字色 --text-color-70 由正文色推导（宿主换 --momo-text-color 时一起变）', () => {
+		expect(css).toContain('--text-color-70:');
+		expect(css).toContain('color-mix(in srgb, var(--text-color) 70%, transparent)');
+	});
+
+	it('--button-hover-color 是 --button-hover-bg-color 的同义别名（Momo 的历史命名）', () => {
+		expect(css).toMatch(
+			/--button-hover-color:\s*var\(--momo-button-hover-color,\s*var\(--button-hover-bg-color\)\)/
+		);
+	});
+});
+
+describe('主题样式 —— 入场动画（自研 data-reveal，不再依赖 AOS）', () => {
+	const comments = read('../src/comment/Comments.svelte');
+	const item = read('../src/comment/CommentItem.svelte');
+
+	it('模板与样式里都不再有 AOS 的痕迹', () => {
+		expect(css).not.toContain('aos');
+		expect(comments).not.toContain('data-aos');
+		expect(item).not.toContain('data-aos');
+		expect(comments).not.toContain("from 'svelte/transition'");
+	});
+
+	it('闸门 .is-reveal-on 由脚本加：脚本没跑起来时评论照常可见，不会被藏死', () => {
+		expect(css).toContain('.comment-container.is-reveal-on [data-reveal]');
+		expect(css).toMatch(/\.is-reveal-on \[data-reveal\]:not\(\.is-revealed\)\s*\{\s*opacity: 0/);
+		// 闸门只在带 .comment-container 的容器上，隐藏选择器不能脱离它裸写
+		expect(css).not.toMatch(/^\s*\[data-reveal\]:not\(\.is-revealed\)/m);
+	});
+
+	it('rise 用正文行程与减速曲线；减少动效时直接落位', () => {
+		expect(css).toMatch(/\[data-reveal="rise"\]:not\(\.is-revealed\)\s*\{[\s\S]*?--momo-rise-prose/);
+		expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*opacity: 1 !important/);
+	});
+
+	it('Comments 挂载时启动 reveal（容器此时已存在，隐藏态能赶在首帧前生效）', () => {
+		expect(comments).toContain("import { initReveal } from '../utils/reveal'");
+		expect(comments).toMatch(/onMount\(\(\) => \{[\s\S]*initReveal\(\)/);
+	});
+});
+
 describe('主题样式 —— 表情面板（portal 到 body 后的文字颜色）', () => {
 	it('面板根节点显式落 color：自定义属性会随内联样式搬走，继承的 color 不会', () => {
 		expect(picker).toMatch(/\.emoji-panel\s*\{[\s\S]*?color:\s*var\(--text-color\)/);

@@ -39,9 +39,14 @@ describe('CommentItem —— 基础渲染', () => {
 		expect(container.querySelector('#comment-42')).toBeTruthy();
 	});
 
-	it('根节点带 data-aos 属性（宿主页面的滚动动画依赖它）', () => {
+	it('顶层评论根节点带 data-reveal="rise"（与 Momo 同一套入场动画契约）', () => {
 		const { container } = renderItem();
-		expect(container.querySelector('[data-aos="fade-up"]')).toBeTruthy();
+		expect(container.querySelector('[data-reveal="rise"]')).toBeTruthy();
+	});
+
+	it('回复不单独打 data-reveal（跟着根评论整串浮出，避免一条条飘出来）', () => {
+		const { container } = renderItem({ depth: 1 });
+		expect(container.querySelector('[data-reveal]')).toBeNull();
 	});
 
 	it('数字型 pubDate（毫秒）渲染出格式化日期', () => {
@@ -90,7 +95,7 @@ describe('CommentItem —— 基础渲染', () => {
 describe('CommentItem —— 评论内容渲染', () => {
 	it('contentHtml 被渲染为 HTML', () => {
 		const { container } = renderItem({ c: makeComment({ contentHtml: '<p>带<strong>粗体</strong>的内容</p>' }) });
-		expect(container.querySelector('.markdown-content strong')?.textContent).toBe('粗体');
+		expect(container.querySelector('.comment-content strong')?.textContent).toBe('粗体');
 	});
 
 	it('contentHtml 中的 <script> 被 DOMPurify 清理', () => {
@@ -105,7 +110,7 @@ describe('CommentItem —— 评论内容渲染', () => {
 		const { container } = renderItem({
 			c: makeComment({ contentHtml: '<img src=x onerror="window.__xss=1">' }),
 		});
-		const img = container.querySelector('.markdown-content img');
+		const img = container.querySelector('.comment-content img');
 		expect(img).toBeTruthy();
 		expect(img.getAttribute('onerror')).toBeNull();
 	});
@@ -114,13 +119,13 @@ describe('CommentItem —— 评论内容渲染', () => {
 		const { container } = renderItem({
 			c: makeComment({ contentHtml: '<a href="javascript:alert(1)">x</a>' }),
 		});
-		const a = container.querySelector('.markdown-content a');
+		const a = container.querySelector('.comment-content a');
 		expect(a?.getAttribute('href') ?? '').not.toContain('javascript:');
 	});
 
 	it('contentHtml 非法（未闭合标签）时回退为纯文本并转义', () => {
 		const { container } = renderItem({ c: makeComment({ contentHtml: '<div', contentText: '' }) });
-		const content = container.querySelector('.markdown-content');
+		const content = container.querySelector('.comment-content');
 		expect(content.textContent).toContain('<div');
 		// 走的是纯文本 <p> 分支，不会生成真实的 div 元素
 		expect(content.querySelector('p')).toBeTruthy();
@@ -526,7 +531,7 @@ describe('CommentItem —— Markdown 预览', () => {
 		const { container } = renderItem({ replyingToId: 1 });
 		await fireEvent.input(container.querySelector('textarea'), { target: { value: '# 标题' } });
 		await fireEvent.click(findButton(container, '预览'));
-		const boxes = [...container.querySelectorAll('.markdown-content')];
+		const boxes = [...container.querySelectorAll('.comment-content')];
 		const preview = boxes.at(-1);
 		expect(preview.querySelector('h1')?.textContent).toBe('标题');
 		expect(findButton(container, '编辑')).toBeTruthy();
@@ -537,7 +542,7 @@ describe('CommentItem —— Markdown 预览', () => {
 		await fireEvent.input(container.querySelector('textarea'), { target: { value: '<img src=x onerror="window.__x=1">' } });
 		await fireEvent.click(findButton(container, '预览'));
 		expect(container.querySelector('textarea')).toBeNull();
-		expect(container.querySelector('.markdown-content img')?.hasAttribute('onerror') ?? false).toBe(false);
+		expect(container.querySelector('.comment-content img')?.hasAttribute('onerror') ?? false).toBe(false);
 	});
 
 	it('未闭合代码块显示告警文案', async () => {
