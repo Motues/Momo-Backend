@@ -54,6 +54,7 @@
 | `--momo-button-border-color` | 输入框 / 按钮 / 描边色 |
 | `--momo-button-hover-bg-color` | 悬停浅色底（别名 `--momo-button-hover-color` 同样生效） |
 | `--momo-link-color` | 链接与强调色 |
+| `--momo-accent-soft` | 强调色浅底（父评论跳转高亮），默认由 `--momo-link-color` 按 8% / 深色 12% 推导 |
 | `--momo-verify-success-color` / `--momo-verify-success-border-color` | 无感验证「成功」 |
 | `--momo-verify-error-color` / `--momo-verify-error-border-color` | 无感验证「失败」 |
 | `--momo-radius-xs` / `--momo-radius-sm` | 圆角（默认 4px / 6px；输入框、按钮、预览框、表情面板都用 `sm`） |
@@ -68,6 +69,7 @@
     --momo-button-border-color: #e5e5e5;   /* 按钮边框颜色 */
     --momo-button-hover-bg-color: #f5f5f5; /* 按钮背景颜色（hover 状态）*/
     --momo-link-color: #003b6e;            /* 链接颜色 */
+    --momo-accent-soft: rgba(16, 85, 140, 0.08); /* 父评论跳转高亮的浅底色 */
     --momo-radius-sm: 6px;                 /* 输入框 / 按钮 / 面板的圆角 */
     /* 无感验证「验证成功」的绿色（文字 / 边框），可选；默认与博主徽章同色 */
     --momo-verify-success-color: #047857;
@@ -103,6 +105,15 @@
 > `--momo-verify-error-color` / `--momo-verify-error-border-color` 覆盖。没有挂 `data-theme` 的页面会跟随系统的
 > `prefers-color-scheme`；如果站点本身只有浅色、而访客系统是深色，请显式挂 `data-theme="light"`
 > 锁定浅色，否则会用到深色主题的亮色。
+
+### 提交按钮与父评论跳转
+
+- **提交按钮的可用条件由组件统一判断**：昵称、邮箱、内容都不为空，长度在限制内
+  （2000 汉字 / 1000 单词），且无感验证已放行（后端关闭验证时视为放行）。任何一项不满足
+  按钮都是禁用态（统一为半透明 + 禁止光标），避免「验证还没过也能提交」；回复表单与主表单同一套条件。
+- 点「回复 @某人」跳到父评论时**只闪作者 / 时间那一行**（`.highlight-flash`，淡入强调底色与光圈后
+  2s 渐隐）；`prefers-reduced-motion: reduce` 下退化为静态强调底色。强调浅底可用 `--momo-accent-soft` 覆盖。
+- 有 `:hover` 的地方都补了 `:active`：按下时只换底色 / 文字色，不做缩放位移，触摸端也有按下反馈。
 
 ## 表情
 

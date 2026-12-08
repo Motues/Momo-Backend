@@ -44,6 +44,11 @@
   --button-hover-color: var(--momo-button-hover-color, var(--button-hover-bg-color));
   --link-color: var(--momo-link-color, #003b6e);
   /*
+   * 强调色的浅底色（父评论跳转高亮用）：Momo 站点是 link-color 的 8% 压底色
+   * （浅色 rgba(16, 85, 140, 0.08)），这里用同比例的半透明推导，跟着宿主的 --link-color 走。
+   */
+  --accent-soft: var(--momo-accent-soft, color-mix(in srgb, var(--link-color) 8%, transparent));
+  /*
    * 无感验证「验证成功」框的绿色：与博主徽章（`.blogger-badge`）保持同一个颜色口径，
    * 浅色主题用 #047857、深色主题用 #33da98。同一个颜色在两种背景上不可能都清晰，
    * 所以拆成两套，宿主可用 --momo-verify-success-color 覆盖。
@@ -63,6 +68,8 @@
   --button-border-color: var(--momo-button-border-color, #3d3d3d);
   --button-hover-bg-color: var(--momo-button-hover-bg-color, #262626);
   --link-color: var(--momo-link-color, #57ace7);
+  /* 深色下同一角色的透明度提到 12%（Momo: rgba(87, 172, 231, 0.12)） */
+  --accent-soft: var(--momo-accent-soft, color-mix(in srgb, var(--link-color) 12%, transparent));
   --verify-success-color: var(--momo-verify-success-color, #33da98);
   --verify-success-border-color: var(--momo-verify-success-border-color, rgba(51, 218, 152, 0.45));
   --verify-error-color: var(--momo-verify-error-color, #e09a9a);
@@ -150,4 +157,34 @@
   vertical-align: var(--momo-emoji-align, -0.25em);
   border-radius: 2px;
   object-fit: contain;
+}
+
+/*
+ * 父评论跳转高亮：点「回复 @xxx」跳到父评论时，只闪作者 / 时间那一行
+ * （模板上的 [data-comment-head]），整条评论不跟着闪。
+ * 淡入强调底色与光圈后渐隐；减弱动效时退化为静态强调底色。
+ */
+@keyframes comment-flash {
+  0%,
+  45% {
+    background-color: color-mix(in srgb, var(--link-color) 16%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--link-color) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+.comment-container .highlight-flash {
+  border-radius: var(--momo-radius-sm);
+  animation: comment-flash 2s var(--momo-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-container .highlight-flash {
+    animation: none;
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft);
+  }
 }

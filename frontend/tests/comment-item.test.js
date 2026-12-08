@@ -438,22 +438,37 @@ describe('CommentItem —— 回复提交', () => {
 		expect(details[0].post_url).toBe(window.location.href);
 	});
 
-	it('未填写昵称/邮箱时弹出提示且不派发 submit', async () => {
+	it('未填写昵称/邮箱时提交按钮禁用，绕过禁用直接提交也只提示不派发', async () => {
 		const alertSpy = stubAlert();
 		const submit = vi.fn();
-		const { container } = renderItem({ replyingToId: 1 }, { submit });
+		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1 }, { submit });
 		await fireEvent.input(container.querySelector('textarea'), { target: { value: 'hi' } });
-		await fireEvent.click(container.querySelector('button[type=submit]'));
+		const button = container.querySelector('button[type=submit]');
+		expect(button.disabled).toBe(true);
+		await fireEvent.click(button);
+		expect(submit).not.toHaveBeenCalled();
+		// 绕过按钮禁用（回车 / 脚本提交）时仍要走同一套提示
+		await fireEvent.submit(container.querySelector('form'));
 		expect(submit).not.toHaveBeenCalled();
 		expect(alertSpy).toHaveBeenCalledWith('请填写昵称、邮箱和评论内容');
 	});
 
 	it('en 语言下必填提示为英文', async () => {
 		const alertSpy = stubAlert();
-		const { container } = renderItem({ replyingToId: 1, language: 'en' });
+		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1, language: 'en' });
 		await fireEvent.input(container.querySelector('textarea'), { target: { value: 'hi' } });
-		await fireEvent.click(container.querySelector('button[type=submit]'));
+		await fireEvent.submit(container.querySelector('form'));
 		expect(alertSpy).toHaveBeenCalledWith('Please fill in name, email and comment content');
+	});
+
+	it('必填项齐全但无感验证未放行时提交按钮禁用', async () => {
+		const submit = vi.fn();
+		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1, verifyReady: false }, { submit });
+		await fillForm(container);
+		const button = container.querySelector('button[type=submit]');
+		expect(button.disabled).toBe(true);
+		await fireEvent.click(button);
+		expect(submit).not.toHaveBeenCalled();
 	});
 
 	it('内容超过 2000 字时提交按钮禁用，且不会派发 submit', async () => {
@@ -768,7 +783,7 @@ describe('CommentItem —— 拍平后的父评论锚点跳转', () => {
 		expect(container.querySelector('a[href="#comment-99"]')).toBeNull();
 	});
 
-	it('点击锚点给目标评论加上 highlight-flash 高亮类', async () => {
+	it('点击锚点给目标评论加上 highlight-flash 高亮类（没有头部行时回落到整条评论）', async () => {
 		const target = document.createElement('div');
 		target.id = 'comment-99';
 		document.body.appendChild(target);
@@ -776,6 +791,23 @@ describe('CommentItem —— 拍平后的父评论锚点跳转', () => {
 			const { container } = renderItem({ isFlattened: true, parentAuthorName: 'Papa', parentCommentId: 99 });
 			await fireEvent.click(container.querySelector('a[href="#comment-99"]'));
 			expect(target.classList.contains('highlight-flash')).toBe(true);
+		} finally {
+			target.remove();
+		}
+	});
+
+	it('目标评论有头部行时只闪 [data-comment-head]，整条评论不跟着闪', async () => {
+		const target = document.createElement('div');
+		target.id = 'comment-98';
+		const head = document.createElement('div');
+		head.setAttribute('data-comment-head', '');
+		target.appendChild(head);
+		document.body.appendChild(target);
+		try {
+			const { container } = renderItem({ isFlattened: true, parentAuthorName: 'Papa', parentCommentId: 98 });
+			await fireEvent.click(container.querySelector('a[href="#comment-98"]'));
+			expect(head.classList.contains('highlight-flash')).toBe(true);
+			expect(target.classList.contains('highlight-flash')).toBe(false);
 		} finally {
 			target.remove();
 		}

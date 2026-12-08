@@ -28,12 +28,17 @@ const mainTextarea = (container) => container.querySelector('textarea');
 /** 底部「发送」按钮 */
 const sendButton = (container) => [...container.querySelectorAll('button[type=submit]')][0];
 
-/** 填好主表单并提交 */
-async function submitMainForm(container, { author = 'Me', email = 'me@example.com', url = '', content = '你好' } = {}) {
+/** 只填好主表单（不提交） */
+async function fillMainForm(container, { author = 'Me', email = 'me@example.com', url = '', content = '你好' } = {}) {
 	if (author !== null) await fireEvent.input(container.querySelector('#author'), { target: { value: author } });
 	if (email !== null) await fireEvent.input(container.querySelector('#email'), { target: { value: email } });
 	if (url) await fireEvent.input(container.querySelector('#url'), { target: { value: url } });
 	await fireEvent.input(mainTextarea(container), { target: { value: content } });
+}
+
+/** 填好主表单并提交 */
+async function submitMainForm(container, options = {}) {
+	await fillMainForm(container, options);
 	await fireEvent.submit(mainForm(container));
 }
 
@@ -997,14 +1002,44 @@ describe('Comments —— 人机验证（SilentVerify 集成）', () => {
 		await waitFor(() => expect(container.querySelector('.verify-box')).toBeTruthy());
 	});
 
-	it('验证挑战返回 enabled:false 时视为放行，发送按钮可用（票据 ""）', async () => {
+	it('验证挑战返回 enabled:false 时视为放行，填好必填项后发送按钮可用（票据 ""）', async () => {
 		fetchMock(challengeDisabled);
 		const { container } = renderComments();
 		await waitFor(() => expect(container.querySelector('.verify-box')).toBeTruthy());
 		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
 		// SilentVerify 通过 onTicket('') 表示「后端已关闭验证，放行」，
 		// 因此按钮的禁用条件必须区分 null（未验证）与 ''（放行）
+		await fillMainForm(container);
 		await waitFor(() => expect(sendButton(container).disabled).toBe(false));
+	});
+
+	it('未填昵称 / 邮箱 / 内容时发送按钮禁用', async () => {
+		fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+		expect(sendButton(container).disabled).toBe(true);
+
+		await fireEvent.input(container.querySelector('#author'), { target: { value: 'Me' } });
+		expect(sendButton(container).disabled).toBe(true);
+
+		await fireEvent.input(container.querySelector('#email'), { target: { value: 'me@example.com' } });
+		expect(sendButton(container).disabled).toBe(true);
+
+		await fireEvent.input(mainTextarea(container), { target: { value: '你好' } });
+		expect(sendButton(container).disabled).toBe(false);
+	});
+
+	it('verify_enabled="true" 且尚未拿到票据时，填好必填项按钮仍禁用', async () => {
+		// 挑战接口一直挂着 → SilentVerify 不会回调 ticket（保持 null），此时不允许提交
+		fetchMock(async (url) => {
+			if (url.includes('/api/verify/challenge')) return new Promise(() => {});
+			return jsonResponse(listBody([], { verify_enabled: 'true' }));
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+		await fillMainForm(container);
+		await waitFor(() => expect(container.querySelector('.verify-box')).toBeTruthy());
+		expect(sendButton(container).disabled).toBe(true);
 	});
 
 	it('拿到票据后发送按钮可用，且提交时携带 verify_ticket', async () => {
@@ -1038,15 +1073,15 @@ describe('Comments —— 人机验证（SilentVerify 集成）', () => {
 		expect(solutionBody.nonces).toHaveLength(1);
 		expect(solutionBody.nonce).toBeUndefined();
 
-		// 有票据后，填了内容的发送按钮才应可用
-		await fireEvent.input(mainTextarea(container), { target: { value: '内容' } });
+		// 有票据 + 必填项齐全，发送按钮才应可用
+		await fillMainForm(container, { content: '内容' });
 		expect(sendButton(container).disabled).toBe(false);
 
-		await submitMainForm(container, { content: '内容' });
+		await fireEvent.submit(mainForm(container));
 		await waitFor(() => expect(fetch.calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/comments'))));
 		const post = fetch.calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/comments'));
 		expect(JSON.parse(post.init.body).verify_ticket).toBe('TICKET-1');
-		expect(alertSpy).toHaveBeenCalled();
+		await waitFor(() => expect(alertSpy).toHaveBeenCalled());
 	}, 15000);
 
 	it('403 VERIFY_REQUIRED 时提示重试、保留内容且不重新加载列表', async () => {
