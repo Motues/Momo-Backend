@@ -1,8 +1,15 @@
+/**
+ * 轻量 Toast 提示。
+ *
+ * 配色统一由 style.css 的 `.momo-toast` / `.momo-toast-<type>` 负责（含深色覆盖），
+ * 这里只负责几何定位与入场/退场动画 —— 这些是测试断言过的内联样式，保持不变。
+ * 对外 API（toast()、toast.success/error/warning/info、默认导出）也不变。
+ */
 const styles = {
-  success: { bg: '#ecfdf5', border: '#bbf7d0', text: '#166534', icon: '#22c55e', iconClass: 'fa-circle-check' },
-  warning: { bg: '#fffbeb', border: '#fde68a', text: '#92400e', icon: '#f59e0b', iconClass: 'fa-circle-exclamation' },
-  error: { bg: '#fef2f2', border: '#fecaca', text: '#991b1b', icon: '#ef4444', iconClass: 'fa-circle-xmark' },
-  info: { bg: '#eff6ff', border: '#bfdbfe', text: '#1e40af', icon: '#3b82f6', iconClass: 'fa-circle-info' },
+  success: { iconClass: 'fa-circle-check' },
+  warning: { iconClass: 'fa-circle-exclamation' },
+  error: { iconClass: 'fa-circle-xmark' },
+  info: { iconClass: 'fa-circle-info' },
 };
 
 let toastId = 0;
@@ -13,6 +20,8 @@ function show(message, type = 'info', duration = 3000) {
 
   const el = document.createElement('div');
   el.id = id;
+  // 颜色走样式类（同一处维护浅色/深色两套）
+  el.className = `momo-toast momo-toast-${type}`;
   // 使用 textContent 而非 innerHTML：message 可能来自服务端响应，
   // 直接 innerHTML 会形成 DOM XSS 注入点。
   const icon = document.createElement('i');
@@ -32,18 +41,13 @@ function show(message, type = 'info', duration = 3000) {
     gap: '8px',
     padding: '10px 16px',
     borderRadius: '8px',
-    border: `1px solid ${s.border}`,
-    backgroundColor: s.bg,
-    color: s.text,
     fontSize: '14px',
     fontWeight: '500',
     lineHeight: '1.4',
-    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
     opacity: '0',
     transform: 'translateX(100%)',
     transition: 'opacity 0.25s ease, transform 0.25s ease',
     maxWidth: '360px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   });
   document.body.appendChild(el);
 

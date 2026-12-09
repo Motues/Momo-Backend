@@ -16,10 +16,11 @@
           :cy="cy"
           :r="(outerRadius + innerRadius) / 2"
           fill="none"
-          stroke="#e5e7eb"
+          :style="{ stroke: 'var(--chart-empty)' }"
           :stroke-width="outerRadius - innerRadius"
         />
-        <text :x="cx" :y="cy + 4" text-anchor="middle" font-size="12" fill="#9ca3af">暂无数据</text>
+        <text :x="cx" :y="cy + 4" text-anchor="middle" font-size="12"
+          :style="{ fill: 'var(--chart-empty)' }">暂无数据</text>
       </template>
 
       <template v-else>
@@ -29,6 +30,7 @@
           :key="slice.name"
           :d="slice.path"
           :fill="slice.color"
+          :style="{ fill: slice.color }"
           :class="[
             'transition-opacity duration-150',
             hoverIndex !== null && hoverIndex !== slice.index ? 'opacity-50' : 'opacity-100',
@@ -38,27 +40,28 @@
 
         <!-- 引导线与双行标签（名称 / 占比） -->
         <g v-for="slice in labeledSlices" :key="`label-${slice.name}`" class="pointer-events-none">
-          <polyline :points="slice.leader" fill="none" :stroke="slice.color" stroke-width="1" />
+          <polyline :points="slice.leader" fill="none" :stroke="slice.color"
+            :style="{ stroke: slice.color }" stroke-width="1" />
           <text
             :x="slice.labelX"
             :y="slice.labelY - 1"
             :text-anchor="slice.anchor"
             font-size="11"
             font-weight="500"
-            fill="#475569"
+            :style="{ fill: 'var(--chart-label)' }"
           >{{ slice.name }}</text>
           <text
             :x="slice.labelX"
             :y="slice.labelY + 11"
             :text-anchor="slice.anchor"
             font-size="11"
-            fill="#94a3b8"
+            :style="{ fill: 'var(--chart-label)' }"
           >{{ slice.percentText }}</text>
         </g>
       </template>
     </svg>
 
-    <!-- 悬浮提示 -->
+    <!-- 悬浮提示：配色由 .chart-tooltip + 主题变量接管 -->
     <div
       v-if="hoverInfo"
       class="chart-tooltip pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-gray-800/95 px-2.5 py-1.5 text-xs text-white shadow-lg"
@@ -86,7 +89,14 @@ const props = defineProps({
   height: { type: Number, default: 260 },
 });
 
-const FALLBACK_COLORS = ['#10b981', '#f59e0b', '#ef4444', '#3b82f6', '#8b5cf6'];
+// 回落配色走主题变量：深色下自动换成 300/400 档同色系
+const FALLBACK_COLORS = [
+  'var(--chart-series-2)',
+  'var(--chart-series-3)',
+  'var(--chart-series-4)',
+  'var(--chart-series-1)',
+  'var(--chart-series-5)',
+];
 const LABEL_GAP = 16;
 const LEADER_ELBOW = 6;
 

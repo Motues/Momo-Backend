@@ -1,15 +1,15 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-[#b5cffc] relative overflow-hidden font-sans">
+  <div class="min-h-screen flex items-center justify-center bg-[var(--login-page-bg)] relative overflow-hidden font-sans">
     <div class="absolute top-[-10%] left-[-5%] w-[60%] h-[70%] bg-blue-600 rounded-full mix-blend-soft-light filter blur-[80px] opacity-60 animate-pulse"></div>
-    <div class="absolute bottom-[-20%] right-[-10%] w-[50%] h-[60%] bg-[#2d5cf7] rounded-full mix-blend-multiply filter blur-[100px] opacity-40"></div>
+    <div class="absolute bottom-[-20%] right-[-10%] w-[50%] h-[60%] bg-[var(--login-blob)] rounded-full mix-blend-multiply filter blur-[100px] opacity-40"></div>
     
     <div class="z-10 w-full max-w-[420px] px-6">
-      <div class="bg-white p-10 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.1)]">
+      <div class="bg-white p-10 rounded-xl shadow-[var(--login-card-shadow)]">
         
         <div class="flex flex-col items-center mb-8">
           <div class="flex items-center gap-2">
             <img src="../assets/logo.svg" class="w-8 h-8" alt="Logo" />
-            <h2 class="text-[#3b82f6] text-2xl font-bold tracking-tight">欢迎登录管理系统</h2>
+            <h2 class="text-[var(--login-title)] text-2xl font-bold tracking-tight">欢迎登录管理系统</h2>
           </div>
         </div>
 
@@ -19,7 +19,7 @@
               v-model="form.apiUrl" 
               type="text" 
               required 
-              class="w-full px-4 py-3 bg-[#f0f5ff] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-600 placeholder-gray-400"
+              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-600 placeholder-gray-400"
               placeholder="后端 API 地址"
             />
             <p v-if="apiUrlWarning" class="text-xs text-red-400 px-1">{{ apiUrlWarning }}</p>
@@ -30,7 +30,7 @@
               v-model="form.name" 
               type="text" 
               required 
-              class="w-full px-4 py-3 bg-[#f0f5ff] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
+              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
               placeholder="用户名"
             />
           </div>
@@ -40,7 +40,7 @@
               v-model="form.password" 
               type="password" 
               required 
-              class="w-full px-4 py-3 bg-[#f0f5ff] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
+              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
               placeholder="密码"
             />
           </div>
@@ -50,14 +50,14 @@
             <button 
               type="button"
               @click="resetForm"
-              class="flex-1 py-3 bg-[#d5eff2] text-[#1da1b1] rounded-lg font-bold hover:bg-[#c4e8ed] transition-colors"
+              class="flex-1 py-3 bg-[var(--login-clear-bg)] text-[var(--login-clear-text)] rounded-lg font-bold hover:bg-[var(--login-clear-hover)] transition-colors"
             >
               清除
             </button>
             <button 
               type="submit" 
               :disabled="loading"
-              class="flex-1 py-3 bg-[#e2efff] text-[#3b82f6] rounded-lg font-bold hover:bg-[#d4e6ff] transition-all disabled:opacity-50"
+              class="flex-1 py-3 bg-[var(--login-submit-bg)] text-[var(--login-submit-text)] rounded-lg font-bold hover:bg-[var(--login-submit-hover)] transition-all disabled:opacity-50"
             >
               {{ loading ? '验证中...' : '登录' }}
             </button>
@@ -68,19 +68,19 @@
 
     <!-- 首次登录强制修改密码弹窗 -->
     <div v-if="showPasswordModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
-      <div class="bg-white rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] max-w-md w-full mx-4 p-8">
-        <h3 class="text-[#3b82f6] text-xl font-bold mb-1">安全保护</h3>
+      <div class="bg-white rounded-xl shadow-[var(--login-card-shadow)] max-w-md w-full mx-4 p-8">
+        <h3 class="text-[var(--login-title)] text-xl font-bold mb-1">安全保护</h3>
         <p class="text-gray-500 text-sm mb-6">为了您的账户安全，初次登录请更新您的凭据。</p>
         <form @submit.prevent="handleChangePassword" class="space-y-3">
           <div>
             <input v-model="passwordForm.new_name" type="text" placeholder="新用户名" required @input="validatePwForm"
               :class="['w-full px-4 py-3 rounded-lg outline-none focus:ring-2 focus:ring-blue-300 transition-all text-sm',
-                pv.newName === 'valid' ? 'bg-green-50 border border-green-300' : 'bg-[#f0f5ff] border-none']" />
+                pv.newName === 'valid' ? 'bg-green-50 border border-green-300' : 'bg-[var(--login-input-bg)] border-none']" />
           </div>
           <div>
             <input v-model="passwordForm.new_password" type="password" placeholder="新密码" required minlength="4" @input="validatePwForm"
               :class="['w-full px-4 py-3 rounded-lg outline-none focus:ring-2 focus:ring-blue-300 transition-all text-sm',
-                pv.newPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.newPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[#f0f5ff] border-none']" />
+                pv.newPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.newPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[var(--login-input-bg)] border-none']" />
             <p v-if="pv.newPassword === 'invalid'" class="mt-1 text-xs text-red-500 flex items-center gap-1 px-1">
               <i class="fa-solid fa-circle-exclamation"></i> 密码长度不能少于 4 位
             </p>
@@ -88,12 +88,12 @@
           <div>
             <input v-model="passwordForm.confirm_password" type="password" placeholder="确认新密码" required minlength="4" @input="validatePwForm"
               :class="['w-full px-4 py-3 rounded-lg outline-none focus:ring-2 focus:ring-blue-300 transition-all text-sm',
-                pv.confirmPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.confirmPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[#f0f5ff] border-none']" />
+                pv.confirmPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.confirmPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[var(--login-input-bg)] border-none']" />
             <p v-if="pv.confirmPassword === 'invalid'" class="mt-1 text-xs text-red-500 flex items-center gap-1 px-1">
               <i class="fa-solid fa-circle-exclamation"></i> 两次输入的密码不一致
             </p>
           </div>
-          <button type="submit" :disabled="changingPassword" class="w-full py-3 bg-[#e2efff] text-[#3b82f6] rounded-lg font-bold hover:bg-[#d4e6ff] transition-all disabled:opacity-50">
+          <button type="submit" :disabled="changingPassword" class="w-full py-3 bg-[var(--login-submit-bg)] text-[var(--login-submit-text)] rounded-lg font-bold hover:bg-[var(--login-submit-hover)] transition-all disabled:opacity-50">
             {{ changingPassword ? '正在更新...' : '确认更新' }}
           </button>
         </form>

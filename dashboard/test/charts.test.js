@@ -67,7 +67,8 @@ describe('DonutChart - 扇区绘制', () => {
 		const wrapper = mountDonut({ data: [{ name: 'A', value: 0 }] });
 		expect(wrapper.findAll('svg path')).toHaveLength(0);
 		expect(texts(wrapper)).toContain('暂无数据');
-		expect(wrapper.find('svg circle').attributes('stroke')).toBe('#e5e7eb');
+		// 占位环颜色走主题变量（深色下自动切换）
+		expect(wrapper.find('svg circle').attributes('style')).toContain('var(--chart-empty)');
 	});
 });
 
@@ -109,9 +110,9 @@ describe('DonutChart - 占比与提示', () => {
 		expect(wrapper.findAll('svg path')[1].classes()).toContain('opacity-50');
 	});
 
-	it('未指定颜色时回落到内置配色', () => {
+	it('未指定颜色时回落到内置配色（主题变量）', () => {
 		const wrapper = mountDonut({ data: [{ name: 'A', value: 1 }] });
-		expect(wrapper.find('svg path').attributes('fill')).toBe('#10b981');
+		expect(wrapper.find('svg path').attributes('fill')).toBe('var(--chart-series-2)');
 	});
 });
 

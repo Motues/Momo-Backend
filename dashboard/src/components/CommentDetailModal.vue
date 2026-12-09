@@ -255,14 +255,14 @@ const safeCommentUrl = computed(() => {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #e2e8f0;
+  background: var(--momo-scrollbar-thumb, #e2e8f0);
   border-radius: 2px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #cbd5e1;
+  background: var(--momo-scrollbar-thumb-hover, #cbd5e1);
 }
 .custom-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: #e2e8f0 transparent;
+  scrollbar-color: var(--momo-scrollbar-thumb, #e2e8f0) transparent;
 }
 </style>

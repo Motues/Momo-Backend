@@ -12,19 +12,21 @@
     >
       <!-- Y 轴刻度与横向网格线 -->
       <g v-for="tick in yTicks" :key="`y-${tick.value}`">
-        <line :x1="plot.left" :x2="plot.right" :y1="tick.y" :y2="tick.y" stroke="#f1f5f9" stroke-width="1" />
+        <line :x1="plot.left" :x2="plot.right" :y1="tick.y" :y2="tick.y"
+          :style="{ stroke: 'var(--chart-grid)' }" stroke-width="1" />
         <text
           class="axis-label-y"
           :x="plot.left - 8"
           :y="tick.y + 4"
           text-anchor="end"
           font-size="11"
-          fill="#94a3b8"
+          :style="{ fill: 'var(--chart-label)' }"
         >{{ tick.value }}</text>
       </g>
 
       <!-- 底部轴线 -->
-      <line :x1="plot.left" :x2="plot.right" :y1="plot.bottom" :y2="plot.bottom" stroke="#e2e8f0" stroke-width="1" />
+      <line :x1="plot.left" :x2="plot.right" :y1="plot.bottom" :y2="plot.bottom"
+        :style="{ stroke: 'var(--chart-axis)' }" stroke-width="1" />
 
       <!-- X 轴标签 -->
       <text
@@ -36,10 +38,11 @@
         :text-anchor="label.anchor"
         :transform="label.transform"
         font-size="11"
-        fill="#94a3b8"
+        :style="{ fill: 'var(--chart-label)' }"
       >{{ label.text }}</text>
 
-      <text v-if="!hasData" :x="width / 2" :y="height / 2" text-anchor="middle" font-size="12" fill="#9ca3af">
+      <text v-if="!hasData" :x="width / 2" :y="height / 2" text-anchor="middle" font-size="12"
+        :style="{ fill: 'var(--chart-empty)' }">
         暂无数据
       </text>
 
@@ -53,6 +56,7 @@
           :d="line.d"
           fill="none"
           :stroke="line.color"
+          :style="{ stroke: line.color }"
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -65,7 +69,7 @@
             :x2="xPositions[hoverIndex]"
             :y1="plot.top"
             :y2="plot.bottom"
-            stroke="#cbd5e1"
+            :style="{ stroke: 'var(--chart-hover-line)' }"
             stroke-width="1"
             stroke-dasharray="4 3"
           />
@@ -76,7 +80,7 @@
             :cy="point.y"
             r="4"
             :fill="point.color"
-            stroke="#ffffff"
+            :style="{ fill: point.color, stroke: 'var(--chart-point-border)' }"
             stroke-width="2"
           />
         </template>
@@ -155,7 +159,7 @@ const seriesPaths = computed(() =>
       x: xPositions.value[index] ?? 0,
       y: plot.value.bottom - ((Number(value) || 0) / max) * plot.value.height,
     }));
-    return { name: item.name, color: item.color || '#3b82f6', points, d: smoothLine(points) };
+    return { name: item.name, color: item.color || 'var(--chart-series-1)', points, d: smoothLine(points) };
   }),
 );
 
@@ -207,7 +211,7 @@ const tooltipItems = computed(() => {
   if (hoverIndex.value === null) return [];
   return (props.series || []).map((item) => ({
     name: item.name,
-    color: item.color || '#3b82f6',
+    color: item.color || 'var(--chart-series-1)',
     value: Number(item.values?.[hoverIndex.value]) || 0,
   }));
 });

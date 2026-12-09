@@ -543,13 +543,13 @@ const verifyMetrics = computed(() => {
 });
 
 /* ---------- 图表数据 ---------- */
-/** 环形图数据：与 echarts 版本保持同一套配色与顺序 */
+/** 环形图数据：配色走 CSS 变量（浅/深两套），顺序与 echarts 版本一致 */
 const statusSlices = computed(() => {
   const sd = stats.value.statusDistribution;
   return [
-    { name: '已通过', value: Number(sd.approved) || 0, color: '#10b981' },
-    { name: '待审核', value: Number(sd.pending) || 0, color: '#f59e0b' },
-    { name: '已删除', value: Number(sd.deleted) || 0, color: '#ef4444' },
+    { name: '已通过', value: Number(sd.approved) || 0, color: 'var(--chart-series-2)' },
+    { name: '待审核', value: Number(sd.pending) || 0, color: 'var(--chart-series-3)' },
+    { name: '已删除', value: Number(sd.deleted) || 0, color: 'var(--chart-series-4)' },
   ];
 });
 

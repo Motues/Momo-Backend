@@ -26,3 +26,827 @@
     vertical-align: middle;
   }
 }
+
+/* =====================================================================
+ * 主题调色板变量（浅色为默认值，深色在 [data-theme="dark"] 里整组覆盖）
+ *
+ * 页面上的浅色工具类名**一个都不改**：深色模式由本文件末尾的
+ * 「深色模式：调色板覆盖」区段统一接管。这里只放那些没法用工具类表达的
+ * 颜色（图表 SVG、登录页大色块、滚动条、body 底色等）。
+ * ===================================================================== */
+:root {
+  /* 页面底色（App.vue 的 body 使用） */
+  --momo-body-bg: #f0f2f5;
+
+  /* 图表（自绘 SVG 使用，见 src/components/charts/*.vue） */
+  --chart-grid: #f1f5f9;
+  --chart-axis: #e2e8f0;
+  --chart-label: #94a3b8;
+  --chart-line: #3b82f6;
+  --chart-point-border: #ffffff;
+  --chart-hover-line: #93c5fd;
+  --chart-empty: #e5e7eb;
+  --chart-tooltip-bg: rgba(31, 41, 55, 0.95);
+  --chart-tooltip-text: #ffffff;
+  --chart-series-1: #3b82f6;
+  --chart-series-2: #10b981;
+  --chart-series-3: #f59e0b;
+  --chart-series-4: #ef4444;
+  --chart-series-5: #8b5cf6;
+
+  /* 评论详情弹窗自定义滚动条 */
+  --momo-scrollbar-thumb: #e2e8f0;
+  --momo-scrollbar-thumb-hover: #cbd5e1;
+
+  /* 登录页（原来散落在模板里的 hex / 任意值） */
+  --login-page-bg: #b5cffc;
+  --login-blob: #2d5cf7;
+  --login-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.1);
+  --login-title: #3b82f6;
+  --login-input-bg: #f0f5ff;
+  --login-clear-bg: #d5eff2;
+  --login-clear-text: #1da1b1;
+  --login-clear-hover: #c4e8ed;
+  --login-submit-bg: #e2efff;
+  --login-submit-text: #3b82f6;
+  --login-submit-hover: #d4e6ff;
+}
+
+/* 表单控件 / 滚动条按主题使用浏览器原生配色（下拉面板、日期面板等） */
+html {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 中性黑：底色与灰阶一律走中性灰（neutral），不带蓝味 */
+  --momo-body-bg: #0a0a0a;
+
+  --chart-grid: #2a2a2a;
+  --chart-axis: #333333;
+  --chart-label: #a3a3a3;
+  --chart-line: #60a5fa;
+  --chart-point-border: #1c1c1c;
+  --chart-hover-line: #93c5fd;
+  --chart-empty: #333333;
+  --chart-tooltip-bg: rgba(10, 10, 10, 0.96);
+  --chart-tooltip-text: #fafafa;
+  --chart-series-1: #60a5fa;
+  --chart-series-2: #34d399;
+  --chart-series-3: #fbbf24;
+  --chart-series-4: #f87171;
+  --chart-series-5: #a78bfa;
+
+  --momo-scrollbar-thumb: #333333;
+  --momo-scrollbar-thumb-hover: #4d4d4d;
+
+  --login-page-bg: #0a0a0a;
+  --login-blob: #1d4ed8;
+  --login-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --login-title: #60a5fa;
+  --login-input-bg: #1c1c1c;
+  --login-clear-bg: #134e4a;
+  --login-clear-text: #5eead4;
+  --login-clear-hover: #115e59;
+  --login-submit-bg: #1e3a8a;
+  --login-submit-text: #93c5fd;
+  --login-submit-hover: #1e40af;
+}
+
+/* 图表 tooltip：颜色全部走变量，深色下自动切换（类名在三个图表组件里复用） */
+.chart-tooltip {
+  background-color: var(--chart-tooltip-bg);
+  color: var(--chart-tooltip-text);
+}
+
+/* =====================================================================
+ * Toast（src/utils/toast.js 只负责几何/动画，配色统一在这里）
+ * 浅色值与原内联 hex 一致，深色用低透明度强调底 + 300/400 档文字。
+ * ===================================================================== */
+.momo-toast {
+  border: 1px solid transparent;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.momo-toast-success {
+  background-color: #ecfdf5;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.momo-toast-success i {
+  color: #22c55e;
+}
+
+.momo-toast-warning {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.momo-toast-warning i {
+  color: #f59e0b;
+}
+
+.momo-toast-error {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.momo-toast-error i {
+  color: #ef4444;
+}
+
+.momo-toast-info {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+.momo-toast-info i {
+  color: #3b82f6;
+}
+
+[data-theme="dark"] .momo-toast {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+[data-theme="dark"] .momo-toast-success {
+  background-color: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #bbf7d0;
+}
+[data-theme="dark"] .momo-toast-success i {
+  color: #4ade80;
+}
+[data-theme="dark"] .momo-toast-warning {
+  background-color: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+[data-theme="dark"] .momo-toast-warning i {
+  color: #fbbf24;
+}
+[data-theme="dark"] .momo-toast-error {
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+[data-theme="dark"] .momo-toast-error i {
+  color: #f87171;
+}
+[data-theme="dark"] .momo-toast-info {
+  background-color: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.5);
+  color: #bfdbfe;
+}
+[data-theme="dark"] .momo-toast-info i {
+  color: #60a5fa;
+}
+
+/*
+ * 邮件预览 iframe 永远保持浅色：它承载的是真实邮件产物（mailTemplates.js 的
+ * 内联 HTML），不跟随面板主题，否则预览与收件箱里看到的效果不一致。
+ */
+.mail-preview-frame {
+  background-color: #ffffff;
+}
+
+/* =====================================================================
+ * 深色模式：调色板覆盖
+ *
+ * 规则：
+ *  - 只追加覆盖，不改动各视图里现有的浅色工具类名（现有测试断言了它们）；
+ *  - 每个 `[data-theme="dark"] .<转义类名>` 的优先级都高于 Tailwind utilities 层
+ *    （本段不在 @layer 内），因此不需要 !important；
+ *  - 映射口径：白/浅底 → #121212 / #1c1c1c / #333333 中性灰阶层级；深字 → 浅字；
+ *    浅色强调底 → 深色低透明度；强调文字提到 300/400 档；边框 → #333333。
+ *    （深色整体走 Tailwind neutral 灰阶，不用带蓝味的 slate/gray 灰阶）
+ *  - 变体（hover/focus/after/peer-checked/peer-focus/group-hover 等）按 Tailwind
+ *    v4 生成的同款选择器还原，保证只在原语义成立时生效。
+ * ===================================================================== */
+
+/* ---------- 中性背景：白 / 灰 / 石板灰 ---------- */
+[data-theme="dark"] .bg-white {
+  background-color: #1c1c1c;
+}
+[data-theme="dark"] .bg-gray-50 {
+  background-color: #121212;
+}
+[data-theme="dark"] .bg-gray-50\/50 {
+  background-color: rgba(18, 18, 18, 0.5);
+}
+[data-theme="dark"] .bg-gray-100 {
+  background-color: #333333;
+}
+[data-theme="dark"] .bg-gray-200 {
+  background-color: #4d4d4d;
+}
+[data-theme="dark"] .bg-gray-800\/95 {
+  background-color: rgba(10, 10, 10, 0.96);
+}
+[data-theme="dark"] .bg-slate-50 {
+  background-color: #121212;
+}
+[data-theme="dark"] .bg-slate-50\/60 {
+  background-color: rgba(18, 18, 18, 0.6);
+}
+[data-theme="dark"] .bg-slate-50\/70 {
+  background-color: rgba(18, 18, 18, 0.7);
+}
+[data-theme="dark"] .bg-slate-50\/80 {
+  background-color: rgba(18, 18, 18, 0.8);
+}
+[data-theme="dark"] .bg-slate-100 {
+  background-color: #0a0a0a;
+}
+[data-theme="dark"] .bg-slate-900\/40 {
+  background-color: rgba(0, 0, 0, 0.6);
+}
+[data-theme="dark"] .bg-black\/30 {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+[data-theme="dark"] .bg-black\/50 {
+  background-color: rgba(0, 0, 0, 0.65);
+}
+
+/* ---------- 强调色浅底 → 深色低透明度 ---------- */
+[data-theme="dark"] .bg-blue-50 {
+  background-color: rgba(59, 130, 246, 0.16);
+}
+[data-theme="dark"] .bg-blue-50\/70 {
+  background-color: rgba(59, 130, 246, 0.12);
+}
+[data-theme="dark"] .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.26);
+}
+[data-theme="dark"] .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+[data-theme="dark"] .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.26);
+}
+[data-theme="dark"] .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+[data-theme="dark"] .bg-emerald-50\/70 {
+  background-color: rgba(16, 185, 129, 0.12);
+}
+[data-theme="dark"] .bg-green-50 {
+  background-color: rgba(34, 197, 94, 0.16);
+}
+[data-theme="dark"] .bg-green-50\/30 {
+  background-color: rgba(34, 197, 94, 0.1);
+}
+[data-theme="dark"] .bg-green-100 {
+  background-color: rgba(34, 197, 94, 0.26);
+}
+[data-theme="dark"] .bg-red-50 {
+  background-color: rgba(239, 68, 68, 0.16);
+}
+[data-theme="dark"] .bg-red-50\/30 {
+  background-color: rgba(239, 68, 68, 0.1);
+}
+[data-theme="dark"] .bg-red-100 {
+  background-color: rgba(239, 68, 68, 0.26);
+}
+[data-theme="dark"] .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.16);
+}
+[data-theme="dark"] .bg-rose-50\/60 {
+  background-color: rgba(244, 63, 94, 0.12);
+}
+[data-theme="dark"] .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.26);
+}
+[data-theme="dark"] .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.16);
+}
+[data-theme="dark"] .bg-teal-50 {
+  background-color: rgba(20, 184, 166, 0.16);
+}
+[data-theme="dark"] .bg-teal-50\/70 {
+  background-color: rgba(20, 184, 166, 0.12);
+}
+[data-theme="dark"] .bg-violet-50 {
+  background-color: rgba(139, 92, 246, 0.16);
+}
+[data-theme="dark"] .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.16);
+}
+[data-theme="dark"] .bg-indigo-50\/70 {
+  background-color: rgba(99, 102, 241, 0.12);
+}
+[data-theme="dark"] .bg-purple-50\/70 {
+  background-color: rgba(168, 85, 247, 0.12);
+}
+
+/* ---------- 强调色实底：实色按钮保持原色相，深色下也足够醒目 ---------- */
+[data-theme="dark"] .bg-blue-500 {
+  background-color: #3b82f6;
+}
+[data-theme="dark"] .bg-blue-600 {
+  background-color: #2563eb;
+}
+[data-theme="dark"] .hover\:bg-blue-600:hover {
+  background-color: #2563eb;
+}
+[data-theme="dark"] .hover\:bg-blue-700:hover {
+  background-color: #1d4ed8;
+}
+[data-theme="dark"] .bg-amber-500 {
+  background-color: #f59e0b;
+}
+[data-theme="dark"] .bg-amber-600 {
+  background-color: #d97706;
+}
+[data-theme="dark"] .hover\:bg-amber-600:hover {
+  background-color: #d97706;
+}
+[data-theme="dark"] .hover\:bg-amber-700:hover {
+  background-color: #b45309;
+}
+[data-theme="dark"] .bg-emerald-500 {
+  background-color: #10b981;
+}
+[data-theme="dark"] .hover\:bg-emerald-600:hover {
+  background-color: #059669;
+}
+[data-theme="dark"] .bg-violet-500 {
+  background-color: #8b5cf6;
+}
+[data-theme="dark"] .hover\:bg-green-600:hover {
+  background-color: #16a34a;
+}
+[data-theme="dark"] .hover\:bg-red-600:hover {
+  background-color: #dc2626;
+}
+[data-theme="dark"] .hover\:bg-gray-600:hover {
+  background-color: #4d4d4d;
+}
+
+/* ---------- 中性 hover 背景 ---------- */
+[data-theme="dark"] .hover\:bg-gray-50:hover {
+  background-color: #242424;
+}
+[data-theme="dark"] .hover\:bg-gray-100:hover {
+  background-color: #333333;
+}
+[data-theme="dark"] .hover\:bg-gray-200:hover {
+  background-color: #4d4d4d;
+}
+[data-theme="dark"] .hover\:bg-slate-50:hover {
+  background-color: #242424;
+}
+[data-theme="dark"] .hover\:bg-slate-100:hover {
+  background-color: #333333;
+}
+[data-theme="dark"] .hover\:bg-white:hover {
+  background-color: #4d4d4d;
+}
+
+/* ---------- 强调色 hover 背景 ---------- */
+[data-theme="dark"] .hover\:bg-blue-50\/40:hover {
+  background-color: rgba(59, 130, 246, 0.12);
+}
+[data-theme="dark"] .hover\:bg-blue-100:hover {
+  background-color: rgba(59, 130, 246, 0.26);
+}
+[data-theme="dark"] .hover\:bg-amber-100:hover {
+  background-color: rgba(245, 158, 11, 0.26);
+}
+[data-theme="dark"] .hover\:bg-red-100:hover {
+  background-color: rgba(239, 68, 68, 0.26);
+}
+[data-theme="dark"] .hover\:bg-rose-50\/30:hover {
+  background-color: rgba(244, 63, 94, 0.12);
+}
+[data-theme="dark"] .hover\:bg-rose-100:hover {
+  background-color: rgba(244, 63, 94, 0.26);
+}
+[data-theme="dark"] .hover\:bg-teal-50:hover {
+  background-color: rgba(20, 184, 166, 0.16);
+}
+[data-theme="dark"] .hover\:bg-violet-50:hover {
+  background-color: rgba(139, 92, 246, 0.16);
+}
+[data-theme="dark"] .hover\:bg-violet-100:hover {
+  background-color: rgba(139, 92, 246, 0.26);
+}
+
+/* ---------- group-hover 背景 ---------- */
+[data-theme="dark"] .group-hover\:bg-blue-100:is(:where(.group):hover *) {
+  background-color: rgba(59, 130, 246, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-amber-100:is(:where(.group):hover *) {
+  background-color: rgba(245, 158, 11, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-emerald-100:is(:where(.group):hover *) {
+  background-color: rgba(16, 185, 129, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-indigo-100:is(:where(.group):hover *) {
+  background-color: rgba(99, 102, 241, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-red-100:is(:where(.group):hover *) {
+  background-color: rgba(239, 68, 68, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-rose-100:is(:where(.group):hover *) {
+  background-color: rgba(244, 63, 94, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-sky-100:is(:where(.group):hover *) {
+  background-color: rgba(14, 165, 233, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-teal-100:is(:where(.group):hover *) {
+  background-color: rgba(20, 184, 166, 0.26);
+}
+[data-theme="dark"] .group-hover\:bg-violet-100:is(:where(.group):hover *) {
+  background-color: rgba(139, 92, 246, 0.26);
+}
+
+/* ---------- 文字：中性灰阶（越深越亮） ---------- */
+[data-theme="dark"] .text-gray-300 {
+  color: #737373;
+}
+[data-theme="dark"] .text-gray-400 {
+  color: #a3a3a3;
+}
+[data-theme="dark"] .text-gray-500 {
+  color: #d4d4d4;
+}
+[data-theme="dark"] .text-gray-600 {
+  color: #d4d4d4;
+}
+[data-theme="dark"] .text-gray-700 {
+  color: #e5e5e5;
+}
+[data-theme="dark"] .text-gray-800 {
+  color: #f5f5f5;
+}
+[data-theme="dark"] .text-slate-300 {
+  color: #737373;
+}
+[data-theme="dark"] .text-slate-400 {
+  color: #a3a3a3;
+}
+[data-theme="dark"] .text-slate-500 {
+  color: #d4d4d4;
+}
+[data-theme="dark"] .text-slate-600 {
+  color: #d4d4d4;
+}
+[data-theme="dark"] .text-slate-700 {
+  color: #e5e5e5;
+}
+[data-theme="dark"] .text-slate-800 {
+  color: #f5f5f5;
+}
+[data-theme="dark"] .text-slate-900 {
+  color: #fafafa;
+}
+
+/* ---------- 文字：强调色提到 300/400 档 ---------- */
+[data-theme="dark"] .text-blue-500 {
+  color: #60a5fa;
+}
+[data-theme="dark"] .text-blue-500\/80 {
+  color: rgba(96, 165, 250, 0.8);
+}
+[data-theme="dark"] .text-blue-600 {
+  color: #60a5fa;
+}
+[data-theme="dark"] .text-blue-700 {
+  color: #93c5fd;
+}
+[data-theme="dark"] .text-emerald-500 {
+  color: #34d399;
+}
+[data-theme="dark"] .text-emerald-600 {
+  color: #34d399;
+}
+[data-theme="dark"] .text-emerald-700 {
+  color: #6ee7b7;
+}
+[data-theme="dark"] .text-emerald-800 {
+  color: #a7f3d0;
+}
+[data-theme="dark"] .text-green-600 {
+  color: #4ade80;
+}
+[data-theme="dark"] .text-green-700 {
+  color: #86efac;
+}
+[data-theme="dark"] .text-amber-500 {
+  color: #fbbf24;
+}
+[data-theme="dark"] .text-amber-600 {
+  color: #fbbf24;
+}
+[data-theme="dark"] .text-amber-700 {
+  color: #fcd34d;
+}
+[data-theme="dark"] .text-amber-700\/80 {
+  color: rgba(252, 211, 77, 0.8);
+}
+[data-theme="dark"] .text-amber-800 {
+  color: #fde68a;
+}
+[data-theme="dark"] .text-amber-900 {
+  color: #fef3c7;
+}
+[data-theme="dark"] .text-red-400 {
+  color: #f87171;
+}
+[data-theme="dark"] .text-red-500 {
+  color: #f87171;
+}
+[data-theme="dark"] .text-red-600 {
+  color: #fca5a5;
+}
+[data-theme="dark"] .text-red-700 {
+  color: #fca5a5;
+}
+[data-theme="dark"] .text-rose-500 {
+  color: #fb7185;
+}
+[data-theme="dark"] .text-rose-600 {
+  color: #fb7185;
+}
+[data-theme="dark"] .text-rose-700 {
+  color: #fda4af;
+}
+[data-theme="dark"] .text-sky-500 {
+  color: #38bdf8;
+}
+[data-theme="dark"] .text-teal-500 {
+  color: #2dd4bf;
+}
+[data-theme="dark"] .text-teal-600 {
+  color: #2dd4bf;
+}
+[data-theme="dark"] .text-violet-500 {
+  color: #a78bfa;
+}
+[data-theme="dark"] .text-violet-700 {
+  color: #c4b5fd;
+}
+[data-theme="dark"] .text-indigo-500 {
+  color: #818cf8;
+}
+[data-theme="dark"] .text-indigo-600 {
+  color: #818cf8;
+}
+[data-theme="dark"] .text-purple-600 {
+  color: #c084fc;
+}
+
+/* 白色文字用于强调色实底按钮，深色下保持白色（无需覆盖） */
+
+/* ---------- 文字 hover ---------- */
+[data-theme="dark"] .hover\:text-gray-600:hover {
+  color: #d4d4d4;
+}
+[data-theme="dark"] .hover\:text-gray-700:hover {
+  color: #e5e5e5;
+}
+[data-theme="dark"] .hover\:text-blue-600:hover {
+  color: #60a5fa;
+}
+[data-theme="dark"] .hover\:text-blue-700:hover {
+  color: #93c5fd;
+}
+[data-theme="dark"] .hover\:text-red-500:hover {
+  color: #f87171;
+}
+[data-theme="dark"] .hover\:text-red-700:hover {
+  color: #fca5a5;
+}
+[data-theme="dark"] .hover\:text-rose-600:hover {
+  color: #fb7185;
+}
+[data-theme="dark"] .hover\:text-slate-600:hover {
+  color: #d4d4d4;
+}
+[data-theme="dark"] .hover\:decoration-blue-400:hover {
+  text-decoration-color: #60a5fa;
+}
+[data-theme="dark"] .decoration-gray-300 {
+  text-decoration-color: #4d4d4d;
+}
+
+/* ---------- 边框 ---------- */
+[data-theme="dark"] .border-gray-100 {
+  border-color: #1c1c1c;
+}
+[data-theme="dark"] .border-gray-200 {
+  border-color: #333333;
+}
+[data-theme="dark"] .border-gray-300 {
+  border-color: #4d4d4d;
+}
+[data-theme="dark"] .border-slate-50 {
+  border-color: #1c1c1c;
+}
+[data-theme="dark"] .border-slate-100 {
+  border-color: #1c1c1c;
+}
+[data-theme="dark"] .border-slate-200 {
+  border-color: #333333;
+}
+[data-theme="dark"] .border-slate-300 {
+  border-color: #4d4d4d;
+}
+[data-theme="dark"] .border-blue-100 {
+  border-color: rgba(59, 130, 246, 0.3);
+}
+[data-theme="dark"] .border-blue-200 {
+  border-color: rgba(59, 130, 246, 0.45);
+}
+[data-theme="dark"] .border-blue-500 {
+  border-color: #3b82f6;
+}
+[data-theme="dark"] .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+[data-theme="dark"] .border-amber-200\/70 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+[data-theme="dark"] .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+[data-theme="dark"] .border-green-200 {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+[data-theme="dark"] .border-green-300 {
+  border-color: #22c55e;
+}
+[data-theme="dark"] .border-green-400 {
+  border-color: #4ade80;
+}
+[data-theme="dark"] .border-red-200 {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+[data-theme="dark"] .border-red-300 {
+  border-color: #ef4444;
+}
+[data-theme="dark"] .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.45);
+}
+[data-theme="dark"] .border-rose-400 {
+  border-color: #fb7185;
+}
+[data-theme="dark"] .border-teal-200 {
+  border-color: rgba(20, 184, 166, 0.45);
+}
+[data-theme="dark"] .border-violet-200 {
+  border-color: rgba(139, 92, 246, 0.45);
+}
+
+/* hover 边框用更亮的同色系 */
+[data-theme="dark"] .hover\:border-gray-400:hover {
+  border-color: #737373;
+}
+[data-theme="dark"] .hover\:border-blue-200:hover {
+  border-color: #3b82f6;
+}
+[data-theme="dark"] .hover\:border-amber-200:hover {
+  border-color: rgba(245, 158, 11, 0.65);
+}
+[data-theme="dark"] .hover\:border-amber-300:hover {
+  border-color: #f59e0b;
+}
+[data-theme="dark"] .hover\:border-emerald-200:hover {
+  border-color: #10b981;
+}
+[data-theme="dark"] .hover\:border-indigo-200:hover {
+  border-color: #6366f1;
+}
+[data-theme="dark"] .hover\:border-red-200:hover {
+  border-color: #ef4444;
+}
+[data-theme="dark"] .hover\:border-rose-200:hover {
+  border-color: #f43f5e;
+}
+[data-theme="dark"] .hover\:border-rose-300:hover {
+  border-color: #fb7185;
+}
+[data-theme="dark"] .hover\:border-sky-200:hover {
+  border-color: #0ea5e9;
+}
+[data-theme="dark"] .hover\:border-teal-200:hover {
+  border-color: #14b8a6;
+}
+[data-theme="dark"] .hover\:border-violet-200:hover {
+  border-color: #8b5cf6;
+}
+
+/* ---------- 分隔线（Tailwind v4 形态：border-bottom-width 加在非最后一项上） ---------- */
+[data-theme="dark"] .divide-gray-50 > :not(:last-child) {
+  border-color: #262626;
+}
+[data-theme="dark"] .divide-gray-100 > :not(:last-child) {
+  border-color: #2e2e2e;
+}
+
+/* ---------- 焦点环 / 强调环 ---------- */
+[data-theme="dark"] .ring-rose-200 {
+  --tw-ring-color: #f43f5e;
+}
+[data-theme="dark"] .focus\:ring-blue-300:focus {
+  --tw-ring-color: #3b82f6;
+}
+[data-theme="dark"] .focus\:ring-blue-500:focus {
+  --tw-ring-color: #60a5fa;
+}
+[data-theme="dark"] .focus\:ring-amber-500:focus {
+  --tw-ring-color: #fbbf24;
+}
+[data-theme="dark"] .focus\:ring-emerald-500:focus {
+  --tw-ring-color: #34d399;
+}
+[data-theme="dark"] .focus\:ring-indigo-500:focus {
+  --tw-ring-color: #818cf8;
+}
+[data-theme="dark"] .focus\:ring-purple-500:focus {
+  --tw-ring-color: #c084fc;
+}
+[data-theme="dark"] .focus\:ring-red-500:focus {
+  --tw-ring-color: #f87171;
+}
+[data-theme="dark"] .focus\:ring-rose-500:focus {
+  --tw-ring-color: #fb7185;
+}
+[data-theme="dark"] .focus\:ring-sky-500:focus {
+  --tw-ring-color: #38bdf8;
+}
+[data-theme="dark"] .focus\:ring-teal-500:focus {
+  --tw-ring-color: #2dd4bf;
+}
+[data-theme="dark"] .focus\:ring-violet-500:focus {
+  --tw-ring-color: #a78bfa;
+}
+[data-theme="dark"] .peer-focus\:ring-blue-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #3b82f6;
+}
+[data-theme="dark"] .peer-focus\:ring-indigo-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #6366f1;
+}
+[data-theme="dark"] .peer-focus\:ring-red-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #ef4444;
+}
+[data-theme="dark"] .peer-focus\:ring-rose-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #f43f5e;
+}
+[data-theme="dark"] .peer-focus\:ring-sky-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #0ea5e9;
+}
+[data-theme="dark"] .peer-focus\:ring-teal-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #14b8a6;
+}
+[data-theme="dark"] .peer-focus\:ring-violet-300:is(:where(.peer):focus ~ *) {
+  --tw-ring-color: #8b5cf6;
+}
+
+/* ---------- 开关（peer-checked） ---------- */
+[data-theme="dark"] .peer-checked\:bg-blue-600:is(:where(.peer):checked ~ *) {
+  background-color: #3b82f6;
+}
+[data-theme="dark"] .peer-checked\:bg-indigo-600:is(:where(.peer):checked ~ *) {
+  background-color: #6366f1;
+}
+[data-theme="dark"] .peer-checked\:bg-red-600:is(:where(.peer):checked ~ *) {
+  background-color: #ef4444;
+}
+[data-theme="dark"] .peer-checked\:bg-rose-600:is(:where(.peer):checked ~ *) {
+  background-color: #f43f5e;
+}
+[data-theme="dark"] .peer-checked\:bg-sky-600:is(:where(.peer):checked ~ *) {
+  background-color: #0ea5e9;
+}
+[data-theme="dark"] .peer-checked\:bg-teal-600:is(:where(.peer):checked ~ *) {
+  background-color: #14b8a6;
+}
+[data-theme="dark"] .peer-checked\:bg-violet-600:is(:where(.peer):checked ~ *) {
+  background-color: #8b5cf6;
+}
+
+/* ---------- ::after 装饰（开关滑块） ---------- */
+[data-theme="dark"] .after\:bg-white::after {
+  background-color: #f5f5f5;
+}
+[data-theme="dark"] .after\:border-gray-300::after {
+  border-color: #4d4d4d;
+}
+[data-theme="dark"] .peer-checked\:after\:border-white:is(:where(.peer):checked ~ *)::after {
+  border-color: #f5f5f5;
+}
+
+/* ---------- placeholder ---------- */
+[data-theme="dark"] .placeholder-gray-400::placeholder {
+  color: #737373;
+}
+
+/*
+ * 邮件预览 iframe 在深色下也必须保持浅色（放在调色板覆盖之后，
+ * 用同等特异性覆盖上面的 [data-theme="dark"] .bg-white）。
+ */
+[data-theme="dark"] .mail-preview-frame {
+  background-color: #ffffff;
+}

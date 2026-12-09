@@ -40,7 +40,7 @@
           提交表单 / 读取同源数据；样式与图片照常显示。
         -->
         <iframe :srcdoc="preview.html" :style="{ width: frameWidth }" sandbox="" referrerpolicy="no-referrer"
-          class="h-[60vh] min-h-[320px] bg-white rounded border border-slate-200 shadow-sm"
+          class="mail-preview-frame h-[60vh] min-h-[320px] bg-white rounded border border-slate-200 shadow-sm"
           :title="`${title}预览`" data-test="mail-preview-frame"></iframe>
       </div>
 

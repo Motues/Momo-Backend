@@ -582,10 +582,14 @@ describe('Stats - 图表渲染', () => {
 		expect(wrapper.findAll('svg[role="img"]')).toHaveLength(2);
 	});
 
-	it('环形图按状态顺序使用绿色/琥珀色/红色', async () => {
+	it('环形图按状态顺序使用绿/琥珀/红（主题变量，深浅两套自动切换）', async () => {
 		await mountStats();
 		const fills = wrapper.findAll(`${DONUT_SVG} path`).map((path) => path.attributes('fill'));
-		expect(fills).toEqual(['#10b981', '#f59e0b', '#ef4444']);
+		expect(fills).toEqual([
+			'var(--chart-series-2)',
+			'var(--chart-series-3)',
+			'var(--chart-series-4)',
+		]);
 	});
 
 	it('环形图数值来自 statusDistribution 并换算为占比', async () => {

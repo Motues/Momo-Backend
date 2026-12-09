@@ -345,9 +345,10 @@ const statCards = computed(() => {
 });
 
 const trendSeries = computed(() => [
-  { name: '签发', values: overview.value.trend.map((item) => item.challenges), color: '#3b82f6' },
-  { name: '通过', values: overview.value.trend.map((item) => item.verified), color: '#10b981' },
-  { name: '失败', values: overview.value.trend.map((item) => item.failed), color: '#ef4444' },
+  // 序列色走 CSS 变量：深色下自动换成更亮的同色系
+  { name: '签发', values: overview.value.trend.map((item) => item.challenges), color: 'var(--chart-series-1)' },
+  { name: '通过', values: overview.value.trend.map((item) => item.verified), color: 'var(--chart-series-2)' },
+  { name: '失败', values: overview.value.trend.map((item) => item.failed), color: 'var(--chart-series-4)' },
 ]);
 
 const trendLegend = computed(() => trendSeries.value.map((item) => ({ name: item.name, color: item.color })));

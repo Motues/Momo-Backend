@@ -59,15 +59,24 @@ describe('toast 渲染与分级', () => {
 		expect(lastToast().querySelector('i').className).toContain('fa-circle-info');
 	});
 
-	it('不同级别的配色互不相同', () => {
-		const backgrounds = new Map();
+	it('不同级别的配色类互不相同', () => {
+		const classes = new Map();
 		for (const level of ['success', 'error', 'warning', 'info']) {
 			toast[level]('x');
-			backgrounds.set(level, lastToast().style.backgroundColor || lastToast().style.background);
+			const el = lastToast();
+			expect(el.classList.contains('momo-toast')).toBe(true);
+			expect(el.classList.contains(`momo-toast-${level}`)).toBe(true);
+			classes.set(level, el.className);
 		}
-		const values = [...backgrounds.values()];
-		values.forEach((v) => expect(v).toBeTruthy());
-		expect(new Set(values).size).toBe(4);
+		expect(new Set(classes.values()).size).toBe(4);
+	});
+
+	it('配色由样式类承载，不再写内联颜色（深色模式可统一覆盖）', () => {
+		toast.success('x');
+		const { style } = lastToast();
+		expect(style.backgroundColor).toBe('');
+		expect(style.color).toBe('');
+		expect(style.border).toBe('');
 	});
 
 	it('固定定位在右上角且 z-index 最高', () => {

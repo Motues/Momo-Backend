@@ -87,6 +87,12 @@
         </div>
 
         <div class="flex items-center space-x-2 md:space-x-6">
+          <button @click="toggleTheme" :title="themeToggleTitle" :aria-label="themeToggleTitle"
+            data-test="theme-toggle"
+            class="w-9 h-9 flex items-center justify-center rounded-lg transition-colors hover:bg-gray-100 text-gray-600">
+            <i :class="['fa-solid', isDark ? 'fa-sun' : 'fa-moon', 'text-base']"></i>
+          </button>
+
           <button @click="$emit('refresh')" class="hidden sm:flex items-center px-3 py-2 rounded-lg transition-colors text-sm hover:bg-gray-100 text-gray-600 hover:text-blue-600">
             <i class="fa-solid fa-arrows-rotate mr-2"></i> 刷新数据
           </button>
@@ -109,10 +115,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import request from '../utils/request';
 import VersionBadge from './VersionBadge.vue';
+import { getThemePreference, resolveTheme, setThemePreference } from '../utils/theme';
 
 const route = useRoute();
 
@@ -133,6 +140,34 @@ const handleLogout = async () => {
 };
 
 const isMobileMenuOpen = ref(false);
+
+/* ---------- 主题切换 ---------- */
+const currentTheme = ref(
+  typeof document !== 'undefined' && document.documentElement?.dataset?.theme
+    ? document.documentElement.dataset.theme
+    : resolveTheme(getThemePreference()),
+);
+const isDark = computed(() => currentTheme.value === 'dark');
+const themeToggleTitle = computed(() => (isDark.value ? '切换到浅色模式' : '切换到深色模式'));
+
+const toggleTheme = () => {
+  currentTheme.value = setThemePreference(isDark.value ? 'light' : 'dark');
+};
+
+const onThemeChange = (event) => {
+  const theme = event?.detail?.theme;
+  if (theme === 'light' || theme === 'dark') currentTheme.value = theme;
+};
+
+onMounted(() => {
+  currentTheme.value =
+    document.documentElement?.dataset?.theme || resolveTheme(getThemePreference());
+  window.addEventListener('momo-theme-change', onThemeChange);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('momo-theme-change', onThemeChange);
+});
 
 const toggleMobileMenu = () => {
   isMobileMenuOpen.value = !isMobileMenuOpen.value;
