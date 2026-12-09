@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getAllSettings, getSetting, setSetting } from '../../utils/settings';
+import { getAllSettings, getSetting, setSetting } from '../../utils/settings/settings';
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_ENABLED_KEY,
@@ -9,35 +9,35 @@ import {
   normalizeAvatarEnabled,
   normalizeAvatarSource,
   validateAvatarSettings,
-} from '../../utils/avatar';
-import { sendTestEmail } from '../../utils/email';
-import { isValidIpBlacklistJson } from '../../utils/security';
-import { validateSpamSettings } from '../../utils/spam';
+} from '../../utils/comment/avatar';
+import { sendTestEmail } from '../../utils/mail/email';
+import { isValidIpBlacklistJson } from '../../utils/security/security';
+import { validateSpamSettings } from '../../utils/comment/spam';
 import {
   validateEmojiCdnUrl,
   validateEmojiCdnUrls,
   validateEmojiEnabled,
   normalizeEmojiEnabled,
-} from '../../utils/emoji';
+} from '../../utils/settings/emoji';
 import {
   ADMIN_EMAILS_KEY,
   NOTIFY_EMAIL_KEY,
   getAdminConfig,
   validateAdminSettingsBody,
-} from '../../utils/adminEmails';
+} from '../../utils/settings/adminEmails';
 import {
   LINK_DORMANT_DAYS_KEY,
   LINK_SWITCH_KEYS,
   normalizeSwitch,
   parseDormantDays,
   validateLinkSecuritySettings,
-} from '../../utils/linkSecurity';
+} from '../../utils/comment/linkSecurity';
 
 import {
   MAIL_LOG_RETENTION_KEY,
   resolveMailLogRetentionDays,
   validateMailLogRetentionDays,
-} from '../../utils/mailLog';import {
+} from '../../utils/mail/mailLog';import {
   EMAIL_VERIFY_ENABLED_KEY,
   VERIFY_BASE_URL_KEY,
   hasApiUrlDependencyKey,
@@ -46,7 +46,7 @@ import {
   validateApiUrlDependents,
   validateEmailVerifyEnabled,
   validateVerifyBaseUrl,
-} from '../../utils/verifySettings';
+} from '../../utils/verify/verifySettings';
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
@@ -57,7 +57,7 @@ import {
   normalizeCommentSortOrder,
   normalizeCommentSwitch,
   validateCommentFeatureSettings,
-} from '../../utils/commentFeatures';
+} from '../../utils/comment/commentFeatures';
 
 // 敏感字段：读取时始终置空。comment_verify_secret 由系统自动生成，不对外开放读写
 const SENSITIVE_KEYS = new Set(["admin_password", "email_password", "admin_comment_key", "comment_verify_secret"]);
@@ -112,7 +112,7 @@ const ALLOWED_SETTINGS = new Set([
   "link_dormant_days",
   "link_sync_enabled",
   "link_dormant_notice_enabled",
-  // 评论功能：点赞开关 + 默认排序 + 是否允许访客切换排序（见 utils/commentFeatures.ts）
+  // 评论功能：点赞开关 + 默认排序 + 是否允许访客切换排序（见 utils/comment/commentFeatures.ts）
   COMMENT_LIKES_ENABLED_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,

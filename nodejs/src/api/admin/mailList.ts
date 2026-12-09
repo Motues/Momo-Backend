@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import { checkKey, extractToken } from "../../utils/security";
-import { getQueryClampedNumber, getQueryString } from "../../utils/url";
-import { listMailLogs } from "../../utils/mailLog";
+import { checkKey, extractToken } from "../../utils/security/security";
+import { getQueryClampedNumber, getQueryString } from "../../utils/core/url";
+import { listMailLogs } from "../../utils/mail/mailLog";
 
 /**
  * 邮件管理（管理面板「邮件管理」页）

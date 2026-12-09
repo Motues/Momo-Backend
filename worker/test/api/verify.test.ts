@@ -12,8 +12,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { api, rawRequest } from '../helpers/http';
 import { allVerifyRecords, createSchema, rawSettings, seedSettings, testEnv } from '../helpers/db';
-import { createInstrumentationChallenge, interpretProgram } from '../../src/utils/instrumentation';
-import { fromBase64url, hashVerifyIp, hashVerifyOrigin, hmacSHA256, toBase64url } from '../../src/utils/verifyCrypto';
+import { createInstrumentationChallenge, interpretProgram } from '../../src/utils/verify/instrumentation';
+import { fromBase64url, hashVerifyIp, hashVerifyOrigin, hmacSHA256, toBase64url } from '../../src/utils/verify/verifyCrypto';
 import { solveHashwxSpec } from '../stubs/hashwx';
 
 const SECRET = 'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801';

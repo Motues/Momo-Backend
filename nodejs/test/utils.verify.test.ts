@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "../src/orm/client";
-import { getSetting, setSetting } from "../src/utils/settings";
+import { getSetting, setSetting } from "../src/utils/settings/settings";
 import {
   hashIp,
   honeypotField,
@@ -16,8 +16,8 @@ import {
   hashOrigin,
   VERIFY_PROTOCOL_VERSION,
   TICKET_TTL_SECONDS,
-} from "../src/utils/verify";
-import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../src/utils/hashwx";
+} from "../src/utils/verify/verify";
+import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../src/utils/verify/hashwx";
 
 /* ------------------------------------------------------------------ *
  * 跨语言固定向量（协议 v2）

@@ -5,7 +5,7 @@ import {
   SETTINGS_EXPORT_DEFAULTS,
   SETTINGS_EXPORT_SENSITIVE_KEYS,
   buildExportedSettings,
-} from "../src/utils/settingsExport";
+} from "../src/utils/settings/settingsExport";
 
 /**
  * 系统设置导出的跨语言固定向量验收（与 Worker / Go 读同一份 fixture）。

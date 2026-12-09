@@ -11,7 +11,7 @@
  * `No such module ".../vite-node/vendor/hashwx.wasm?mf_vitest_force=CompiledWasm"`；
  * 我们试过在 vitest.config.mts 里按完整 specifier 精确 alias、也试过换 bare specifier，均无效。
  *
- * 因此测试用 `vi.mock` 把 `src/utils/hashwx.ts` 整体替换成本文件（见 test/helpers/hashwxMock.ts，
+ * 因此测试用 `vi.mock` 把 `src/utils/verify/hashwx.ts` 整体替换成本文件（见 test/helpers/hashwxMock.ts，
  * 由 vitest.config.mts 的 setupFiles 注入）。**真实 .wasm 路径只能由 wrangler 运行时验证**
  * （`npx wrangler dev` 打 /api/verify/challenge + /api/verify/solution），单元测试不覆盖它。
  *
@@ -26,7 +26,7 @@
  * 4. 自洽：`verifyHashwxSolutions(mintHashwxSpec(...), nonces)` 对本文件算出的解必然通过。
  */
 
-// ---------- 常量（与 src/utils/hashwx.ts 一致） ----------
+// ---------- 常量（与 src/utils/verify/hashwx.ts 一致） ----------
 
 export const HASHWX_SEED_SIZE = 32;
 export const HASHWX_CHALLENGE_SIZE = 32;
@@ -249,7 +249,7 @@ export function parseHashwxNonce(value: unknown): bigint | null {
 
 export type HashwxCheck = { ok: true } | { ok: false; reason: string };
 
-/** 同步比较阶段所需的全部材料（与 src/utils/hashwx.ts 逐字段对齐） */
+/** 同步比较阶段所需的全部材料（与 src/utils/verify/hashwx.ts 逐字段对齐） */
 export interface HashwxEvidence {
   target: bigint;
   items: Array<{ seed: Uint8Array; nonce: bigint }>;

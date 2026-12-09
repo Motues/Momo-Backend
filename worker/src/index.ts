@@ -1,9 +1,9 @@
 import { Hono } from 'hono'
 import { Bindings } from './bindings'
-import { customCors } from './utils/cors'
-import { getSetting } from './utils/settings'
-import { adminAuth } from './utils/auth'
-import { ensureMigrated } from './utils/migrations'
+import { customCors } from './utils/security/cors'
+import { getSetting } from './utils/settings/settings'
+import { adminAuth } from './utils/security/auth'
+import { ensureMigrated } from './db/migrations'
 
 import { getComments } from './api/public/getComments'
 import { postComment } from './api/public/postComment'

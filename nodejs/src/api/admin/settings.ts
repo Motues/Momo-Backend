@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { getAllSettings, getSetting, setSetting } from "../../utils/settings";
+import { getAllSettings, getSetting, setSetting } from "../../utils/settings/settings";
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_ENABLED_KEY,
@@ -8,17 +8,17 @@ import {
   normalizeAvatarEnabled,
   normalizeAvatarSource,
   validateAvatarSettings,
-} from "../../utils/avatar";
-import { sendTestEmail } from "../../utils/email";
-import { checkKey, extractToken, isValidIpBlacklistJson } from "../../utils/security";
-import { validateSpamSettings } from "../../utils/spam";
+} from "../../utils/comment/avatar";
+import { sendTestEmail } from "../../utils/mail/email";
+import { checkKey, extractToken, isValidIpBlacklistJson } from "../../utils/security/security";
+import { validateSpamSettings } from "../../utils/comment/spam";
 import {
   normalizeEmojiCdnUrls,
   normalizeEmojiEnabled,
   validateEmojiCdnUrl,
   validateEmojiCdnUrls,
   validateEmojiEnabled,
-} from "../../utils/emoji";
+} from "../../utils/settings/emoji";
 import {
   getAdminEmailList,
   normalizeAdminEmails,
@@ -27,16 +27,16 @@ import {
   resolveNotifyEmail,
   validateAdminEmails,
   validateNotifyEmail,
-} from "../../utils/adminEmails";
+} from "../../utils/settings/adminEmails";
 import {
   LINK_SWITCH_KEYS,
   normalizeLinkSwitch,
   resolveDormantDays,
   validateDormantDays,
   validateLinkSwitch,
-} from "../../utils/linkSecurity";
-import { applyTrustProxySetting, hasTrustProxyEnvOverride } from "../../utils/ip";
-import { validateMailLogRetentionDays, resolveMailLogRetentionDays } from "../../utils/mailLog";
+} from "../../utils/comment/linkSecurity";
+import { applyTrustProxySetting, hasTrustProxyEnvOverride } from "../../utils/security/ip";
+import { validateMailLogRetentionDays, resolveMailLogRetentionDays } from "../../utils/mail/mailLog";
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
@@ -44,7 +44,7 @@ import {
   COMMENT_SORT_SWITCHABLE_KEY,
   normalizeCommentFeatureSetting,
   validateCommentFeatureSettings,
-} from "../../utils/commentFeatures";
+} from "../../utils/comment/commentFeatures";
 import {
   EMAIL_VERIFY_ENABLED_KEY,
   VERIFY_BASE_URL_KEY,
@@ -54,8 +54,8 @@ import {
   validateApiUrlDependents,
   validateEmailVerifyEnabled,
   validateVerifyBaseUrl,
-} from "../../utils/verifySettings";
-import LogService from "../../utils/log";
+} from "../../utils/verify/verifySettings";
+import LogService from "../../utils/core/log";
 
 // 敏感字段：读取时始终置空。comment_verify_secret 由系统自动生成，不对外开放读写
 const SENSITIVE_KEYS = ["admin_password", "email_password", "admin_comment_key", "comment_verify_secret"];
@@ -109,7 +109,7 @@ const ALLOWED_SETTINGS = [
   "link_dormant_days",
   "link_sync_enabled",
   "link_dormant_notice_enabled",
-  // 评论区功能（点赞 / 排序）与管理员登录有效期（口径见 utils/commentFeatures.ts）
+  // 评论区功能（点赞 / 排序）与管理员登录有效期（口径见 utils/comment/commentFeatures.ts）
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
   COMMENT_SORT_ORDER_KEY,
@@ -282,7 +282,7 @@ export async function updateSettings(c: Context): Promise<Response> {
   }
 
   // 评论区功能设置：点赞 / 排序开关、默认排序、管理员登录有效期
-  // （文案与归一化口径见 utils/commentFeatures.ts，三端逐字一致）
+  // （文案与归一化口径见 utils/comment/commentFeatures.ts，三端逐字一致）
   {
     const commentFeatureError = validateCommentFeatureSettings(body as Record<string, unknown>);
     if (commentFeatureError) {

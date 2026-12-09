@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { db, schema } from "../../orm/client";
-import { getAllSettings, getSetting, setSetting } from "../../utils/settings";
+import { getAllSettings, getSetting, setSetting } from "../../utils/settings/settings";
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_ENABLED_KEY,
@@ -9,10 +9,10 @@ import {
   normalizeAvatarEnabled,
   normalizeAvatarSource,
   validateAvatarSettings,
-} from "../../utils/avatar";
-import { checkKey, extractToken, checkContent, sanitizeUrl, sanitizeHtml, isValidIpBlacklistJson } from "../../utils/security";
-import { validateSpamSettings } from "../../utils/spam";
-import { normalizeEmojiCdnUrls, normalizeEmojiEnabled, validateEmojiCdnUrl, validateEmojiCdnUrls, validateEmojiEnabled } from "../../utils/emoji";
+} from "../../utils/comment/avatar";
+import { checkKey, extractToken, checkContent, sanitizeUrl, sanitizeHtml, isValidIpBlacklistJson } from "../../utils/security/security";
+import { validateSpamSettings } from "../../utils/comment/spam";
+import { normalizeEmojiCdnUrls, normalizeEmojiEnabled, validateEmojiCdnUrl, validateEmojiCdnUrls, validateEmojiEnabled } from "../../utils/settings/emoji";
 import {
   getAdminEmailList,
   normalizeAdminEmails,
@@ -20,14 +20,14 @@ import {
   parseAdminEmails,
   validateAdminEmails,
   validateNotifyEmail,
-} from "../../utils/adminEmails";
+} from "../../utils/settings/adminEmails";
 import {
   LINK_SWITCH_KEYS,
   normalizeLinkSwitch,
   resolveDormantDays,
   validateDormantDays,
   validateLinkSwitch,
-} from "../../utils/linkSecurity";
+} from "../../utils/comment/linkSecurity";
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
@@ -35,9 +35,9 @@ import {
   COMMENT_SORT_SWITCHABLE_KEY,
   normalizeCommentFeatureSetting,
   validateCommentFeatureSettings,
-} from "../../utils/commentFeatures";
-import { parseMarkdown } from "../../utils/markdown";
-import { resolveMailLogRetentionDays, validateMailLogRetentionDays } from "../../utils/mailLog";
+} from "../../utils/comment/commentFeatures";
+import { parseMarkdown } from "../../utils/core/markdown";
+import { resolveMailLogRetentionDays, validateMailLogRetentionDays } from "../../utils/mail/mailLog";
 import {
   EMAIL_VERIFY_ENABLED_KEY,
   VERIFY_BASE_URL_KEY,
@@ -47,9 +47,9 @@ import {
   validateApiUrlDependents,
   validateEmailVerifyEnabled,
   validateVerifyBaseUrl,
-} from "../../utils/verifySettings";
-import { applyTrustProxySetting } from "../../utils/ip";
-import LogService from "../../utils/log";
+} from "../../utils/verify/verifySettings";
+import { applyTrustProxySetting } from "../../utils/security/ip";
+import LogService from "../../utils/core/log";
 
 // 字段长度上限（与公开提交路径一致）
 const MAX_CONTENT = 2000;
@@ -246,7 +246,7 @@ export async function importSettings(c: Context): Promise<Response> {
     "link_dormant_days",
     "link_sync_enabled",
     "link_dormant_notice_enabled",
-    // 评论区功能（点赞 / 排序）与管理员登录有效期（口径见 utils/commentFeatures.ts）
+    // 评论区功能（点赞 / 排序）与管理员登录有效期（口径见 utils/comment/commentFeatures.ts）
     ADMIN_TOKEN_TTL_MINUTES_KEY,
     COMMENT_LIKES_ENABLED_KEY,
     COMMENT_SORT_ORDER_KEY,

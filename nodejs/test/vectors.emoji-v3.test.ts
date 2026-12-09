@@ -11,7 +11,7 @@ import {
   parseEmojiCdnUrls,
   resolveEmojiConfigs,
   validateEmojiCdnUrls,
-} from "../src/utils/emoji";
+} from "../src/utils/settings/emoji";
 
 /**
  * 表情多来源契约 v3 的跨语言固定向量验收（Node / Go / Worker 读同一份 fixture）。

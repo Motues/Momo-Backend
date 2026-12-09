@@ -37,7 +37,7 @@ base64 内联**，只能让 wrangler 在打包时按 `CompiledWasm` 规则静态
 import hashwxModule from '../../vendor/hashwx.wasm'; // 得到已编译好的 WebAssembly.Module
 ```
 
-`src/utils/hashwx.ts` 于是直接 `new WebAssembly.Instance(hashwxModule, {})`，同样只用**解释模式**
+`src/utils/verify/hashwx.ts` 于是直接 `new WebAssembly.Instance(hashwxModule, {})`，同样只用**解释模式**
 （`hashwx_alloc(0)`）。**请不要把 `.wasm` 改回 base64 内联**，那在 workerd 上必然失败。
 
 > 顺带一个好处：`.wasm` 保持为独立文件，比内联进 JS 更符合 LGPL 对「可替换」的要求。
@@ -49,7 +49,7 @@ import hashwxModule from '../../vendor/hashwx.wasm'; // 得到已编译好的 We
 `No such module ".../vite-node/vendor/hashwx.wasm?mf_vitest_force=CompiledWasm"`；
 试过在 `vitest.config.mts` 里按完整 specifier 精确 alias、也试过换 bare specifier，均无效）。
 
-因此测试用 `vi.mock` 把 `src/utils/hashwx.ts` 整体替换为纯 JS 替身
+因此测试用 `vi.mock` 把 `src/utils/verify/hashwx.ts` 整体替换为纯 JS 替身
 （`test/stubs/hashwx.ts`，由 `test/helpers/hashwxMock.ts` 经 `setupFiles` 注入）。
 替身只替换「哈希原语」，导出面、种子派生公式与真实实现完全一致，所以 `verify.ts` 的协议测试
 测的仍是真实协议逻辑。**改动 HashWX 接入方式时，请务必用 `npx wrangler dev` 做一次真实的端到端验证**，

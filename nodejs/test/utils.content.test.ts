@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
-import { getResponseComment, getResponseCommentAdmin } from "../src/utils/content";
+import { getResponseComment, getResponseCommentAdmin } from "../src/utils/comment/content";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
-import { hashVisitor } from "../src/utils/commentFeatures";
-import { honeypotField } from "../src/utils/verify";
+import { setSetting } from "../src/utils/settings/settings";
+import { hashVisitor } from "../src/utils/comment/commentFeatures";
+import { honeypotField } from "../src/utils/verify/verify";
 import { makeComment } from "./helpers";
 
 const SLUG = "/posts/content-test";

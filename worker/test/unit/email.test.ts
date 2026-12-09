@@ -1,5 +1,5 @@
 /**
- * src/utils/email.ts —— SMTP 可用性判定、模板渲染与邮箱验证数据操作。
+ * src/utils/mail/email.ts —— SMTP 可用性判定、模板渲染与邮箱验证数据操作。
  *
  * nodemailer 已由测试替身替换（见 vitest.config.mts 的 alias 与 test/stubs/nodemailer.ts），
  * 因此这里可以断言「邮件确实被构造出来」以及收件人 / 主题 / 正文。
@@ -17,14 +17,14 @@ import {
 	sendLinkSyncConfirmationEmail,
 	sendTestEmail,
 	sendVerificationEmail,
-} from '../../src/utils/email';
-import { resetEmailEmojiCache } from '../../src/utils/emailEmoji';
+} from '../../src/utils/mail/email';
+import { resetEmailEmojiCache } from '../../src/utils/mail/emailEmoji';
 import { failNextSendMail, resetSentMails, sentMails } from '../stubs/nodemailer';
 
 const env = testEnv;
 
 /**
- * 文件级网络替身：发信路径的表情水合（`src/utils/emailEmoji.ts`）会拉取 owo.json。
+ * 文件级网络替身：发信路径的表情水合（`src/utils/mail/emailEmoji.ts`）会拉取 owo.json。
  * 默认让所有出站请求立即失败（= 网络不可用，水合按契约降级为纯文本）；
  * 需要断言水合成功路径的用例在文件内部用 `vi.stubGlobal('fetch', ...)` 覆盖。
  *
@@ -123,7 +123,7 @@ describe('checkEmailVerified / hasUnverifiedToken', () => {
  * 此前 Worker 用 datetime('now')（'YYYY-MM-DD HH:MM:SS'）与 ISO 串比较，
  * SQLite 按 TEXT 字典序比较时第 11 个字符 'T'(0x54) > ' '(0x20)，
  * 导致**同一 UTC 日内已过期的令牌仍被判定为未过期**。
- * 位置：worker/src/utils/email.ts 的 hasUnverifiedToken
+ * 位置：worker/src/utils/mail/email.ts 的 hasUnverifiedToken
  */
 describe('hasUnverifiedToken 的过期判定', () => {
 	it('根因对照：datetime(\'now\') 与 ISO 串的字典序比较结果错误', async () => {

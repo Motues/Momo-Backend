@@ -1,5 +1,5 @@
 /**
- * src/utils/verify.ts —— 签名密钥的自动生成与持久化。
+ * src/utils/verify/verify.ts —— 签名密钥的自动生成与持久化。
  *
  * 单独成文件的原因：verify.ts 的 `cachedSecret` 是模块级缓存，
  * 只有「本文件里的第一次 getSecret()」才会真正走生成/落库分支。
@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createSchema, rawSetting, rawSettings, seedSettings, testEnv } from '../helpers/db';
-import { fromBase64url, hmacSHA256, honeypotFieldName } from '../../src/utils/verifyCrypto';
+import { fromBase64url, hmacSHA256, honeypotFieldName } from '../../src/utils/verify/verifyCrypto';
 
 const SLUG = '/posts/first-use';
 
@@ -17,7 +17,7 @@ describe('签名密钥的首次生成', () => {
 		await seedSettings({ comment_verify_enabled: 'true' });
 		expect(await rawSetting('comment_verify_secret')).toBeNull();
 
-		const { getPublicVerifyConfig } = await import('../../src/utils/verify');
+		const { getPublicVerifyConfig } = await import('../../src/utils/verify/verify');
 		const config = await getPublicVerifyConfig(testEnv, SLUG);
 
 		const persisted = await rawSetting('comment_verify_secret');
@@ -30,7 +30,7 @@ describe('签名密钥的首次生成', () => {
 		await createSchema();
 		await seedSettings({ comment_verify_secret: 'f'.repeat(64), comment_verify_enabled: 'true' });
 
-		const { createChallenge } = await import('../../src/utils/verify?case=reuse');
+		const { createChallenge } = await import('../../src/utils/verify/verify?case=reuse');
 		const challenge = await createChallenge(testEnv, '1.2.3.4', SLUG);
 		expect(challenge.sig).toBe(await hmacSHA256(challenge.prefix, 'f'.repeat(64)));
 
@@ -46,7 +46,7 @@ describe('签名密钥的首次生成', () => {
 		await createSchema();
 		await seedSettings({ comment_verify_secret: '' });
 
-		const { createChallenge } = await import('../../src/utils/verify?case=empty-secret');
+		const { createChallenge } = await import('../../src/utils/verify/verify?case=empty-secret');
 		await createChallenge(testEnv, '1.2.3.4', SLUG);
 
 		const persisted = await rawSetting('comment_verify_secret');
@@ -66,7 +66,7 @@ describe('签名密钥的首次生成', () => {
 		).run();
 		await seedSettings({ comment_verify_difficulty: '8' });
 
-		const { createChallenge } = await import('../../src/utils/verify?case=no-persist');
+		const { createChallenge } = await import('../../src/utils/verify/verify?case=no-persist');
 		const challenge = await createChallenge(testEnv, '1.2.3.4', SLUG);
 
 		// 密钥写不进去，但挑战照常签发

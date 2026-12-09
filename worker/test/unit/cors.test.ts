@@ -1,12 +1,12 @@
 /**
- * src/utils/cors.ts —— 跨域白名单。
+ * src/utils/security/cors.ts —— 跨域白名单。
  *
  * 默认姿态是「未配置即拒绝跨域」：index.ts 从 Settings 读 allow_origin，
  * 未配置时传入空串，此时任何 Origin 都不应拿到 Access-Control-Allow-Origin。
  */
 import { describe, it, expect } from 'vitest';
 import { Hono } from 'hono';
-import { customCors } from '../../src/utils/cors';
+import { customCors } from '../../src/utils/security/cors';
 
 function buildApp(allowOrigin: string | undefined) {
 	const app = new Hono();

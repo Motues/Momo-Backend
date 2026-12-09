@@ -1,10 +1,10 @@
 /**
- * src/utils/rateLimit.ts —— 单 isolate 滑动窗口限流。
+ * src/utils/security/rateLimit.ts —— 单 isolate 滑动窗口限流。
  *
  * 模块级 buckets 在同一个测试文件内跨用例共享，因此每个用例都使用独立的 key。
  */
 import { describe, it, expect } from 'vitest';
-import { allowRequest } from '../../src/utils/rateLimit';
+import { allowRequest } from '../../src/utils/security/rateLimit';
 
 const WINDOW = 60 * 1000;
 

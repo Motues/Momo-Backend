@@ -3,20 +3,20 @@ import type { Context } from "hono";
 import { UAParser } from "ua-parser-js";
 import CommentService from "../../orm/commentService";
 import { CreateCommentInput } from "../../type/prisma";
-import { sendCommentReplyNotification, sendCommentNotification, isEmailServiceAvailable, checkEmailVerified, saveVerificationToken, hasUnverifiedToken, sendVerificationEmail } from "../../utils/email";
-import { canPostComment, checkContent, countCodePoints, MAX_POST_SLUG, sanitizePostSlug, sanitizeHtml, sanitizeUrl, checkIpBlacklist, checkEmailBlacklist, getCommentStatus } from "../../utils/security";
-import { checkCommentSpam } from "../../utils/spam";
-import { checkRequestSource, isSourceDenied } from "../../utils/origin";
-import { getSetting } from "../../utils/settings";
-import { resolveBaseUrl } from "../../utils/baseUrl";
-import { getAdminEmailList, isAdminEmail as matchesAdminEmail } from "../../utils/adminEmails";
-import { resolveEmojiConfigs } from "../../utils/emoji";
-import { loadEmailEmojiMap, renderEmailContent } from "../../utils/emailEmoji";
-import { offerLinkSync } from "../../utils/linkSync";
-import { isVerifyEnabled, checkVerifyDomain, verifyTicket } from "../../utils/verify";
-import { parseMarkdown } from "../../utils/markdown";
-import { getClientIP } from "../../utils/ip";
-import LogService from "../../utils/log";
+import { sendCommentReplyNotification, sendCommentNotification, isEmailServiceAvailable, checkEmailVerified, saveVerificationToken, hasUnverifiedToken, sendVerificationEmail } from "../../utils/mail/email";
+import { canPostComment, checkContent, countCodePoints, MAX_POST_SLUG, sanitizePostSlug, sanitizeHtml, sanitizeUrl, checkIpBlacklist, checkEmailBlacklist, getCommentStatus } from "../../utils/security/security";
+import { checkCommentSpam } from "../../utils/comment/spam";
+import { checkRequestSource, isSourceDenied } from "../../utils/security/origin";
+import { getSetting } from "../../utils/settings/settings";
+import { resolveBaseUrl } from "../../utils/core/baseUrl";
+import { getAdminEmailList, isAdminEmail as matchesAdminEmail } from "../../utils/settings/adminEmails";
+import { resolveEmojiConfigs } from "../../utils/settings/emoji";
+import { loadEmailEmojiMap, renderEmailContent } from "../../utils/mail/emailEmoji";
+import { offerLinkSync } from "../../utils/comment/linkSync";
+import { isVerifyEnabled, checkVerifyDomain, verifyTicket } from "../../utils/verify/verify";
+import { parseMarkdown } from "../../utils/core/markdown";
+import { getClientIP } from "../../utils/security/ip";
+import LogService from "../../utils/core/log";
 
 // 字段长度上限（与前端组件约束对齐）
 const MAX_CONTENT = 2000;
@@ -25,7 +25,7 @@ const MAX_EMAIL = 254;
 const MAX_URL = 500;
 
 /**
- * 站点对外基础地址（不带尾部斜杠）：统一从 utils/baseUrl.ts 取，
+ * 站点对外基础地址（不带尾部斜杠）：统一从 utils/core/baseUrl.ts 取，
  * 邮箱验证 / 链接同步确认 / 休眠链接提醒三封邮件共用同一口径。
  */
 async function resolveRequestBaseUrl(c: Context): Promise<string> {

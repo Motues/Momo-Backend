@@ -4,8 +4,8 @@ import {
 	isEmailIdentityVerified,
 	isEmailServiceAvailable,
 	sendLinkSyncConfirmationEmail,
-} from '../../utils/email';
-import { getSetting } from '../../utils/settings';
+} from '../../utils/mail/email';
+import { getSetting } from '../../utils/settings/settings';
 import {
 	applyLinkSync,
 	createLinkSyncRequest,
@@ -14,9 +14,9 @@ import {
 	invalidatePendingLinkSync,
 	markLinkSyncConfirmed,
 	resolveLinkSecurityConfig,
-} from '../../utils/linkSecurity';
-import { VERIFY_BASE_URL_KEY } from '../../utils/verifySettings';
-import { normalizeEmail } from '../../utils/adminEmails';
+} from '../../utils/comment/linkSecurity';
+import { VERIFY_BASE_URL_KEY } from '../../utils/verify/verifySettings';
+import { normalizeEmail } from '../../utils/settings/adminEmails';
 
 interface LinkSyncRecord {
 	id: number;

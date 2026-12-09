@@ -4,15 +4,15 @@ import {
   deleteDormantNotice,
   findDormantNoticeByToken,
 } from "../../orm/dormantNoticeService";
-import { sanitizeUrl } from "../../utils/security";
-import { getSetting } from "../../utils/settings";
+import { sanitizeUrl } from "../../utils/security/security";
+import { getSetting } from "../../utils/settings/settings";
 import {
   DAY_MS,
   LINK_DORMANT_DAYS_KEY,
   isTrustActive,
   resolveDormantDays,
-} from "../../utils/linkSecurity";
-import LogService from "../../utils/log";
+} from "../../utils/comment/linkSecurity";
+import LogService from "../../utils/core/log";
 
 /**
  * 休眠链接提醒页（见 doc/link_security.md 第 2.7 节）。

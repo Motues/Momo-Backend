@@ -310,7 +310,7 @@ export interface VerifyRecordRow {
  * 直接写库播种一条认证记录，返回自增 id。
  *
  * created_at 是「Unix 毫秒整数」，因此可以精确构造「窗口内 / 窗口外」的记录，
- * 而不用依赖真实时钟（统计窗口按 UTC 对齐，见 src/utils/verifyRecord.ts）。
+ * 而不用依赖真实时钟（统计窗口按 UTC 对齐，见 src/utils/verify/verifyRecord.ts）。
  */
 export async function seedVerifyRecord(input: SeedVerifyRecordInput = {}): Promise<number> {
 	const row: Required<SeedVerifyRecordInput> = {

@@ -2,14 +2,14 @@ import { db, schema } from "./client";
 import { eq, and, inArray, desc, gte, lt, asc, count, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { Comment, CreateCommentInput, rowToComment, rowsToComments, CommentRow } from "../type/prisma";
-import { getAllSettings, getSetting } from "../utils/settings";
+import { getAllSettings, getSetting } from "../utils/settings/settings";
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_SOURCE_KEY,
   buildAvatarUrl,
   resolveAvatarConfig,
-} from "../utils/avatar";
-import { normalizeEmail } from "../utils/adminEmails";
+} from "../utils/comment/avatar";
+import { normalizeEmail } from "../utils/settings/adminEmails";
 import {
   LINK_DORMANT_DAYS_KEY,
   LINK_SECURITY_ENABLED_KEY,
@@ -17,13 +17,13 @@ import {
   isTrustActive,
   linkTrustKey,
   resolveLinkSwitch,
-} from "../utils/linkSecurity";
+} from "../utils/comment/linkSecurity";
 import {
   mergeDistribution,
   normalizeBrowserFamily,
   normalizeDeviceType,
   normalizeOsFamily,
-} from "../utils/statsDistribution";
+} from "../utils/comment/statsDistribution";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -746,7 +746,7 @@ class CommentService {
       lastCommentDate: new Date(p.lastDate).toISOString(),
     }));
 
-    // 客户端分布 Top 5：先按原始值分组，再归一化 + 同名合并（见 utils/statsDistribution.ts）
+    // 客户端分布 Top 5：先按原始值分组，再归一化 + 同名合并（见 utils/comment/statsDistribution.ts）
     // 列类型用 AnySQLiteColumn：三列虽然都是 TEXT，但 Drizzle 的列类型按列名标称，不能互相赋值
     const distributionOf = (
       column: AnySQLiteColumn,

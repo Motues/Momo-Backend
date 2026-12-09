@@ -43,18 +43,18 @@ interpreted 与 compiled 两种模式的结果一致。
 
 ## 生成内联模块
 
-`src/utils/hashwxWasm.ts` 由脚本生成，不要手工编辑：
+`src/utils/verify/hashwxWasm.ts` 由脚本生成，不要手工编辑：
 
 ```bash
 node scripts/vendor-hashwx.js
 ```
 
 脚本会校验二进制 sha256 与上表一致，然后写入 base64 常量。升级上游版本时必须同时更新
-`hashwx-COMMIT.txt`、本 README 的 sha256 与 `src/utils/hashwxWasm.ts` 的头注释。
+`hashwx-COMMIT.txt`、本 README 的 sha256 与 `src/utils/verify/hashwxWasm.ts` 的头注释。
 
 ## 许可证注意事项
 
-- HashWX 的 wasm 二进制以 **LGPL-3.0** 分发，本项目通过 base64 内联到 `src/utils/hashwxWasm.ts`。
+- HashWX 的 wasm 二进制以 **LGPL-3.0** 分发，本项目通过 base64 内联到 `src/utils/verify/hashwxWasm.ts`。
 - tevador 官方提供的浏览器 glue `js/hashwx.js` 由作者声明为**公有领域**，本项目按其机制自行实现，
   不引入额外许可义务。
 - 分发本项目产物（含 release 压缩包）时，必须同时保留 `hashwx-LICENSE.txt` 与本节说明。

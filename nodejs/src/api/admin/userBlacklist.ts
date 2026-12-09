@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import { checkKey, extractToken } from "../../utils/security";
-import { getSetting, setSetting } from "../../utils/settings";
-import LogService from "../../utils/log";
+import { checkKey, extractToken } from "../../utils/security/security";
+import { getSetting, setSetting } from "../../utils/settings/settings";
+import LogService from "../../utils/core/log";
 
 // 读取邮箱黑名单（JSON 数组），小写归一化用于去重和匹配
 async function getEmailBlacklist(): Promise<string[]> {

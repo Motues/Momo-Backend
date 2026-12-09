@@ -12,7 +12,7 @@ import {
 	validateAdminEmails,
 	validateAdminSettingsBody,
 	validateNotifyEmail,
-} from '../../src/utils/adminEmails';
+} from '../../src/utils/settings/adminEmails';
 
 /**
  * 多管理员邮箱契约 v1 的跨语言固定向量验收（与 Node / Go 读同一份 fixture）。

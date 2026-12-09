@@ -1,8 +1,8 @@
 import type { Context } from "hono";
 import { db, schema } from "../../orm/client";
 import { eq, and } from "drizzle-orm";
-import { approvePendingComments } from "../../utils/email";
-import LogService from "../../utils/log";
+import { approvePendingComments } from "../../utils/mail/email";
+import LogService from "../../utils/core/log";
 
 export default async (c: Context): Promise<Response> => {
   const token = c.req.query("token");

@@ -1,5 +1,5 @@
 /**
- * src/utils/settings.ts —— Settings 表读写、默认管理员凭据与邮件开关。
+ * src/utils/settings/settings.ts —— Settings 表读写、默认管理员凭据与邮件开关。
  *
  * D1 表不存在时 getSetting / getAllSettings 必须静默降级（返回 null / {}），
  * 否则任何一个查询都会把请求打成 500。
@@ -17,7 +17,7 @@ import {
 	isDefaultAdmin,
 	isEmailEnabled,
 	setSetting,
-} from '../../src/utils/settings';
+} from '../../src/utils/settings/settings';
 
 const env = testEnv;
 

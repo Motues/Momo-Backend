@@ -1,11 +1,11 @@
 /**
- * src/utils/verify.ts —— 无感验证（协议 v2：HashWX 挑战 / 单次使用 / 票据）在 D1 上的完整链路。
+ * src/utils/verify/verify.ts —— 无感验证（协议 v2：HashWX 挑战 / 单次使用 / 票据）在 D1 上的完整链路。
  *
  * 测试环境的两个关键前提：
  *
  * 1. **HashWX 是替身**：生产代码用静态 `.wasm` 导入，而 vitest-pool-workers 无法加载 .wasm
  *    （见 test/stubs/hashwx.ts 与 test/helpers/hashwxMock.ts）。setup file 已把
- *    `src/utils/hashwx.ts` 整体替换成纯 JS 替身，因此本文件里需要遍历 nonce 的用例
+ *    `src/utils/verify/hashwx.ts` 整体替换成纯 JS 替身，因此本文件里需要遍历 nonce 的用例
  *    用替身的 `solveHashwxSpec` 求解；协议逻辑（派生标签、签名、时效、IP 绑定、单次使用、
  *    PROTOCOL_OUTDATED、设置项、蜜罐）测的都是**真实实现**。
  *    真实 .wasm 路径由 wrangler 运行时验证。
@@ -30,8 +30,8 @@ import {
 	shouldBlockAutomated,
 	verifySolution,
 	verifyTicket,
-} from '../../src/utils/verify';
-import { createInstrumentationChallenge, interpretProgram } from '../../src/utils/instrumentation';
+} from '../../src/utils/verify/verify';
+import { createInstrumentationChallenge, interpretProgram } from '../../src/utils/verify/instrumentation';
 import {
 	fromBase64url,
 	hashVerifyIp,
@@ -39,7 +39,7 @@ import {
 	hmacSHA256,
 	honeypotFieldName,
 	toBase64url,
-} from '../../src/utils/verifyCrypto';
+} from '../../src/utils/verify/verifyCrypto';
 import { solveHashwxSpec } from '../stubs/hashwx';
 
 const SECRET = 'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801';

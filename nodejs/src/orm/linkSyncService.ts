@@ -1,6 +1,6 @@
 import { db, schema } from "./client";
 import { and, eq, gt, lt } from "drizzle-orm";
-import { normalizeEmail } from "../utils/adminEmails";
+import { normalizeEmail } from "../utils/settings/adminEmails";
 
 /**
  * `LinkSyncRequest`（历史链接批量更新的待确认记录）的数据访问。

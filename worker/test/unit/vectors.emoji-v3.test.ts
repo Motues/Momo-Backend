@@ -9,7 +9,7 @@ import {
 	parseEmojiCdnUrlsRead,
 	resolveEmojiSettings,
 	validateEmojiCdnUrls,
-} from '../../src/utils/emoji';
+} from '../../src/utils/settings/emoji';
 
 /**
  * 表情配置契约 v3（多来源）的跨语言固定向量验收（与 Node / Go 读同一份 fixture）。

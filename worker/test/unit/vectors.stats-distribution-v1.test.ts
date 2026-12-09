@@ -6,7 +6,7 @@ import {
 	normalizeBrowserFamily,
 	normalizeDeviceType,
 	normalizeOSFamily
-} from '../../src/utils/statsDistribution';
+} from '../../src/utils/comment/statsDistribution';
 
 /**
  * 客户端分布归一化契约 v1 的跨语言固定向量验收（与 Node / Go 读同一份 fixture）。

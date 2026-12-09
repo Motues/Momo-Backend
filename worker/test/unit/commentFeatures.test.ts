@@ -1,5 +1,5 @@
 /**
- * src/utils/commentFeatures.ts —— 评论功能设置（点赞 / 排序 / 登录有效期）的归一化与校验。
+ * src/utils/comment/commentFeatures.ts —— 评论功能设置（点赞 / 排序 / 登录有效期）的归一化与校验。
  *
  * 覆盖：4 个键常量、生效默认值、写入校验文案（三端逐字一致）、写入归一化、读取宽容口径。
  */
@@ -30,7 +30,7 @@ import {
 	validateCommentFeatureSettings,
 	validateCommentSortOrder,
 	validateCommentSwitch,
-} from '../../src/utils/commentFeatures';
+} from '../../src/utils/comment/commentFeatures';
 
 describe('commentFeatures —— 键与默认值', () => {
 	it('四个设置键的 key 与规格逐字一致', () => {

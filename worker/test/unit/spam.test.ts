@@ -1,5 +1,5 @@
 /**
- * src/utils/spam.ts —— 审核自动化（垃圾规则）的设置读取与重复检测。
+ * src/utils/comment/spam.ts —— 审核自动化（垃圾规则）的设置读取与重复检测。
  *
  * 纯函数规则本身由跨语言向量（doc/vectors/spam-v1.json）覆盖，
  * 这里只验证需要数据库的部分与后台校验的边界。
@@ -19,7 +19,7 @@ import {
 	SPAM_DEFAULTS,
 	SPAM_LIMITS,
 	SPAM_SETTING_KEYS,
-} from '../../src/utils/spam';
+} from '../../src/utils/comment/spam';
 
 const env = testEnv;
 

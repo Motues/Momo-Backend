@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { checkAdminCredentials, changeAdminPassword } from '../../utils/settings';
+import { checkAdminCredentials, changeAdminPassword } from '../../utils/settings/settings';
 
 /** 吊销全部已签发的会话（改密/登出后调用） */
 async function revokeAllTokens(env: Bindings, exceptToken?: string) {

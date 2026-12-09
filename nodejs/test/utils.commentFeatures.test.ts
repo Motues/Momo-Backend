@@ -27,7 +27,7 @@ import {
   validateCommentFeatureSettings,
   validateCommentSortOrder,
   validateCommentSwitch,
-} from "../src/utils/commentFeatures";
+} from "../src/utils/comment/commentFeatures";
 
 /**
  * 评论区功能设置的纯函数口径（契约见 `doc/comment_features.md`）。

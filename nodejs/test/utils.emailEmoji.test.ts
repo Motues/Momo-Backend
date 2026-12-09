@@ -9,7 +9,7 @@ import {
   renderEmailContent,
   resetEmailEmojiCache,
   safeImageUrl,
-} from "../src/utils/emailEmoji";
+} from "../src/utils/mail/emailEmoji";
 
 /**
  * 通知邮件的表情水合（服务端）单元验收，口径见 doc/mail.md 第 4 节。

@@ -1,11 +1,11 @@
 /**
- * src/utils/markdown.ts —— markdown 渲染与二次净化。
+ * src/utils/core/markdown.ts —— markdown 渲染与二次净化。
  *
  * 安全关键点：marked 的 html renderer 被覆写为转义原始 HTML，
  * 之后 sanitizeHtml 再把 javascript:/vbscript:/data: 链接改成 href="#"。
  */
 import { describe, it, expect } from 'vitest';
-import { parseMarkdown, sanitizeHtml } from '../../src/utils/markdown';
+import { parseMarkdown, sanitizeHtml } from '../../src/utils/core/markdown';
 
 describe('parseMarkdown —— 基础语法', () => {
 	it('空内容返回空串', () => {

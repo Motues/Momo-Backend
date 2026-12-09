@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, bearer, DEFAULT_ADMIN, loginAsAdmin } from '../helpers/http';
 import { createSchema, kvGet, kvKeys, seedSettings, testEnv } from '../helpers/db';
-import { changeAdminPassword } from '../../src/utils/settings';
+import { changeAdminPassword } from '../../src/utils/settings/settings';
 
 beforeEach(createSchema);
 

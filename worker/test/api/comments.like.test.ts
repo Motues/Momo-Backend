@@ -13,7 +13,7 @@ import {
 	seedComment,
 	seedSettings,
 } from '../helpers/db';
-import { allowRequest } from '../../src/utils/rateLimit';
+import { allowRequest } from '../../src/utils/security/rateLimit';
 
 const ENABLED = { comment_likes_enabled: 'true' } as const;
 

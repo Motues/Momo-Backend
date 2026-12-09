@@ -4,7 +4,7 @@
  * 这些用例是三端（Node / Go / Worker）统计口径漂移的护栏：断言的是具体数值
  * （通过率、环比、百分比、分桶键、字段形状），而不是「状态码 200」。
  *
- * 时间约定：所有窗口都按 UTC 对齐（src/utils/verifyRecord.ts 里的 strftime(..., 'unixepoch')），
+ * 时间约定：所有窗口都按 UTC 对齐（src/utils/verify/verifyRecord.ts 里的 strftime(..., 'unixepoch')），
  * 因此这里用 `startOfUtcDay` / `startOfUtcHour` 复算窗口边界，不依赖本地时区。
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -18,7 +18,7 @@ import {
 	tableExists,
 	testEnv,
 } from '../helpers/db';
-import { extractCfGeo, pruneVerifyRecords } from '../../src/utils/verifyRecord';
+import { extractCfGeo, pruneVerifyRecords } from '../../src/utils/verify/verifyRecord';
 import type { Bindings } from '../../src/bindings';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

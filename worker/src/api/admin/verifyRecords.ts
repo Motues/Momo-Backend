@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { listVerifyRecords } from '../../utils/verifyRecord';
+import { listVerifyRecords } from '../../utils/verify/verifyRecord';
 
 /**
  * 认证明细列表（GET /admin/verify/records）

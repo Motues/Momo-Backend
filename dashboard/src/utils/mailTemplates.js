@@ -12,7 +12,7 @@
  *  4. 模板为空串时用默认模板 —— 与三端 `getTemplate(key, "")` 的 `t || fallback` 语义一致，
  *     因此**只有空串**回落默认模板，纯空白串仍然按自定义模板渲染（和后端发出去的一样）。
  *
- * 默认模板照抄 `nodejs/src/utils/email.ts` 的内置模板（Node 是最先实现渲染后 HTML 的一份）。
+ * 默认模板照抄 `nodejs/src/utils/mail/email.ts` 的内置模板（Node 是最先实现渲染后 HTML 的一份）。
  * 三端默认模板的正文结构一致，只有页脚字号 / 换行位置等细微差别，面板预览以 Node 为准。
  * **改动任一端的内置默认模板时，请同步更新这里**（见 `doc/mail.md` 第 7 节）。
  */
@@ -111,7 +111,7 @@ export const MAIL_TEMPLATE_KINDS = Object.freeze({
 	},
 });
 
-/** 内置默认回复通知模板（与 `nodejs/src/utils/email.ts` 的默认模板一致） */
+/** 内置默认回复通知模板（与 `nodejs/src/utils/mail/email.ts` 的默认模板一致） */
 function defaultReplyTemplate(sample) {
 	return `
         <div style="background-color: #f4f7f9; padding: 20px 10px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
@@ -150,7 +150,7 @@ function defaultReplyTemplate(sample) {
         </div>`;
 }
 
-/** 内置默认新评论通知模板（与 `nodejs/src/utils/email.ts` 的默认模板一致） */
+/** 内置默认新评论通知模板（与 `nodejs/src/utils/mail/email.ts` 的默认模板一致） */
 function defaultNotificationTemplate(sample) {
 	return `
         <div style="background-color: #f6f8fa; padding: 40px 20px; min-height: 100%; font-family: 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif;">

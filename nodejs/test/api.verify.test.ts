@@ -2,10 +2,10 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
-import { hashIp } from "../src/utils/verify";
-import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../src/utils/hashwx";
-import { saveVerificationToken } from "../src/utils/email";
+import { setSetting } from "../src/utils/settings/settings";
+import { hashIp } from "../src/utils/verify/verify";
+import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../src/utils/verify/hashwx";
+import { saveVerificationToken } from "../src/utils/mail/email";
 import { api, json, seedComment, useTrustProxy, resetTables, clearSettings } from "./helpers";
 
 let ipSequence = 0;

@@ -3,9 +3,9 @@ import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import router from "../src/middleware/routes";
 import { db } from "../src/orm/client";
-import { setSetting, getSetting } from "../src/utils/settings";
-import { DEFAULT_AVATAR_URL } from "../src/utils/avatar";
-import { hashIp, hashOrigin } from "../src/utils/verify";
+import { setSetting, getSetting } from "../src/utils/settings/settings";
+import { DEFAULT_AVATAR_URL } from "../src/utils/comment/avatar";
+import { hashIp, hashOrigin } from "../src/utils/verify/verify";
 import {
   api,
   json,

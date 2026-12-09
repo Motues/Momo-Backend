@@ -134,14 +134,14 @@ percent-encode 口径：只保留 `A-Z a-z 0-9 - _ . ~`，其余 UTF-8 字节一
 
 | 端 | 文件 |
 |---|---|
-| Node.js | `nodejs/src/utils/avatar.ts`（读取/校验/生成） |
-| Go | `go/internal/pkg/utils/avatar.go` |
-| Worker | `worker/src/utils/avatar.ts` |
+| Node.js | `nodejs/src/utils/comment/avatar.ts`（读取/校验/生成） |
+| Go | `go/internal/pkg/utils/comment/avatar.go` |
+| Worker | `worker/src/utils/comment/avatar.ts` |
 | 面板 | `dashboard/src/views/AvatarSettings.vue` |
 
 公开评论列表在三端的接入点：
 
-- Node：`nodejs/src/utils/content.ts`（`getResponseComment` / `buildNestedComments`）
+- Node：`nodejs/src/utils/comment/content.ts`（`getResponseComment` / `buildNestedComments`）
 - Go：`go/internal/handler/http/comment.go`
 - Worker：`worker/src/api/public/getComments.ts`
 

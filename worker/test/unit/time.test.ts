@@ -1,12 +1,12 @@
 /**
- * src/utils/time.ts —— 时间字段统一解析。
+ * src/utils/core/time.ts —— 时间字段统一解析。
  *
  * 三端契约：pub_date 落库为「毫秒整数」，读取侧兼容历史 ISO 字符串。
  * 这些函数是把历史数据接回新契约的关键，非法输入必须稳定返回 null / 空串，
  * 绝不能抛出或返回 NaN（否则会污染 SQL 与响应体）。
  */
 import { describe, it, expect } from 'vitest';
-import { toMillis, toIsoString } from '../../src/utils/time';
+import { toMillis, toIsoString } from '../../src/utils/core/time';
 
 const MS = 1730000000000;
 const MS_ISO = '2024-10-27T03:33:20.000Z';

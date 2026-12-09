@@ -1,5 +1,5 @@
 /**
- * src/utils/mailLog.ts + src/utils/email.ts 的邮件日志落点（任务规范 §3 / §10.4）。
+ * src/utils/mail/mailLog.ts + src/utils/mail/email.ts 的邮件日志落点（任务规范 §3 / §10.4）。
  *
  * 口径：
  *  - **一次真正尝试过的发送 = 一行**（写点在最底层的 `smtpFetch`）；
@@ -16,7 +16,7 @@ import {
 	sendLinkSyncConfirmationEmail,
 	sendTestEmail,
 	sendVerificationEmail,
-} from '../../src/utils/email';
+} from '../../src/utils/mail/email';
 import {
 	MAIL_LOG_ERROR_MAX_LENGTH,
 	MAIL_LOG_RETENTION_DAYS,
@@ -25,7 +25,7 @@ import {
 	resolveMailLogRetentionDays,
 	validateMailLogRetentionDays,
 	writeMailLog,
-} from '../../src/utils/mailLog';
+} from '../../src/utils/mail/mailLog';
 import { failNextSendMail, resetSentMails, sentMails } from '../stubs/nodemailer';
 
 const env = testEnv;

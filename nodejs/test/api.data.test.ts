@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { sql } from "drizzle-orm";
 import router from "../src/middleware/routes";
 import { db } from "../src/orm/client";
-import { setSetting, getSetting, getAllSettings } from "../src/utils/settings";
-import { isTrustProxyEnabled } from "../src/utils/ip";
+import { setSetting, getSetting, getAllSettings } from "../src/utils/settings/settings";
+import { isTrustProxyEnabled } from "../src/utils/security/ip";
 import { api, json, loginToken, seedComment, useTrustProxy, resetTables, clearSettings } from "./helpers";
 
 const RESET_KEYS = [

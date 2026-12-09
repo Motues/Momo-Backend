@@ -1,8 +1,8 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { getClientIP } from "../../utils/ip";
-import { allowRequest } from "../../utils/rateLimit";
-import { getSetting } from "../../utils/settings";
+import { getClientIP } from "../../utils/security/ip";
+import { allowRequest } from "../../utils/security/rateLimit";
+import { getSetting } from "../../utils/settings/settings";
 import {
   COMMENT_LIKES_ENABLED_KEY,
   COMMENT_LIKE_RATE_LIMIT,
@@ -10,7 +10,7 @@ import {
   COMMENT_LIKE_RATE_WINDOW_MS,
   hashVisitor,
   resolveCommentLikesEnabled,
-} from "../../utils/commentFeatures";
+} from "../../utils/comment/commentFeatures";
 
 /**
  * 评论点赞接口（公开、无鉴权）。

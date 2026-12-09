@@ -8,10 +8,10 @@ import {
   verifySolution,
   TICKET_TTL_SECONDS,
   VERIFY_PROTOCOL_VERSION,
-} from '../../utils/verify';
-import { sanitizePostSlug } from '../../utils/security';
-import { fromBase64url } from '../../utils/verifyCrypto';
-import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verifyRecord';
+} from '../../utils/verify/verify';
+import { sanitizePostSlug } from '../../utils/security/security';
+import { fromBase64url } from '../../utils/verify/verifyCrypto';
+import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verify/verifyRecord';
 
 /**
  * 校验无感验证答案并签发票据（POST /api/verify/solution）

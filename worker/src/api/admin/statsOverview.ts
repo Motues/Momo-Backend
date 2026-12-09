@@ -1,12 +1,12 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { toIsoString } from '../../utils/time';
+import { toIsoString } from '../../utils/core/time';
 import {
   mergeDistribution,
   normalizeBrowserFamily,
   normalizeDeviceType,
   normalizeOSFamily
-} from '../../utils/statsDistribution';
+} from '../../utils/comment/statsDistribution';
 
 /** 一天的毫秒数（UTC 窗口计算用） */
 const DAY_MS = 86400000;

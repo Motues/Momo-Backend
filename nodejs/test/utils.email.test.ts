@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { setSetting } from "../src/utils/settings";
+import { setSetting } from "../src/utils/settings/settings";
 import { db } from "../src/orm/client";
 import { sql } from "drizzle-orm";
 import {
@@ -12,8 +12,8 @@ import {
   saveVerificationToken,
   hasUnverifiedToken,
   approvePendingComments,
-} from "../src/utils/email";
-import { sendEmail as sendEmailDirect } from "../src/utils/SMTP/smtp";
+} from "../src/utils/mail/email";
+import { sendEmail as sendEmailDirect } from "../src/utils/mail/smtp";
 import {
   seedComment,
   startFakeSmtp,

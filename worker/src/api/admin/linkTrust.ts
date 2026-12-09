@@ -1,15 +1,15 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getSetting } from '../../utils/settings';
-import { sanitizeUrl } from '../../utils/security';
-import { normalizeEmail } from '../../utils/adminEmails';
+import { getSetting } from '../../utils/settings/settings';
+import { sanitizeUrl } from '../../utils/security/security';
+import { normalizeEmail } from '../../utils/settings/adminEmails';
 import {
   DAY_MS,
   LINK_DORMANT_DAYS_KEY,
   parseDormantDays,
   revokeTrustedLink,
   upsertTrustedLink,
-} from '../../utils/linkSecurity';
+} from '../../utils/comment/linkSecurity';
 
 /**
  * 休眠链接的「人工确认」（TrustedLink，见 doc/link_security.md）。

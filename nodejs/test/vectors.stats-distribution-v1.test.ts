@@ -7,7 +7,7 @@ import {
   normalizeBrowserFamily,
   normalizeDeviceType,
   normalizeOsFamily,
-} from "../src/utils/statsDistribution";
+} from "../src/utils/comment/statsDistribution";
 
 /**
  * 数据统计页客户端分布口径 v1 的跨语言固定向量验收。

@@ -1,17 +1,17 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getSetting } from '../../utils/settings';
+import { getSetting } from '../../utils/settings/settings';
 import {
 	COMMENT_LIKES_ENABLED_KEY,
 	isCommentLikesEnabled,
-} from '../../utils/commentFeatures';
+} from '../../utils/comment/commentFeatures';
 import {
 	addCommentLike,
 	countCommentLikes,
 	hashVisitorIp,
 	removeCommentLike,
-} from '../../utils/commentLike';
-import { allowRequest } from '../../utils/rateLimit';
+} from '../../utils/comment/commentLike';
+import { allowRequest } from '../../utils/security/rateLimit';
 
 /**
  * 评论点赞 / 取消点赞（公开、无鉴权）。

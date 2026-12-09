@@ -16,7 +16,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { generateProgram, interpretProgram } from "../src/utils/instrumentation";
+import { generateProgram, interpretProgram } from "../src/utils/verify/instrumentation";
 
 /** 与 nodejs/test/utils.verify.test.ts、go、worker 测试共用的固定值 */
 const SECRET = "a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801";

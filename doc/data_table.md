@@ -329,5 +329,5 @@
 | `description` | TEXT | NOT NULL DEFAULT '' | 迁移说明 |
 | `applied_at` | TEXT | NOT NULL DEFAULT `datetime('now')` | 执行时间 |
 
-> 迁移定义位于 `nodejs/src/orm/migrations.ts`、`worker/src/utils/migrations.ts`、
+> 迁移定义位于 `nodejs/src/orm/migrations.ts`、`worker/src/db/migrations.ts`、
 > `go/internal/repository/sqlite/migrate.go`；需要重建表的结构变更见 `doc/migrations/`。

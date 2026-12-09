@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getAllSettings, getSetting, setSetting } from '../../utils/settings';
+import { getAllSettings, getSetting, setSetting } from '../../utils/settings/settings';
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_ENABLED_KEY,
@@ -9,30 +9,30 @@ import {
   normalizeAvatarEnabled,
   normalizeAvatarSource,
   validateAvatarSettings,
-} from '../../utils/avatar';
-import { checkContent, sanitizeUrl, isValidIpBlacklistJson, MAX_CONTENT, MAX_AUTHOR, MAX_EMAIL, MAX_URL, MAX_POST_SLUG } from '../../utils/security';
-import { parseMarkdown, sanitizeHtml } from '../../utils/markdown';
-import { validateSpamSettings } from '../../utils/spam';
+} from '../../utils/comment/avatar';
+import { checkContent, sanitizeUrl, isValidIpBlacklistJson, MAX_CONTENT, MAX_AUTHOR, MAX_EMAIL, MAX_URL, MAX_POST_SLUG } from '../../utils/security/security';
+import { parseMarkdown, sanitizeHtml } from '../../utils/core/markdown';
+import { validateSpamSettings } from '../../utils/comment/spam';
 import {
   validateEmojiCdnUrl,
   validateEmojiCdnUrls,
   validateEmojiEnabled,
   normalizeEmojiEnabled,
-} from '../../utils/emoji';
-import { getAdminConfig, validateAdminSettingsBody, ADMIN_EMAILS_KEY, NOTIFY_EMAIL_KEY } from '../../utils/adminEmails';
+} from '../../utils/settings/emoji';
+import { getAdminConfig, validateAdminSettingsBody, ADMIN_EMAILS_KEY, NOTIFY_EMAIL_KEY } from '../../utils/settings/adminEmails';
 import {
   LINK_SWITCH_KEYS,
   LINK_DORMANT_DAYS_KEY,
   normalizeSwitch,
   parseDormantDays,
   validateLinkSecuritySettings,
-} from '../../utils/linkSecurity';
-import { toMillis } from '../../utils/time';
+} from '../../utils/comment/linkSecurity';
+import { toMillis } from '../../utils/core/time';
 import {
   MAIL_LOG_RETENTION_KEY,
   resolveMailLogRetentionDays,
   validateMailLogRetentionDays,
-} from '../../utils/mailLog';
+} from '../../utils/mail/mailLog';
 import {
   EMAIL_VERIFY_ENABLED_KEY,
   VERIFY_BASE_URL_KEY,
@@ -42,7 +42,7 @@ import {
   validateApiUrlDependents,
   validateEmailVerifyEnabled,
   validateVerifyBaseUrl,
-} from '../../utils/verifySettings';
+} from '../../utils/verify/verifySettings';
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
@@ -53,7 +53,7 @@ import {
   normalizeCommentSortOrder,
   normalizeCommentSwitch,
   validateCommentFeatureSettings,
-} from '../../utils/commentFeatures';
+} from '../../utils/comment/commentFeatures';
 
 // 导入时不允许用空值覆盖已有值的敏感字段
 const SENSITIVE_SETTINGS = new Set(["email_password", "admin_comment_key"]);

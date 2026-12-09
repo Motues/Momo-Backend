@@ -26,9 +26,9 @@ import {
 	getPublicVerifyConfig,
 	verifySolution,
 	verifyTicket,
-} from '../../src/utils/verify';
-import { hashVerifyOrigin } from '../../src/utils/verifyCrypto';
-// 替身模块（setup file 已把 src/utils/hashwx.ts 整体映射到这里），用于「客户端侧」求解
+} from '../../src/utils/verify/verify';
+import { hashVerifyOrigin } from '../../src/utils/verify/verifyCrypto';
+// 替身模块（setup file 已把 src/utils/verify/hashwx.ts 整体映射到这里），用于「客户端侧」求解
 import { mintHashwxSpec, solveHashwxSpec } from '../stubs/hashwx';
 
 const bindings = testEnv;
@@ -345,7 +345,7 @@ describe('协议 v2 跨语言固定向量（fixture 验收）', () => {
 		expect(fixture.instrumentation.regs).toEqual(sameCid.regs);
 
 		// fixture 里的 ops 必须真的是登记程序的字节（生成器口径一致）
-		const { generateProgram, interpretProgram } = await import('../../src/utils/instrumentation');
+		const { generateProgram, interpretProgram } = await import('../../src/utils/verify/instrumentation');
 		expect((await generateProgram(hexToBytes(sameCid.seed))).ops).toEqual(sameCid.ops);
 		expect(interpretProgram({ ops: sameCid.ops }).regs).toEqual(sameCid.regs);
 	});

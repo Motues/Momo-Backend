@@ -1,15 +1,15 @@
 import { Context } from 'hono';
 import { UAParser } from 'ua-parser-js';
 import { Bindings } from '../../bindings';
-import { sendCommentNotification, sendCommentReplyNotification, sendVerificationEmail, checkEmailVerified, hasUnverifiedToken, saveVerificationToken, isEmailServiceAvailable } from '../../utils/email';
-import { isEmailEnabled, getSetting } from '../../utils/settings';
-import { getAdminConfig, isAdminMember, normalizeEmail } from '../../utils/adminEmails';
+import { sendCommentNotification, sendCommentReplyNotification, sendVerificationEmail, checkEmailVerified, hasUnverifiedToken, saveVerificationToken, isEmailServiceAvailable } from '../../utils/mail/email';
+import { isEmailEnabled, getSetting } from '../../utils/settings/settings';
+import { getAdminConfig, isAdminMember, normalizeEmail } from '../../utils/settings/adminEmails';
 import { requestLinkSyncIfNeeded } from './linkSyncConfirm';
-import { checkRequestSource, isSourceDenied } from '../../utils/origin';
-import { isVerifyEnabled, checkVerifyDomain, verifyTicket } from '../../utils/verify';
-import { checkCommentSpam } from '../../utils/spam';
-import { parseMarkdown } from '../../utils/markdown';
-import { toMillis } from '../../utils/time';
+import { checkRequestSource, isSourceDenied } from '../../utils/security/origin';
+import { isVerifyEnabled, checkVerifyDomain, verifyTicket } from '../../utils/verify/verify';
+import { checkCommentSpam } from '../../utils/comment/spam';
+import { parseMarkdown } from '../../utils/core/markdown';
+import { toMillis } from '../../utils/core/time';
 import {
   checkContent,
   sanitizeUrl,
@@ -22,10 +22,10 @@ import {
   MAX_EMAIL,
   MAX_URL,
   MAX_POST_SLUG,
-} from '../../utils/security';
+} from '../../utils/security/security';
 
 // 兼容既有导入路径（净化逻辑已统一到 utils/security）
-export { checkContent } from '../../utils/security';
+export { checkContent } from '../../utils/security/security';
 
 async function checkIpBlacklist(env: Bindings, ip: string): Promise<boolean> {
   const blacklistStr = await getSetting(env, "ip_blacklist");
@@ -283,7 +283,7 @@ export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
         parent_id, status
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
-      // pub_date 统一为毫秒整数（与 Node/Go 一致，见 utils/migrations.ts）
+      // pub_date 统一为毫秒整数（与 Node/Go 一致，见 db/migrations.ts）
       Date.now(),
       data.post_slug,
       author,

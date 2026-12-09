@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { getQueryNumber, getQueryString } from "../../utils/url";
-import { checkKey, extractToken, isValidCommentStatus } from "../../utils/security";
+import { getQueryNumber, getQueryString } from "../../utils/core/url";
+import { checkKey, extractToken, isValidCommentStatus } from "../../utils/security/security";
 
 export default async (c: Context): Promise<Response> => {
   const authHeader = c.req.header("Authorization") || "";

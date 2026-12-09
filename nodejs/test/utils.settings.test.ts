@@ -8,7 +8,7 @@ import {
   changeAdminPassword,
   DEFAULT_ADMIN_NAME,
   DEFAULT_ADMIN_PASSWORD,
-} from "../src/utils/settings";
+} from "../src/utils/settings/settings";
 
 describe("utils/settings — 键值读写", () => {
   it("未配置的键返回 null", async () => {

@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { adminToken, api, bearer } from '../helpers/http';
 import { allComments, createSchema, getComment, seedComment, seedCommentLike, seedSettings } from '../helpers/db';
-import { MAX_AUTHOR, MAX_CONTENT, MAX_URL } from '../../src/utils/security';
+import { MAX_AUTHOR, MAX_CONTENT, MAX_URL } from '../../src/utils/security/security';
 
 let token: string;
 

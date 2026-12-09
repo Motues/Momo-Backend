@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { getQueryNumber } from "../../utils/url";
-import { checkKey, extractToken } from "../../utils/security";
+import { getQueryNumber } from "../../utils/core/url";
+import { checkKey, extractToken } from "../../utils/security/security";
 
 export default async (c: Context): Promise<Response> => {
   const deleteId = getQueryNumber(c.req.query("id"), 0);

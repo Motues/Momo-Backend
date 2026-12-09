@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { sql } from "drizzle-orm";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
+import { setSetting } from "../src/utils/settings/settings";
 import { api, json, loginToken, seedComment, useTrustProxy, resetTables } from "./helpers";
 
 const DAY = 24 * 60 * 60 * 1000;

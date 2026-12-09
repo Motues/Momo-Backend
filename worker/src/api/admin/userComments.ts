@@ -1,13 +1,13 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { toIsoString } from '../../utils/time';
-import { getAllSettings } from '../../utils/settings';
+import { toIsoString } from '../../utils/core/time';
+import { getAllSettings } from '../../utils/settings/settings';
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_SOURCE_KEY,
   buildAvatarUrl,
   resolveAvatarConfig
-} from '../../utils/avatar';
+} from '../../utils/comment/avatar';
 
 export const userComments = async (c: Context<{ Bindings: Bindings }>) => {
   const author = c.req.query('author');

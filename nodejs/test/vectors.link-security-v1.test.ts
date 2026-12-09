@@ -25,7 +25,7 @@ import {
   shouldSendDormantNotice,
   validateDormantDays,
   validateLinkSwitch,
-} from "../src/utils/linkSecurity";
+} from "../src/utils/comment/linkSecurity";
 
 /**
  * 链接安全审查契约 v1 的跨语言固定向量验收。

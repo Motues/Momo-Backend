@@ -1,15 +1,15 @@
 import type { Context } from "hono";
-import { getClientIP } from "../../utils/ip";
+import { getClientIP } from "../../utils/security/ip";
 import {
   checkVerifyDomain,
   createChallenge,
   getDifficulty,
   isVerifyEnabled,
   VERIFY_PROTOCOL_VERSION,
-} from "../../utils/verify";
-import { sanitizePostSlug } from "../../utils/security";
+} from "../../utils/verify/verify";
+import { sanitizePostSlug } from "../../utils/security/security";
 import { recordVerifyEvent } from "../../orm/verifyRecordService";
-import LogService from "../../utils/log";
+import LogService from "../../utils/core/log";
 
 /**
  * 签发无感验证挑战（POST /api/verify/challenge）

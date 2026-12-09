@@ -1,7 +1,7 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getSetting } from '../../utils/settings';
-import { sanitizeUrl } from '../../utils/security';
+import { getSetting } from '../../utils/settings/settings';
+import { sanitizeUrl } from '../../utils/security/security';
 import {
 	applyLinkSync,
 	DAY_MS,
@@ -9,12 +9,12 @@ import {
 	LINK_DORMANT_DAYS_KEY,
 	parseDormantDays,
 	upsertTrustedLink,
-} from '../../utils/linkSecurity';
+} from '../../utils/comment/linkSecurity';
 import {
 	deleteDormantNoticeById,
 	DormantNoticeRow,
 	getDormantNoticeByToken,
-} from '../../utils/dormantNotice';
+} from '../../utils/mail/dormantNotice';
 
 /**
  * 休眠提醒的三个公共端点（任务规范 §8.3，不需要登录：邮件令牌即凭据）。

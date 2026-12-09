@@ -81,7 +81,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// maxLoginAttempts 与 utils/auth.go 中 LoginLimiter 的默认上限保持一致（5 次）
+// maxLoginAttempts 与 utils/security/auth.go 中 LoginLimiter 的默认上限保持一致（5 次）
 const maxLoginAttempts = 5
 
 // ---------------------------------------------------------------------------

@@ -1,14 +1,14 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getAllSettings } from '../../utils/settings';
-import { buildExportedSettings } from '../../utils/settingsExport';
-import { toIsoString } from '../../utils/time';
+import { getAllSettings } from '../../utils/settings/settings';
+import { buildExportedSettings } from '../../utils/settings/settingsExport';
+import { toIsoString } from '../../utils/core/time';
 import pkg from '../../../package.json';
 
 export const exportSettings = async (c: Context<{ Bindings: Bindings }>) => {
   const all = await getAllSettings(c.env);
   // 完整快照：全部 54 个可写设置键，库里没有的键按生效默认值补全
-  // （口径见 utils/settingsExport.ts 与 doc/vectors/settings-export-v1.json）
+  // （口径见 utils/settings/settingsExport.ts 与 doc/vectors/settings-export-v1.json）
   const { settings, sensitiveOmitted } = buildExportedSettings(all);
 
   return c.json({

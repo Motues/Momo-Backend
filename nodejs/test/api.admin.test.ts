@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import router from "../src/middleware/routes";
 import { db } from "../src/orm/client";
-import { setSetting, getSetting } from "../src/utils/settings";
-import { checkKey, clearAllTempKeys } from "../src/utils/security";
-import { isTrustProxyEnabled } from "../src/utils/ip";
+import { setSetting, getSetting } from "../src/utils/settings/settings";
+import { checkKey, clearAllTempKeys } from "../src/utils/security/security";
+import { isTrustProxyEnabled } from "../src/utils/security/ip";
 import { api, json, loginToken, seedComment, useTrustProxy, resetTables, clearSettings } from "./helpers";
 
 /** 每条用例独立 IP，避免登录失败锁定（内存态）互相影响 */

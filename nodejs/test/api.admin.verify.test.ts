@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { sql } from "drizzle-orm";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
+import { setSetting } from "../src/utils/settings/settings";
 import { pruneVerifyRecords, recordVerifyEvent } from "../src/orm/verifyRecordService";
 import { api, json, loginToken, useTrustProxy, resetTables, clearSettings } from "./helpers";
 

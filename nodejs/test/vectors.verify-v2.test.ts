@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { setSetting } from "../src/utils/settings";
-import { hashIp, honeypotField, createChallenge, createTicket, hashOrigin } from "../src/utils/verify";
+import { setSetting } from "../src/utils/settings/settings";
+import { hashIp, honeypotField, createChallenge, createTicket, hashOrigin } from "../src/utils/verify/verify";
 
 /**
  * 协议 v2 的跨语言固定向量验收测试。

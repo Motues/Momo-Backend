@@ -1,5 +1,5 @@
 import { cors } from "hono/cors";
-import { getSetting } from "../utils/settings";
+import { getSetting } from "../utils/settings/settings";
 
 const CheckAllowOrigins = async (requestOrigin: string): Promise<string> => {
   if (!requestOrigin) return "";

@@ -1,7 +1,7 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { parseMarkdown } from '../../utils/markdown';
-import { checkContent, sanitizeUrl, MAX_CONTENT, MAX_CONTENT_HTML, MAX_AUTHOR, MAX_EMAIL, MAX_URL } from '../../utils/security';
+import { parseMarkdown } from '../../utils/core/markdown';
+import { checkContent, sanitizeUrl, MAX_CONTENT, MAX_CONTENT_HTML, MAX_AUTHOR, MAX_EMAIL, MAX_URL } from '../../utils/security/security';
 
 export const updateComment = async (c: Context<{ Bindings: Bindings }>) => {
   const body = await c.req.json();

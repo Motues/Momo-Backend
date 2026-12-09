@@ -4,7 +4,7 @@ import {
   getQueryClampedNumber,
   getQueryBoolean,
   getQueryString,
-} from "../src/utils/url";
+} from "../src/utils/core/url";
 
 describe("utils/url — getQueryNumber", () => {
   it("缺省（undefined）返回默认值", () => {

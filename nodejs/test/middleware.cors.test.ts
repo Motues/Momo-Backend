@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import corsMiddleware from "../src/middleware/cors";
-import { setSetting } from "../src/utils/settings";
+import { setSetting } from "../src/utils/settings/settings";
 import { clearSettings } from "./helpers";
 
 /**

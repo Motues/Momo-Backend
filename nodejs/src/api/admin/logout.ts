@@ -1,6 +1,6 @@
 import type { Context } from "hono";
-import { checkKey, extractToken, revokeTempKey } from "../../utils/security";
-import LogService from "../../utils/log";
+import { checkKey, extractToken, revokeTempKey } from "../../utils/security/security";
+import LogService from "../../utils/core/log";
 
 /**
  * 登出：吊销当前 token。

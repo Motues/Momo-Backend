@@ -1,7 +1,7 @@
 # 一次性迁移脚本
 
 这里存放**需要重建表/改列定义**的一次性 SQL 脚本。这类变更无法由三端启动时的自迁移安全完成
-（自迁移只做数据归一化与加索引，见 `worker/src/utils/migrations.ts`、
+（自迁移只做数据归一化与加索引，见 `worker/src/db/migrations.ts`、
 `nodejs/src/orm/migrations.ts`、`go/internal/repository/sqlite/migrate.go`），
 因此请在升级前**手工执行**。
 

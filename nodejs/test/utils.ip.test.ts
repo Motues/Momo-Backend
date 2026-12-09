@@ -7,8 +7,8 @@ import {
   hasTrustProxyEnvOverride,
   refreshTrustProxy,
   initTrustProxy,
-} from "../src/utils/ip";
-import { setSetting } from "../src/utils/settings";
+} from "../src/utils/security/ip";
+import { setSetting } from "../src/utils/settings/settings";
 
 /** 用最小 Hono 应用观察 getClientIP 的解析结果 */
 async function ipFrom(requestHeaders: Record<string, string>): Promise<string> {

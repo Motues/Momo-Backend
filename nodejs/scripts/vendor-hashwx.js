@@ -2,7 +2,7 @@
 /**
  * HashWX 内联模块生成脚本
  *
- * 把 vendor/hashwx/hashwx.wasm 转成 src/utils/hashwxWasm.ts：
+ * 把 vendor/hashwx/hashwx.wasm 转成 src/utils/verify/hashwxWasm.ts：
  * - 项目用 tsc 编译，不会拷贝非 TS 文件到 dist，因此运行时读外部 .wasm 不可靠；
  * - base64 内联后，dev（ts-node）与生产（dist）行为完全一致。
  *
@@ -23,7 +23,7 @@ const path = require("path");
 const VENDOR_DIR = path.resolve(__dirname, "..", "vendor", "hashwx");
 const WASM_PATH = path.join(VENDOR_DIR, "hashwx.wasm");
 const COMMIT_PATH = path.join(VENDOR_DIR, "hashwx-COMMIT.txt");
-const OUT_PATH = path.resolve(__dirname, "..", "src", "utils", "hashwxWasm.ts");
+const OUT_PATH = path.resolve(__dirname, "..", "src", "utils", "verify", "hashwxWasm.ts");
 
 /** 与 vendor/hashwx/README.md 保持一致；不一致时脚本失败，防止静默换掉二进制 */
 const EXPECTED_SHA256 = "b1a0dbb3ef444d3c7069e0a5e0a0273ffa4cf8fef62cbbe43761c02f7cd6aff5";

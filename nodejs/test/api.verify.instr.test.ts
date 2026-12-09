@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { sql } from "drizzle-orm";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
-import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../src/utils/hashwx";
-import { interpretProgram, FONT_STACKS, type EnvVector } from "../src/utils/instrumentation";
+import { setSetting } from "../src/utils/settings/settings";
+import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../src/utils/verify/hashwx";
+import { interpretProgram, FONT_STACKS, type EnvVector } from "../src/utils/verify/instrumentation";
 import { api, json, useTrustProxy, resetTables, clearSettings, loginToken } from "./helpers";
 
 /**

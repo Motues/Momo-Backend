@@ -1,5 +1,5 @@
 /**
- * src/utils/verifyCrypto.ts —— 无感验证纯算法层（协议 v2）。
+ * src/utils/verify/verifyCrypto.ts —— 无感验证纯算法层（协议 v2）。
  *
  * 这里的函数是三端（Node.js / Go / Worker）共享的口径定义，因此除常规边界用例外，
  * 还必须把跨语言固定向量逐字钉死。向量一旦对不上就是真实的三端漂移，不允许放宽断言。
@@ -22,7 +22,7 @@ import {
 	timingSafeEqual,
 	toBase64url,
 	toHex,
-} from '../../src/utils/verifyCrypto';
+} from '../../src/utils/verify/verifyCrypto';
 
 /* ----------------------- 跨语言一致性向量（与 Go / Node 共享） ---------------------- */
 const VECTOR_SECRET = 'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801';

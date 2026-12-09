@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { allowRequest } from "../src/utils/rateLimit";
+import { allowRequest } from "../src/utils/security/rateLimit";
 
 const WINDOW = 60 * 1000;
 

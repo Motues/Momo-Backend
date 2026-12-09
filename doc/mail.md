@@ -117,7 +117,7 @@
 | 表情短代码 | **不水合**：面板不拉 owo.json，`:name:` 在预览里仍是文字；真实发信时才会替换成表情图（第 4 节） |
 
 > **默认模板以 Node 为准**：三端的内置默认模板正文结构一致，只有页脚字号 / 换行位置等细微差别，
-> 面板预览照抄 `nodejs/src/utils/email.ts` 的那一份。
+> 面板预览照抄 `nodejs/src/utils/mail/email.ts` 的那一份。
 > **改动任一端的内置默认模板时，请同步更新 `dashboard/src/utils/mailTemplates.js`**，
 > 否则管理员看到的预览会和真正发出去的邮件不一样。
 
@@ -125,7 +125,7 @@
 
 | 端 | 文件 |
 |---|---|
-| Node | `nodejs/src/utils/emailEmoji.ts`（拉取/缓存/水合）、`utils/email.ts`（模板与占位符）、`utils/mailLog.ts`（外发邮件日志） |
-| Go | `go/internal/pkg/utils/email_emoji.go`、`utils/email.go`、`utils/mail_log.go` |
-| Worker | `worker/src/utils/emailEmoji.ts`、`utils/email.ts`、`utils/mailLog.ts` |
+| Node | `nodejs/src/utils/mail/emailEmoji.ts`（拉取/缓存/水合）、`utils/mail/email.ts`（模板与占位符）、`utils/mail/mailLog.ts`（外发邮件日志） |
+| Go | `go/internal/pkg/utils/mail/email_emoji.go`、`utils/mail/email.go`、`utils/mail/mail_log.go` |
+| Worker | `worker/src/utils/mail/emailEmoji.ts`、`utils/mail/email.ts`、`utils/mail/mailLog.ts` |
 | Dashboard | `dashboard/src/utils/mailTemplates.js`（预览渲染：占位符 + 默认模板 + 演示数据）、`components/MailPreviewModal.vue`（预览弹窗） |

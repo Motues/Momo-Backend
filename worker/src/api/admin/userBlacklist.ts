@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getSetting, setSetting } from '../../utils/settings';
+import { getSetting, setSetting } from '../../utils/settings/settings';
 
 // 读取邮箱黑名单（JSON 数组），小写归一化用于去重和匹配
 async function getEmailBlacklist(env: Bindings): Promise<string[]> {

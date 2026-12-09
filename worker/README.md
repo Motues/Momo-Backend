@@ -328,5 +328,5 @@ node scripts/e2e-wrangler-dev.cjs
 
 - `wrangler.e2e.jsonc` 是**仅供本地验证**的配置，用的是占位 database_id / KV id（`--local` 模式下可用），
   不要用它部署。
-- 脚本依赖 `nodejs/dist/utils/hashwx.js`（Node 侧构建产物），首次运行前先在 `nodejs/` 执行 `pnpm build`。
+- 脚本依赖 `nodejs/dist/utils/verify/hashwx.js`（Node 侧构建产物），首次运行前先在 `nodejs/` 执行 `pnpm build`。
 - 该脚本除了验证 WASM 路径，还会断言「为文章 A 签发的挑战用文章 B 兑换必须被拒（`slug mismatch`）」。

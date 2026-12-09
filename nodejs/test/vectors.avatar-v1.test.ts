@@ -23,7 +23,7 @@ import {
   validateAvatarEnabled,
   validateAvatarSettings,
   validateAvatarSource,
-} from "../src/utils/avatar";
+} from "../src/utils/comment/avatar";
 
 /**
  * 评论区头像来源契约 v1 的跨语言固定向量验收（与 Go / Worker 读同一份 fixture）。

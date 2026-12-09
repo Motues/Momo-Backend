@@ -3,7 +3,7 @@
  *
  * 为什么需要它：
  * 真实 nodemailer@8 的 `lib/fetch/index.js` 直接 require `node:http` / `node:https` /
- * `node:net`，vitest-pool-workers 的模块加载器无法解析，导入 `src/utils/email.ts`
+ * `node:net`，vitest-pool-workers 的模块加载器无法解析，导入 `src/utils/mail/email.ts`
  * 的测试用例会在收集阶段就报 `SyntaxError`。
  * 这属于**测试框架限制**（真实 Workers 运行时的可用性另见 TODO「待验证的怀疑清单」第 2 条），
  * 因此这里只替换模块本身，不改动被测代码。

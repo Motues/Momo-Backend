@@ -5,7 +5,7 @@ import {
   markLinkSyncRequestConfirmed,
 } from "../../orm/linkSyncService";
 import { verificationResultPage } from "./verifyEmail";
-import LogService from "../../utils/log";
+import LogService from "../../utils/core/log";
 
 /**
  * 历史链接批量更新的**确认端点**（见 doc/link_security.md 第 3.4 节）。

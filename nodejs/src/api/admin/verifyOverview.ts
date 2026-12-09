@@ -1,6 +1,6 @@
 import type { Context } from "hono";
-import { checkKey, extractToken } from "../../utils/security";
-import { getQueryString } from "../../utils/url";
+import { checkKey, extractToken } from "../../utils/security/security";
+import { getQueryString } from "../../utils/core/url";
 import { getVerifyOverview } from "../../orm/verifyRecordService";
 
 /**

@@ -1,14 +1,14 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { checkKey, extractToken, sanitizeUrl } from "../../utils/security";
-import { getSetting } from "../../utils/settings";
-import { normalizeEmail } from "../../utils/adminEmails";
+import { checkKey, extractToken, sanitizeUrl } from "../../utils/security/security";
+import { getSetting } from "../../utils/settings/settings";
+import { normalizeEmail } from "../../utils/settings/adminEmails";
 import {
   DAY_MS,
   LINK_DORMANT_DAYS_KEY,
   resolveDormantDays,
-} from "../../utils/linkSecurity";
-import LogService from "../../utils/log";
+} from "../../utils/comment/linkSecurity";
+import LogService from "../../utils/core/log";
 
 /**
  * 休眠链接的**人工确认**（见 doc/link_security.md 第 2.4 节）。

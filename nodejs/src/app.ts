@@ -7,8 +7,8 @@ import fs from "fs";
 
 import corsMiddleware from "./middleware/cors";
 import router from "./middleware/routes";
-import LogService from "./utils/log";
-import { initTrustProxy } from "./utils/ip";
+import LogService from "./utils/core/log";
+import { initTrustProxy } from "./utils/security/ip";
 import { pruneVerifyRecords } from "./orm/verifyRecordService";
 
 const app = new Hono();

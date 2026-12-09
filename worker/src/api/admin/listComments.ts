@@ -1,14 +1,14 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { toIsoString } from '../../utils/time';
-import { getAllSettings } from '../../utils/settings';
-import { getCommentLikeCounts } from '../../utils/commentLike';
+import { toIsoString } from '../../utils/core/time';
+import { getAllSettings } from '../../utils/settings/settings';
+import { getCommentLikeCounts } from '../../utils/comment/commentLike';
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_SOURCE_KEY,
   buildAvatarUrl,
   resolveAvatarConfig
-} from '../../utils/avatar';
+} from '../../utils/comment/avatar';
 
 /**
  * 评论列表（GET /admin/comments/list）

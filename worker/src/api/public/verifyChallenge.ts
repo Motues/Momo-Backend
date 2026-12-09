@@ -6,9 +6,9 @@ import {
   getDifficulty,
   isVerifyEnabled,
   VERIFY_PROTOCOL_VERSION,
-} from '../../utils/verify';
-import { sanitizePostSlug } from '../../utils/security';
-import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verifyRecord';
+} from '../../utils/verify/verify';
+import { sanitizePostSlug } from '../../utils/security/security';
+import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verify/verifyRecord';
 
 /**
  * 签发无感验证挑战（POST /api/verify/challenge）

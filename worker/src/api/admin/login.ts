@@ -1,10 +1,10 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { checkAdminCredentials, getSetting, isDefaultAdmin } from '../../utils/settings';
+import { checkAdminCredentials, getSetting, isDefaultAdmin } from '../../utils/settings/settings';
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   resolveAdminTokenTtlSeconds,
-} from '../../utils/commentFeatures';
+} from '../../utils/comment/commentFeatures';
 
 // 简单配置：允许尝试 5 次，锁定 30 分钟
 const MAX_ATTEMPTS = 5;

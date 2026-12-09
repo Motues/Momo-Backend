@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseMarkdown } from "../src/utils/markdown";
+import { parseMarkdown } from "../src/utils/core/markdown";
 
 describe("utils/markdown — parseMarkdown", () => {
   it("空内容返回空串", async () => {

@@ -90,9 +90,9 @@ token_ttl_minutes = 纯十进制整数（允许一个负号）? 夹取到 1..432
 |---|---|---|---|
 | 管理设置白名单 | `api/admin/settings.ts` `ALLOWED_SETTINGS` | `utils.IsAllowedSetting` / `AllowedSettingKeys()` | `api/admin/settings.ts` `ALLOWED_SETTINGS` |
 | 分组 | `SETTINGS_GROUPS.basic/account` | `GetSettings` 的 `settingsGroups` | `SETTINGS_GROUPS.basic/account` |
-| 写入校验 + 归一化 | `utils/commentFeatures.ts` | `pkg/utils/comment_settings.go` | `utils/commentFeatures.ts` |
+| 写入校验 + 归一化 | `utils/comment/commentFeatures.ts` | `pkg/utils/comment/comment_settings.go` | `utils/comment/commentFeatures.ts` |
 | 设置导入白名单 | `api/admin/dataImport.ts` | `admin.go` `ImportSettings` allowList | `api/admin/dataImport.ts` |
-| 导出默认值 | `utils/settingsExport.ts` | `pkg/utils/settings_export.go` | `utils/settingsExport.ts` |
+| 导出默认值 | `utils/settings/settingsExport.ts` | `pkg/utils/settings/settings_export.go` | `utils/settings/settingsExport.ts` |
 
 此外 Go 侧的 `settings_whitelist_test.go` 维护一份「可写设置键」规范清单，新增键必须同时进清单；
 `doc/vectors/settings-export-v1.json` 的 `defaults` 同步加入这 4 个键后，导出快照共 **54** 个键。
@@ -258,7 +258,7 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 - 新库由各端建表 DDL 直接建出（`IF NOT EXISTS`）；旧库由启动自迁移追加纯新增表迁移：
   - Node：`0008_comment_like`（`nodejs/src/orm/migrations.ts`）
   - Go：`0008_comment_like`（`go/internal/repository/sqlite/migrate.go`）
-  - Worker：`0009_comment_like`（`worker/src/utils/migrations.ts`）
+  - Worker：`0009_comment_like`（`worker/src/db/migrations.ts`）
 - 迁移可重复执行（`IF NOT EXISTS`），不会重复建表/建索引。
 
 ### 其他口径
@@ -273,7 +273,7 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 |---|---|---|
 | Node.js | `nodejs/src/orm/commentService.ts` | `nodejs/src/orm/schema.ts` + `migrations.ts` |
 | Go | `go/internal/repository/sqlite/comment_like.go` | `migrate.go` + `go/internal/model/comment_like.go` |
-| Worker | `worker/src/utils/commentLike.ts` | `worker/schemas/comment.sql` + `utils/migrations.ts` |
+| Worker | `worker/src/utils/comment/commentLike.ts` | `worker/schemas/comment.sql` + `db/migrations.ts` |
 
 ---
 

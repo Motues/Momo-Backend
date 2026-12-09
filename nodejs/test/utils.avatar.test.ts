@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildAvatarUrl, resolveAvatarConfig } from "../src/utils/avatar";
+import { buildAvatarUrl, resolveAvatarConfig } from "../src/utils/comment/avatar";
 
 /** md5("test@example.com") */
 const MD5_TEST = "55502f40dc8b7c769880b10874abc9d0";

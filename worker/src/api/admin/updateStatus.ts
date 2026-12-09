@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { isValidCommentStatus } from '../../utils/security';
+import { isValidCommentStatus } from '../../utils/security/security';
 
 export const updateStatus = async (c: Context<{ Bindings: Bindings }>) => {
   const id = c.req.query('id');

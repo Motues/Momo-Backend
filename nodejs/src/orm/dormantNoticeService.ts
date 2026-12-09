@@ -1,6 +1,6 @@
 import { db, schema } from "./client";
 import { eq, inArray, sql } from "drizzle-orm";
-import { linkTrustKey } from "../utils/linkSecurity";
+import { linkTrustKey } from "../utils/comment/linkSecurity";
 
 /**
  * 休眠链接**提醒邮件**的状态机存储（`DormantNotice` 表）。

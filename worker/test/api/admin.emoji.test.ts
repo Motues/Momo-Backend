@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { adminToken, api, bearer } from '../helpers/http';
 import { createSchema, rawSetting, seedComment, seedSettings } from '../helpers/db';
-import { DEFAULT_EMOJI_CDN_URL, EMOJI_CDN_URLS_ERRORS } from '../../src/utils/emoji';
+import { DEFAULT_EMOJI_CDN_URL, EMOJI_CDN_URLS_ERRORS } from '../../src/utils/settings/emoji';
 
 let token: string;
 

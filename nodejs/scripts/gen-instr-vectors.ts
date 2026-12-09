@@ -16,7 +16,7 @@
 
 import fs from "fs";
 import path from "path";
-import { generateProgram, interpretProgram } from "../src/utils/instrumentation";
+import { generateProgram, interpretProgram } from "../src/utils/verify/instrumentation";
 
 /** 与服务端派生口径一致的种子构造：SHA256("instr:prog:" + secret + ":" + cid) */
 import crypto from "crypto";

@@ -124,8 +124,8 @@ notify = normalize(storedNotifyEmail) ∈ admins ? normalize(storedNotifyEmail) 
 
 | 端 | 文件 |
 |---|---|
-| Node | `nodejs/src/utils/adminEmails.ts`（校验/归一化/解析）、`utils/content.ts`（下发）、`utils/email.ts`（收件人）、`api/admin/settings.ts`（校验与写入）、`api/public/postComment.ts`（博主判定） |
-| Go | `go/internal/pkg/utils/admin_emails.go`、`utils/settings.go`（白名单）、`utils/email.go`、`handler/http/{admin.go,comment.go}` |
-| Worker | `worker/src/utils/adminEmails.ts`、`api/admin/settings.ts`、`utils/email.ts`、`api/public/{postComment.ts,getComments.ts}` |
+| Node | `nodejs/src/utils/settings/adminEmails.ts`（校验/归一化/解析）、`utils/comment/content.ts`（下发）、`utils/mail/email.ts`（收件人）、`api/admin/settings.ts`（校验与写入）、`api/public/postComment.ts`（博主判定） |
+| Go | `go/internal/pkg/utils/settings/admin_emails.go`、`utils/settings/settings.go`（白名单）、`utils/mail/email.go`、`handler/http/{admin.go,comment.go}` |
+| Worker | `worker/src/utils/settings/adminEmails.ts`、`api/admin/settings.ts`、`utils/mail/email.ts`、`api/public/{postComment.ts,getComments.ts}` |
 | 面板 | `dashboard/src/views/BasicSettings.vue` |
 | 前端 | `frontend/src/comment/{Comments,CommentItem}.svelte`（哈希数组判定） |

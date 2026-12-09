@@ -4,7 +4,7 @@ import {
 	getMailLogRetentionDays,
 	isMailType,
 	mailLogCutoff,
-} from '../../utils/mailLog';
+} from '../../utils/mail/mailLog';
 
 /**
  * `GET /admin/mails` —— 邮件发送日志列表（任务规范 §9）。

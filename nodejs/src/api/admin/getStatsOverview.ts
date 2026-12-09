@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { checkKey, extractToken } from "../../utils/security";
+import { checkKey, extractToken } from "../../utils/security/security";
 
 export default async (c: Context): Promise<Response> => {
   const authHeader = c.req.header("Authorization") || "";

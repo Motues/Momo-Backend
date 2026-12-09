@@ -1,11 +1,11 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { getQueryClampedNumber, getQueryBoolean, getQueryString } from "../../utils/url";
-import { getResponseComment } from "../../utils/content";
-import { hashVisitor } from "../../utils/commentFeatures";
-import { getClientIP } from "../../utils/ip";
-import { allowRequest } from "../../utils/rateLimit";
-import { resolveBaseUrl } from "../../utils/baseUrl";
+import { getQueryClampedNumber, getQueryBoolean, getQueryString } from "../../utils/core/url";
+import { getResponseComment } from "../../utils/comment/content";
+import { hashVisitor } from "../../utils/comment/commentFeatures";
+import { getClientIP } from "../../utils/security/ip";
+import { allowRequest } from "../../utils/security/rateLimit";
+import { resolveBaseUrl } from "../../utils/core/baseUrl";
 
 // 公开评论列表限流：缓解批量遍历 post_slug 采集博主邮箱哈希等爬取行为
 const RATE_LIMIT = 120;

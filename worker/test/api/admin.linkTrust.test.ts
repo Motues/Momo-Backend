@@ -20,7 +20,7 @@ import {
 	seedSettings,
 	seedTrustedLink,
 } from '../helpers/db';
-import { DAY_MS } from '../../src/utils/linkSecurity';
+import { DAY_MS } from '../../src/utils/comment/linkSecurity';
 
 let token: string;
 

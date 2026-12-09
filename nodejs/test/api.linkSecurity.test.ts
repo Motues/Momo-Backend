@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
 import { sql } from "drizzle-orm";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
+import { setSetting } from "../src/utils/settings/settings";
 /** 按邮件主题筛选：验证邮件是异步发出，可能迟到相邻用例，计数断言必须免受干扰 */
 function mailsWithSubject(messages: string[], keyword: string): string[] {
   // RFC 2047 的分段编码会把主题切在任意位置（"上有新的" + "评论"），

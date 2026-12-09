@@ -141,7 +141,7 @@ days    = 整数且 1..3650 ? 该值 : (大于上限 ? 3650 : 30)          # 脏
 
 建表方式与既有表一致：Node `nodejs/src/orm/migrations.ts` 的 `SCHEMA_DDL` + 一条启动自迁移；
 Go `go/internal/repository/sqlite/comment.go` 的 `InitSchema` + `migrate.go` 一条迁移；
-Worker `worker/schemas/comment.sql` + `worker/src/utils/migrations.ts` 一条版本化迁移
+Worker `worker/schemas/comment.sql` + `worker/src/db/migrations.ts` 一条版本化迁移
 （`CREATE TABLE IF NOT EXISTS`，旧库重启/下次请求自动补表）。
 
 ### 2.6 管理端点
@@ -297,7 +297,7 @@ Worker `worker/schemas/comment.sql` + `worker/src/utils/migrations.ts` 一条版
 
 建表方式与既有表一致：Node `nodejs/src/orm/migrations.ts` 的 `SCHEMA_DDL` + 一条启动自迁移；
 Go `go/internal/repository/sqlite/comment.go` 的 `InitSchema` + `migrate.go` 一条迁移；
-Worker `worker/schemas/comment.sql` + `worker/src/utils/migrations.ts` 一条版本化迁移
+Worker `worker/schemas/comment.sql` + `worker/src/db/migrations.ts` 一条版本化迁移
 （`CREATE TABLE IF NOT EXISTS`，旧库重启/下次请求自动补表）。
 
 ### 3.4 端点
@@ -332,8 +332,8 @@ Worker `worker/schemas/comment.sql` + `worker/src/utils/migrations.ts` 一条版
 
 | 端 | 文件 |
 |---|---|
-| Node | `utils/linkSecurity.ts`（设置归一化 + 休眠判定 + 人工确认有效期）、`utils/adminEmails.ts`（邮箱归一化）、`orm/schema.ts` + `orm/migrations.ts`（两张新表）、`orm/commentService.ts`（分组查询 + 人工确认读写 + 批量更新）、`api/public/postComment.ts`（触发）、`api/public/linkSyncConfirm.ts`（确认端点）、`api/admin/linkTrust.ts`（人工确认端点）、`utils/email.ts`（确认邮件）、`utils/content.ts`（下发 `urlDormant`） |
-| Go | `internal/pkg/utils/link_security.go`、`internal/repository/sqlite/{comment.go,migrate.go}`、`internal/handler/http/{comment.go,link_sync.go,router.go}`、`internal/pkg/utils/email.go` |
-| Worker | `src/utils/linkSecurity.ts`、`src/utils/migrations.ts` + `schemas/comment.sql`、`src/api/public/{postComment.ts,linkSyncConfirm.ts}`、`src/api/admin/linkTrust.ts`、`src/utils/email.ts`、`src/index.ts` |
+| Node | `utils/comment/linkSecurity.ts`（设置归一化 + 休眠判定 + 人工确认有效期）、`utils/settings/adminEmails.ts`（邮箱归一化）、`orm/schema.ts` + `orm/migrations.ts`（两张新表）、`orm/commentService.ts`（分组查询 + 人工确认读写 + 批量更新）、`api/public/postComment.ts`（触发）、`api/public/linkSyncConfirm.ts`（确认端点）、`api/admin/linkTrust.ts`（人工确认端点）、`utils/mail/email.ts`（确认邮件）、`utils/comment/content.ts`（下发 `urlDormant`） |
+| Go | `internal/pkg/utils/comment/link_security.go`、`internal/repository/sqlite/{comment.go,migrate.go}`、`internal/handler/http/{comment.go,link_sync.go,router.go}`、`internal/pkg/utils/mail/email.go` |
+| Worker | `src/utils/comment/linkSecurity.ts`、`src/db/migrations.ts` + `schemas/comment.sql`、`src/api/public/{postComment.ts,linkSyncConfirm.ts}`、`src/api/admin/linkTrust.ts`、`src/utils/mail/email.ts`、`src/index.ts` |
 | 面板 | `dashboard/src/views/LinkSecuritySettings.vue`（+ 路由与设置入口卡片）、`dashboard/src/views/Users.vue`（休眠徽标可点击打开 + 链接状态筛选 + 操作列「确认安全 / 撤销确认」）、`dashboard/src/views/MailManagement.vue`（邮件管理） |
 | 前端 | `frontend/src/comment/CommentItem.svelte`、`frontend/src/i18n/*` |

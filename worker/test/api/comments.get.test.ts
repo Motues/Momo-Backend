@@ -4,9 +4,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { api } from '../helpers/http';
 import { createSchema, seedComment, seedCommentLike, seedSettings, seedTrustedLink, testEnv } from '../helpers/db';
-import { allowRequest } from '../../src/utils/rateLimit';
-import { DEFAULT_LINK_DORMANT_DAYS, DAY_MS } from '../../src/utils/linkSecurity';
-import { DEFAULT_AVATAR_URL } from '../../src/utils/avatar';
+import { allowRequest } from '../../src/utils/security/rateLimit';
+import { DEFAULT_LINK_DORMANT_DAYS, DAY_MS } from '../../src/utils/comment/linkSecurity';
+import { DEFAULT_AVATAR_URL } from '../../src/utils/comment/avatar';
 
 const SLUG = '/posts/demo';
 const ADMIN_EMAIL = 'admin@example.com';

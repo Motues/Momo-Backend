@@ -16,7 +16,7 @@ import {
   INSTR_TAGS,
   INSTR_MAX_OPS,
   type EnvVector,
-} from "../src/utils/instrumentation";
+} from "../src/utils/verify/instrumentation";
 
 /* ------------------------------------------------------------------ *
  * 程序生成

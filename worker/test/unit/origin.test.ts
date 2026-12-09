@@ -1,5 +1,5 @@
 /**
- * src/utils/origin.ts —— 无感验证「来源域名绑定」的判定口径（纯函数，无数据库）。
+ * src/utils/security/origin.ts —— 无感验证「来源域名绑定」的判定口径（纯函数，无数据库）。
  *
  * 与 test/unit/vectors.origin-v1.test.ts 的分工：
  * 那里读 doc/vectors/origin-v1.json 做跨语言固定向量验收，这里补的是向量之外
@@ -11,7 +11,7 @@ import {
 	ORIGIN_DECISION,
 	checkDomainLock,
 	pickBoundOrigin,
-} from '../../src/utils/origin';
+} from '../../src/utils/security/origin';
 
 const A = 'https://a.com';
 

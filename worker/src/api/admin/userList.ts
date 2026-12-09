@@ -1,8 +1,8 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { getSetting } from '../../utils/settings';
-import { toIsoString } from '../../utils/time';
-import { getLinkStatusByEmail, getActiveTrustsByEmail, isUrlDormant, resolveLinkSecurityConfig } from '../../utils/linkSecurity';
+import { getSetting } from '../../utils/settings/settings';
+import { toIsoString } from '../../utils/core/time';
+import { getLinkStatusByEmail, getActiveTrustsByEmail, isUrlDormant, resolveLinkSecurityConfig } from '../../utils/comment/linkSecurity';
 
 /**
  * 用户列表的「网站链接状态」筛选取值（见任务规范 §2 / §7）。

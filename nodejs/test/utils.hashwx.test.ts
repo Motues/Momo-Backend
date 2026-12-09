@@ -17,7 +17,7 @@ import {
   HASHWX_MAX_NONCES_PER_HASH,
   HASHWX_MAX_CHALLENGE_COUNT,
   type HashwxSpec,
-} from "../src/utils/hashwx";
+} from "../src/utils/verify/hashwx";
 
 /* ------------------------------------------------------------------ *
  * 官方已知答案测试（KAT）

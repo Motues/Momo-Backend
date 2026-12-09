@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import { checkAdminCredentials, changeAdminPassword } from "../../utils/settings";
-import { checkKey, extractToken, clearAllTempKeys } from "../../utils/security";
-import LogService from "../../utils/log";
+import { checkAdminCredentials, changeAdminPassword } from "../../utils/settings/settings";
+import { checkKey, extractToken, clearAllTempKeys } from "../../utils/security/security";
+import LogService from "../../utils/core/log";
 
 export default async (c: Context): Promise<Response> => {
   const authHeader = c.req.header("Authorization") || "";

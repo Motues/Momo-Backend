@@ -243,8 +243,8 @@ Worker `worker/test/unit/vectors.avatar-v1.test.ts`；接口层由公开评论�
 导入端不变：仍只写文件里出现的键。口径说明另见 [`doc/api/admin-data.md`](../api/admin-data.md) 的「导出系统设置」。
 
 > 这份 fixture **手工维护**（没有生成脚本）：默认值就是各端读取路径的实际默认行为，
-> 新增 / 调整设置键时必须同时改这里与 Node `utils/settingsExport.ts`、
-> Go `settings_export.go`、Worker `utils/settingsExport.ts`，三端测试会逐键比对。
+> 新增 / 调整设置键时必须同时改这里与 Node `utils/settings/settingsExport.ts`、
+> Go `utils/settings/settings_export.go`、Worker `utils/settings/settingsExport.ts`，三端测试会逐键比对。
 
 三端各自复算：Node `nodejs/test/vectors.settings-export-v1.test.ts`、
 Go `go/internal/pkg/utils/settings_export_vectors_test.go`、

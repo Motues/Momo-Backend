@@ -17,7 +17,7 @@ import (
 /**
  * 评论无感验证（人机验证）的认证记录 —— SQLite 实现。
  *
- * 与 Node（nodejs/src/orm/verifyRecordService.ts）/ Worker（worker/src/utils/verifyRecord.ts）
+ * 与 Node（nodejs/src/orm/verifyRecordService.ts）/ Worker（worker/src/utils/verify/verifyRecord.ts）
  * 的表结构、写入时机与统计口径完全一致，详见 doc/data_table.md 与 doc/api/admin-insights.md。
  *
  * 设计要点：

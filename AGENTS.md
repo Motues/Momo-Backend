@@ -20,10 +20,13 @@ routes, payloads, error strings, defaults and rate limits are one shared contrac
 
 ```
 nodejs/    Hono 4 + Drizzle + better-sqlite3 reference backend: src/api (handlers), src/orm
-           (schema, migrations, services), src/utils, test (vitest, reads doc/vectors)
-go/        Gin + sqlx + modernc sqlite: internal/handler/http, internal/pkg/utils,
+           (schema, migrations, services), src/utils (core/security/settings/comment/mail/verify),
+           test (vitest, reads doc/vectors)
+go/        Gin + sqlx + modernc sqlite: internal/handler/http, internal/pkg/utils
+           (core/security/settings/comment/mail/verify + 兼容门面 utils.go),
            internal/repository/sqlite (DDL, migrations, queries)
-worker/    Hono + D1 + KV (MOMO_AUTH_KV): src/api, src/utils, schemas/comment.sql
+worker/    Hono + D1 + KV (MOMO_AUTH_KV): src/api, src/db/migrations, src/utils
+           (core/security/settings/comment/mail/verify), schemas/comment.sql
 dashboard/ Vue 3.5 + Vue Router 5 + Tailwind 4 + Vite; no UI library, all components hand-built
 frontend/  Svelte 5 widget: src/comment, src/emoji, src/verify, src/i18n, src/utils,
            src/style/main.css (--momo-* tokens)
@@ -40,7 +43,7 @@ vitest-pool-workers. Dashboard: Vue 3.5, Axios, Tailwind 4, Vite 8. Widget: Svel
 
 - Handlers: `nodejs/src/api/`, `go/internal/handler/http/`, `worker/src/api/`.
 - Migrations: `nodejs/src/orm/migrations.ts` (0001–0008), `go/internal/repository/sqlite/migrate.go`
-  (0001–0008), `worker/src/utils/migrations.ts` (0001–0009). Append ids, never renumber.
+  (0001–0008), `worker/src/db/migrations.ts` (0001–0009). Append ids, never renumber.
 - A field change touches three schemas/migrations, three response builders, the dashboard, the widget
   if public, `doc/data_table.md` and the relevant `doc/api/*.md`.
 - Settings keys need five registration points per backend: write whitelist, settings group, write

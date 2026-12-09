@@ -9,7 +9,7 @@ import {
   validateSpamSetting,
   SPAM_DEFAULTS,
   SPAM_LIMITS,
-} from "../src/utils/spam";
+} from "../src/utils/comment/spam";
 
 /**
  * 审核自动化（垃圾规则）的跨语言固定向量验收。

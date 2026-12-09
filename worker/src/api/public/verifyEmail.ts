@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { approvePendingComments } from '../../utils/email';
+import { approvePendingComments } from '../../utils/mail/email';
 
 interface VerifRecord {
   id: number;

@@ -1,5 +1,5 @@
 /**
- * src/utils/migrations.ts —— 幂等启动自迁移。
+ * src/db/migrations.ts —— 幂等启动自迁移。
  *
  * 关键约束：`ensureMigrated` 用模块级 `migrationPromise` 做「每个 isolate 只跑一次」的缓存，
  * 而 isolatedStorage 只回滚存储、不回滚模块状态。为了能对「首次执行」逐条断言，
@@ -62,7 +62,7 @@ describe('ensureMigrated —— 0001_pub_date_to_millis', () => {
 		await createSchema();
 		const isoId = await seedComment({ pub_date: ISO_PUB_DATE, author: 'Iso' });
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=iso');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=iso');
 		await ensureMigrated(env);
 
 		expect((await getComment(isoId))?.pub_date).toBe(ISO_MILLIS);
@@ -84,7 +84,7 @@ describe('ensureMigrated —— 0001_pub_date_to_millis', () => {
 		expect(await typeofPubDate(plain)).toBe('integer');
 		expect(await typeofPubDate(padded)).toBe('integer');
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=numeric');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=numeric');
 		await ensureMigrated(env);
 
 		expect((await getComment(plain))?.pub_date).toBe(1730000000000);
@@ -97,7 +97,7 @@ describe('ensureMigrated —— 0001_pub_date_to_millis', () => {
 		await createSchema();
 		const id = await seedComment({ pub_date: 1700000000000, author: 'Int' });
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=integer');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=integer');
 		await ensureMigrated(env);
 
 		expect((await getComment(id))?.pub_date).toBe(1700000000000);
@@ -111,7 +111,7 @@ describe('ensureMigrated —— 0001_pub_date_to_millis', () => {
 		const zero = await seedComment({ pub_date: '0', author: 'Zero' });
 		expect(await typeofPubDate(zero)).toBe('integer');
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=unparsable');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=unparsable');
 		await ensureMigrated(env);
 
 		expect((await getComment(bad))?.pub_date).toBe('not-a-date');
@@ -124,7 +124,7 @@ describe('ensureMigrated —— 0001_pub_date_to_millis', () => {
 	it('空表也能正常执行迁移并留下记录', async () => {
 		await createSchema();
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=empty');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=empty');
 		await ensureMigrated(env);
 
 		expect(await migrationRows()).toHaveLength(MIGRATION_IDS.length);
@@ -142,7 +142,7 @@ describe('ensureMigrated —— 0002_verify_record_table', () => {
 		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS VerifyRecord').run();
 		expect(await tableExists('VerifyRecord')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=verify-record');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=verify-record');
 		await ensureMigrated(env);
 
 		expect(await tableExists('VerifyRecord')).toBe(true);
@@ -191,7 +191,7 @@ describe('ensureMigrated —— 0003_verify_record_origin', () => {
 		).run();
 		expect(await verifyRecordColumns()).not.toContain('origin');
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=verify-origin');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=verify-origin');
 		await ensureMigrated(env);
 
 		expect(await verifyRecordColumns()).toContain('origin');
@@ -203,7 +203,7 @@ describe('ensureMigrated —— 0003_verify_record_origin', () => {
 		await createSchema();
 		expect(await verifyRecordColumns()).toContain('origin');
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=verify-origin-dup');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=verify-origin-dup');
 		await expect(ensureMigrated(env)).resolves.toBeUndefined();
 
 		// 迁移仍然被记为已应用（否则每个 isolate 都要重跑一遍注定报错的 ALTER）
@@ -220,7 +220,7 @@ describe('ensureMigrated —— 0004_link_sync_request', () => {
 		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS LinkSyncRequest').run();
 		expect(await tableExists('LinkSyncRequest')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=link-sync');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=link-sync');
 		await ensureMigrated(env);
 
 		expect(await tableExists('LinkSyncRequest')).toBe(true);
@@ -266,7 +266,7 @@ describe('ensureMigrated —— 0005_trusted_link', () => {
 		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS TrustedLink').run();
 		expect(await tableExists('TrustedLink')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=trusted-link');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=trusted-link');
 		await ensureMigrated(env);
 
 		expect(await tableExists('TrustedLink')).toBe(true);
@@ -332,7 +332,7 @@ describe('ensureMigrated —— 0006_trusted_link_source', () => {
 			.run();
 		expect(await trustedLinkColumns()).not.toContain('source');
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=trusted-source');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=trusted-source');
 		await ensureMigrated(env);
 
 		expect(await trustedLinkColumns()).toContain('source');
@@ -347,7 +347,7 @@ describe('ensureMigrated —— 0006_trusted_link_source', () => {
 		await createSchema();
 		expect(await trustedLinkColumns()).toContain('source');
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=trusted-source-dup');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=trusted-source-dup');
 		await expect(ensureMigrated(env)).resolves.toBeUndefined();
 
 		expect((await migrationRows()).map((r) => r.id)).toEqual(MIGRATION_IDS);
@@ -362,7 +362,7 @@ describe('ensureMigrated —— 0007_mail_log', () => {
 		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS MailLog').run();
 		expect(await tableExists('MailLog')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=mail-log');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=mail-log');
 		await ensureMigrated(env);
 
 		expect(await tableExists('MailLog')).toBe(true);
@@ -396,7 +396,7 @@ describe('ensureMigrated —— 0008_dormant_notice', () => {
 		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS DormantNotice').run();
 		expect(await tableExists('DormantNotice')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=dormant-notice');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=dormant-notice');
 		await ensureMigrated(env);
 
 		expect(await tableExists('DormantNotice')).toBe(true);
@@ -441,7 +441,7 @@ describe('ensureMigrated —— 0009_comment_like', () => {
 		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS CommentLike').run();
 		expect(await tableExists('CommentLike')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=comment-like');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=comment-like');
 		await ensureMigrated(env);
 
 		expect(await tableExists('CommentLike')).toBe(true);
@@ -484,7 +484,7 @@ describe('ensureMigrated —— 幂等性', () => {
 		await createSchema();
 		const before = await seedComment({ pub_date: ISO_PUB_DATE, author: 'Before' });
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=rerun');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=rerun');
 		await ensureMigrated(env);
 		expect((await getComment(before))?.pub_date).toBe(ISO_MILLIS);
 
@@ -501,7 +501,7 @@ describe('ensureMigrated —— 幂等性', () => {
 		await createSchema();
 		await seedComment({ pub_date: ISO_PUB_DATE, author: 'Concurrent' });
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=concurrent');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=concurrent');
 		const first = ensureMigrated(env);
 		const second = ensureMigrated(env);
 		expect(first).toBe(second);
@@ -514,7 +514,7 @@ describe('ensureMigrated —— 幂等性', () => {
 		// 刻意不调用 createSchema()：全新数据库里没有任何表
 		expect(await tableExists('Comment')).toBe(false);
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=missing');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=missing');
 		await expect(ensureMigrated(env)).resolves.toBeUndefined();
 
 		expect(await tableExists('SchemaMigration')).toBe(false);
@@ -535,7 +535,7 @@ describe('ensureMigrated —— 失败容错', () => {
 		).run();
 		const isoId = await seedComment({ pub_date: ISO_PUB_DATE, author: 'Atomic' });
 
-		const { ensureMigrated } = await import('../../src/utils/migrations?case=failure');
+		const { ensureMigrated } = await import('../../src/db/migrations?case=failure');
 		// 失败被 catch：调用方永远看到 resolved，不会把请求打成 500
 		await expect(ensureMigrated(env)).resolves.toBeUndefined();
 

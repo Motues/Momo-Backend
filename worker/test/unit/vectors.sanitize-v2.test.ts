@@ -6,7 +6,7 @@ import {
 	countCodePoints,
 	truncateCodePoints,
 	MAX_POST_SLUG,
-} from '../../src/utils/security';
+} from '../../src/utils/security/security';
 
 /**
  * 文章标识「净化 + 截断」的跨语言固定向量验收（与 Node / Go 读同一份 fixture）。

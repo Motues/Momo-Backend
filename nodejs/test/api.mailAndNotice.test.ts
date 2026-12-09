@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from
 import { sql } from "drizzle-orm";
 import router from "../src/middleware/routes";
 import { db } from "../src/orm/client";
-import { setSetting } from "../src/utils/settings";
+import { setSetting } from "../src/utils/settings/settings";
 import {
   sendCommentNotification,
   sendCommentReplyNotification,
@@ -10,8 +10,8 @@ import {
   sendLinkSyncEmail,
   sendTestEmail,
   sendVerificationEmail,
-} from "../src/utils/email";
-import { MAIL_LOG_RETENTION_DAYS } from "../src/utils/mailLog";
+} from "../src/utils/mail/email";
+import { MAIL_LOG_RETENTION_DAYS } from "../src/utils/mail/mailLog";
 import {
   api,
   json,

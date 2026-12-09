@@ -7,32 +7,32 @@ import {
   isAvatarEnabled,
   resolveAvatarConfig,
   resolveAvatarUrl,
-} from '../../utils/avatar'
-import { getAllSettings } from '../../utils/settings'
-import { getPublicVerifyConfig } from '../../utils/verify'
+} from '../../utils/comment/avatar'
+import { getAllSettings } from '../../utils/settings/settings'
+import { getPublicVerifyConfig } from '../../utils/verify/verify'
 import {
   resolveEmojiSettings,
   EMOJI_CDN_URLS_KEY,
   EMOJI_CDN_URL_KEY,
   EMOJI_ENABLED_KEY,
-} from '../../utils/emoji'
-import { getAdminConfig, adminEmailHashes, isAdminMember, sha256Hex } from '../../utils/adminEmails'
-import { resolveLinkSecurityConfig, getLastCommentTimes, getActiveTrustsByEmail, isUrlDormant } from '../../utils/linkSecurity'
-import { DormantNoticeCandidate, sweepDormantNotices } from '../../utils/dormantNotice'
-import { resolveWaitUntil } from '../../utils/verifyRecord'
+} from '../../utils/settings/emoji'
+import { getAdminConfig, adminEmailHashes, isAdminMember, sha256Hex } from '../../utils/settings/adminEmails'
+import { resolveLinkSecurityConfig, getLastCommentTimes, getActiveTrustsByEmail, isUrlDormant } from '../../utils/comment/linkSecurity'
+import { DormantNoticeCandidate, sweepDormantNotices } from '../../utils/mail/dormantNotice'
+import { resolveWaitUntil } from '../../utils/verify/verifyRecord'
 import { resolveBaseUrl } from './postComment'
-import { toIsoString } from '../../utils/time'
-import { allowRequest } from '../../utils/rateLimit'
+import { toIsoString } from '../../utils/core/time'
+import { allowRequest } from '../../utils/security/rateLimit'
 import {
   CommentSortOrder,
   normalizeCommentSortOrder,
   resolveCommentFeatureConfig,
-} from '../../utils/commentFeatures'
+} from '../../utils/comment/commentFeatures'
 import {
   getCommentLikeCounts,
   getLikedCommentIds,
   hashVisitorIp,
-} from '../../utils/commentLike'
+} from '../../utils/comment/commentLike'
 
 // 公开评论列表限流（单 isolate 尽力而为）：缓解批量遍历 post_slug 采集博主邮箱哈希
 const RATE_LIMIT = 120
@@ -97,7 +97,7 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   // 链接安全（休眠链接）：fail-closed；功能关闭时一律 urlDormant = false 且不做任何查询
   const linkSecurity = await resolveLinkSecurityConfig(c.env, settings)
 
-  // 评论功能设置（点赞开关 / 默认排序 / 是否允许访客切换排序，见 utils/commentFeatures.ts）
+  // 评论功能设置（点赞开关 / 默认排序 / 是否允许访客切换排序，见 utils/comment/commentFeatures.ts）
   // meta 里的 comment_sort_order 是**设置默认值**，不是本次请求的 sort 参数。
   const commentFeatures = resolveCommentFeatureConfig(settings)
   // sort 参数：只认 oldest / newest（trim + 小写，与 Node/Go 一致）；缺省或非法值静默回落到设置默认值

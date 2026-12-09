@@ -1,11 +1,11 @@
 /**
- * src/utils/avatar.ts —— 头像地址生成（Worker 侧用 WebCrypto 的 MD5）。
+ * src/utils/comment/avatar.ts —— 头像地址生成（Worker 侧用 WebCrypto 的 MD5）。
  *
  * 说明：Cloudflare Workers 的 WebCrypto 支持非标准的 MD5，因此这里可以直接断言真实哈希；
  * 若哪天运行时去掉了 MD5，本文件会立刻失败（getComments 的兜底会把失败吞成空头像）。
  */
 import { describe, it, expect } from 'vitest';
-import { buildAvatarUrl, resolveAvatarConfig } from '../../src/utils/avatar';
+import { buildAvatarUrl, resolveAvatarConfig } from '../../src/utils/comment/avatar';
 
 /** 独立复算 MD5，避免与实现共用同一条代码路径 */
 async function md5Hex(text: string): Promise<string> {

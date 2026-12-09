@@ -1,5 +1,5 @@
 /**
- * src/utils/auth.ts —— 管理端 Bearer 令牌中间件。
+ * src/utils/security/auth.ts —— 管理端 Bearer 令牌中间件。
  *
  * 会话数据存放在 KV 的 `token:<uuid>` 键下（20 分钟 TTL，见 api/admin/login.ts）。
  * 中间件只校验「令牌存在」，不绑定登录 IP（S11 的设计决定）。
@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { createSchema, kvKeys, testEnv } from '../helpers/db';
-import { adminAuth } from '../../src/utils/auth';
+import { adminAuth } from '../../src/utils/security/auth';
 import type { Bindings } from '../../src/bindings';
 import { bearer } from '../helpers/http';
 

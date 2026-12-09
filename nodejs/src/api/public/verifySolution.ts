@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { getClientIP } from "../../utils/ip";
+import { getClientIP } from "../../utils/security/ip";
 import {
   checkVerifyDomain,
   createTicket,
@@ -8,10 +8,10 @@ import {
   verifySolution,
   TICKET_TTL_SECONDS,
   VERIFY_PROTOCOL_VERSION,
-} from "../../utils/verify";
-import { sanitizePostSlug } from "../../utils/security";
+} from "../../utils/verify/verify";
+import { sanitizePostSlug } from "../../utils/security/security";
 import { recordVerifyEvent } from "../../orm/verifyRecordService";
-import LogService from "../../utils/log";
+import LogService from "../../utils/core/log";
 
 /**
  * 校验无感验证答案并签发票据（POST /api/verify/solution）

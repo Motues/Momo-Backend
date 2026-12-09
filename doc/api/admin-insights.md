@@ -126,8 +126,8 @@
 > 服务端时区随部署形态变化（Worker 恒为 UTC，自建 Node/Go 取决于宿主），因此不能按服务器本地日切分。
 >
 > **分布口径的唯一事实来源**是 `doc/vectors/stats-distribution-v1.json`，
-> Node / Go / Worker 三端各自读取同一份 fixture 复算（`nodejs/src/utils/statsDistribution.ts`、
-> `go/internal/pkg/utils/stats_distribution.go`、`worker/src/utils/statsDistribution.ts`）。
+> Node / Go / Worker 三端各自读取同一份 fixture 复算（`nodejs/src/utils/comment/statsDistribution.ts`、
+> `go/internal/pkg/utils/comment/stats_distribution.go`、`worker/src/utils/comment/statsDistribution.ts`）。
 > 分布覆盖**所有状态**的评论（含待审核与已删除），因此各档位之和 ≤ `totalComments`，
 > 差额即被 5 档上限截断的长尾，由面板合并显示为「其他」。
 

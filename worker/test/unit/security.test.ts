@@ -1,7 +1,7 @@
 /**
- * src/utils/security.ts —— 净化、URL 白名单、IP/CIDR 黑名单与状态白名单。
+ * src/utils/security/security.ts —— 净化、URL 白名单、IP/CIDR 黑名单与状态白名单。
  *
- * 这些逻辑与 nodejs/src/utils/security.ts、go/internal/pkg/utils 保持三端一致，
+ * 这些逻辑与 nodejs/src/utils/security/security.ts、go/internal/pkg/utils 保持三端一致，
  * 因此断言的是「三端共同口径」，不是 Worker 私有行为。
  */
 import { describe, it, expect } from 'vitest';
@@ -20,7 +20,7 @@ import {
 	isValidIpOrCidr,
 	parseIpBlacklist,
 	sanitizeUrl,
-} from '../../src/utils/security';
+} from '../../src/utils/security/security';
 
 describe('checkContent —— 脚本与样式块', () => {
 	it('整块 script 连内容一起移除', () => {
@@ -39,7 +39,7 @@ describe('checkContent —— 脚本与样式块', () => {
 	});
 
 	it('未闭合的 <script> 不会被移除（与 Node/Go 一致的已知边界）', () => {
-		// 正则要求闭合标签；该行为与 nodejs/src/utils/security.ts 完全相同，
+		// 正则要求闭合标签；该行为与 nodejs/src/utils/security/security.ts 完全相同，
 		// 且 content_html 侧由 parseMarkdown 转义，故不视为本端独有的漏洞。
 		expect(checkContent('<script>alert(1)')).toBe('<script>alert(1)');
 	});

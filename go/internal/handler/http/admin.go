@@ -94,7 +94,7 @@ func (h *CommentHandler) GetSettings(c *gin.Context) {
 		"admin_comment_key": true,
 	}
 
-	// 白名单的唯一数据源在 utils/settings.go（IsAllowedSetting / AllowedSettingKeys）
+	// 白名单的唯一数据源在 utils/settings/settings.go（IsAllowedSetting / AllowedSettingKeys）
 
 	// 按模块分组
 	settingsGroups := map[string][]string{
@@ -1150,7 +1150,7 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 // ExportSettings 导出系统设置（含 admin_name 与置空后的 email_password/admin_comment_key，不含 admin_password）
 //
 // 导出的是**完整快照**：全部 54 个可写设置键都会出现，库里没有的键按生效默认值补全
-// （口径见 utils/settings_export.go 与 doc/vectors/settings-export-v1.json）。
+// （口径见 utils/settings/settings_export.go 与 doc/vectors/settings-export-v1.json）。
 func (h *CommentHandler) ExportSettings(c *gin.Context) {
 	// 完整快照：先铺全部键的生效默认值，再用库里的值覆盖，最后置空敏感键
 	filtered, sensitiveOmitted := utils.BuildExportedSettings(utils.GetAllSettings())

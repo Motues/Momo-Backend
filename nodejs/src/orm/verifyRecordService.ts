@@ -1,7 +1,7 @@
 import { db, schema } from "./client";
 import { sql, type SQL } from "drizzle-orm";
-import { getSetting } from "../utils/settings";
-import LogService from "../utils/log";
+import { getSetting } from "../utils/settings/settings";
+import LogService from "../utils/core/log";
 
 /**
  * 评论无感验证（人机验证）的认证记录服务。

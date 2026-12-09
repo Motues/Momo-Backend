@@ -1,13 +1,13 @@
 import type { Context } from "hono";
-import { generateTempKey } from "../../utils/security";
-import { checkAdminCredentials, getSetting, isDefaultAdmin } from "../../utils/settings";
+import { generateTempKey } from "../../utils/security/security";
+import { checkAdminCredentials, getSetting, isDefaultAdmin } from "../../utils/settings/settings";
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   resolveAdminTokenTtlMinutes,
-} from "../../utils/commentFeatures";
-import { getClientIP } from "../../utils/ip";
-import LogService from "../../utils/log";
-import { isIPBlocked, recordFailedAttempt, recordSuccessfulLogin } from "../../utils/ipSecurity";
+} from "../../utils/comment/commentFeatures";
+import { getClientIP } from "../../utils/security/ip";
+import LogService from "../../utils/core/log";
+import { isIPBlocked, recordFailedAttempt, recordSuccessfulLogin } from "../../utils/security/ipSecurity";
 
 export default async (c: Context): Promise<Response> => {
   const data = await c.req.json().catch(() => null);

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import net from "node:net";
 import { db } from "../src/orm/client";
 import router from "../src/middleware/routes";
-import { applyTrustProxySetting } from "../src/utils/ip";
+import { applyTrustProxySetting } from "../src/utils/security/ip";
 import type { Comment } from "../src/type/prisma";
 
 /**

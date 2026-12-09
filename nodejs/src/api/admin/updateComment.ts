@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { checkKey, extractToken, checkContent, sanitizeHtml, sanitizeUrl } from "../../utils/security";
-import { parseMarkdown } from "../../utils/markdown";
+import { checkKey, extractToken, checkContent, sanitizeHtml, sanitizeUrl } from "../../utils/security/security";
+import { parseMarkdown } from "../../utils/core/markdown";
 
 // 与公开提交路径一致的字段长度上限
 const MAX_CONTENT = 2000;

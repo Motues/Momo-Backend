@@ -4,7 +4,7 @@ import {
   recordFailedAttempt,
   recordSuccessfulLogin,
   getFailedAttemptsCount,
-} from "../src/utils/ipSecurity";
+} from "../src/utils/security/ipSecurity";
 
 const MAX_ATTEMPTS = 5;
 

@@ -8,7 +8,7 @@ import {
   checkRequestSource,
   checkDomainLock,
   isSourceDenied,
-} from "../src/utils/origin";
+} from "../src/utils/security/origin";
 
 /**
  * 服务端来源校验的跨语言固定向量验收（与 Worker / Go 读同一份 fixture）。

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { api, clearSettings, json, loginToken, seedComment } from "./helpers";
-import { getSetting, setSetting } from "../src/utils/settings";
-import { DEFAULT_EMOJI_CDN_URL } from "../src/utils/emoji";
+import { getSetting, setSetting } from "../src/utils/settings/settings";
+import { DEFAULT_EMOJI_CDN_URL } from "../src/utils/settings/emoji";
 
 /**
  * 表情配置（契约 v2）的接口验收：

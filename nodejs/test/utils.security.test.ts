@@ -15,8 +15,8 @@ import {
   getCommentStatus,
   isValidCommentStatus,
   COMMENT_STATUSES,
-} from "../src/utils/security";
-import { setSetting } from "../src/utils/settings";
+} from "../src/utils/security/security";
+import { setSetting } from "../src/utils/settings/settings";
 
 describe("utils/security — 临时密钥生命周期", () => {
   afterEach(() => clearAllTempKeys());

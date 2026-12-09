@@ -16,15 +16,15 @@ import {
 	testEnv,
 } from '../helpers/db';
 import { resetSentMails, sentMails } from '../stubs/nodemailer';
-import { resetEmailEmojiCache } from '../../src/utils/emailEmoji';
-import { createTicket, checkVerifyDomain } from '../../src/utils/verify';
+import { resetEmailEmojiCache } from '../../src/utils/mail/emailEmoji';
+import { createTicket, checkVerifyDomain } from '../../src/utils/verify/verify';
 import {
 	MAX_AUTHOR,
 	MAX_CONTENT,
 	MAX_EMAIL,
 	MAX_POST_SLUG,
 	MAX_URL,
-} from '../../src/utils/security';
+} from '../../src/utils/security/security';
 
 const SLUG = '/posts/demo';
 const CHROME_UA =

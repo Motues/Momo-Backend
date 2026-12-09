@@ -1,5 +1,5 @@
 /**
- * src/utils/instrumentation.ts —— 第二层 Instrumentation 质询（**真实实现，无替身**）。
+ * src/utils/verify/instrumentation.ts —— 第二层 Instrumentation 质询（**真实实现，无替身**）。
  *
  * 这个模块是纯 JS（不碰 WASM），所以必须完整、真实地测试：
  *   1. 程序生成器 + 影子 DOM 模型解释器的逐指令语义（手写程序 + 手算期望值）
@@ -23,7 +23,7 @@ import {
 	INSTR_TAGS,
 	INSTR_MAX_OPS,
 	type EnvVector,
-} from '../../src/utils/instrumentation';
+} from '../../src/utils/verify/instrumentation';
 
 /** hex → 字节（fixture 里的 seed 是十六进制字符串） */
 function hexToBytes(hex: string): Uint8Array {

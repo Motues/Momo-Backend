@@ -12,8 +12,8 @@ import {
   SPAM_DEFAULTS,
   SPAM_LIMITS,
   SPAM_SETTING_KEYS,
-} from "../src/utils/spam";
-import { setSetting } from "../src/utils/settings";
+} from "../src/utils/comment/spam";
+import { setSetting } from "../src/utils/settings/settings";
 import { resetTables, seedComment, clearSettings } from "./helpers";
 
 const SPAM_KEYS = [
