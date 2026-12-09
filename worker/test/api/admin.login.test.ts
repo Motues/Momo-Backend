@@ -1,7 +1,7 @@
 /**
  * POST /admin/login（+ /admin/auth 相关路由）—— 登录、失败计数、IP 锁定、会话令牌。
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, bearer, DEFAULT_ADMIN, loginAsAdmin } from '../helpers/http';
 import { createSchema, kvGet, kvKeys, seedSettings, testEnv } from '../helpers/db';
 import { changeAdminPassword } from '../../src/utils/settings';
@@ -297,5 +297,58 @@ describe('PUT /admin/password', () => {
 			headers: { ...bearer(token), 'content-type': 'application/json' },
 		});
 		expect(res.status).toBe(400);
+	});
+});
+
+/**
+ * 登录 token 有效期（doc/comment_features.md 第 6 节）：读取设置 admin_token_ttl_minutes（默认 60 分钟）。
+ * KV 的 expirationTtl 单位是秒，且最小 60 秒 —— 分钟下限 1 恰好满足。
+ */
+describe('POST /admin/login —— token 有效期（admin_token_ttl_minutes）', () => {
+	/** 捕获登录时写入 token 的 expirationTtl（KV 无法从外部读出过期时间，只能拦 put） */
+	async function captureTokenTtl(run: () => Promise<unknown>): Promise<number | undefined> {
+		const put = testEnv.MOMO_AUTH_KV.put.bind(testEnv.MOMO_AUTH_KV);
+		const calls: Array<{ key: string; options?: { expirationTtl?: number } }> = [];
+		const spy = vi
+			.spyOn(testEnv.MOMO_AUTH_KV, 'put')
+			.mockImplementation(((key: string, value: string, options?: { expirationTtl?: number }) => {
+				calls.push({ key, options });
+				return put(key, value, options);
+			}) as typeof testEnv.MOMO_AUTH_KV.put);
+		try {
+			await run();
+		} finally {
+			spy.mockRestore();
+		}
+		return calls.find((call) => call.key.startsWith('token:'))?.options?.expirationTtl;
+	}
+
+	it('默认 60 分钟 → expirationTtl = 3600 秒', async () => {
+		expect(await captureTokenTtl(() => loginAsAdmin())).toBe(3600);
+	});
+
+	it('使用设置值：5 分钟 → 300 秒，43200 分钟 → 上限秒数', async () => {
+		await seedSettings({ admin_token_ttl_minutes: '5' });
+		expect(await captureTokenTtl(() => loginAsAdmin())).toBe(300);
+
+		await seedSettings({ admin_token_ttl_minutes: '43200' });
+		expect(await captureTokenTtl(() => loginAsAdmin())).toBe(43200 * 60);
+	});
+
+	it('脏值回落 60 分钟、越界夹取（写库脏值由读取口径兜底）', async () => {
+		await seedSettings({ admin_token_ttl_minutes: 'abc' });
+		expect(await captureTokenTtl(() => loginAsAdmin())).toBe(3600);
+
+		await seedSettings({ admin_token_ttl_minutes: '0' });
+		expect(await captureTokenTtl(() => loginAsAdmin())).toBe(60);
+
+		await seedSettings({ admin_token_ttl_minutes: '999999' });
+		expect(await captureTokenTtl(() => loginAsAdmin())).toBe(43200 * 60);
+	});
+
+	it('登录响应不加字段（有效期只影响 KV TTL）', async () => {
+		await seedSettings({ admin_token_ttl_minutes: '30' });
+		const res = await loginAsAdmin();
+		expect(Object.keys(res.body).sort()).toEqual(['code', 'message', 'needChangePassword', 'token']);
 	});
 });

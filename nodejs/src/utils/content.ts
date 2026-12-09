@@ -26,16 +26,82 @@ import {
   resolveLinkSwitch,
 } from "../utils/linkSecurity";
 import CommentService from "../orm/commentService";
+import {
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
+  CommentSortOrder,
+  parseCommentSortParam,
+  resolveCommentLikesEnabled,
+  resolveCommentSortOrder,
+  resolveCommentSortSwitchable,
+} from "../utils/commentFeatures";
 import { getPublicVerifyConfig } from "../utils/verify";
 import { notifyDormantLinks } from "../utils/dormantNotice";
 import LogService from "../utils/log";
 import crypto from "crypto";
 
+/** 公开评论列表的可选参数（排序与访客身份） */
+export interface CommentListOptions {
+  /** 请求里的 `sort` 参数；缺省 / 非法时回落到设置里的默认排序（不报错） */
+  sort?: string | null;
+  /** 请求者的访客哈希（sha256(IP)）；点赞开启时用于返回 liked */
+  visitorHash?: string;
+}
+
+/** 评论的确定性升序：pub_date ASC, id ASC（同毫秒用 id 兜底） */
+const compareCommentAsc = (a: Comment, b: Comment): number => {
+  const at = a.pub_date.getTime();
+  const bt = b.pub_date.getTime();
+  if (at !== bt) return at - bt;
+  return a.id - b.id;
+};
+
+/**
+ * 按所选排序重排整张表（扁平模式）：
+ * - `oldest` → pub_date ASC, id ASC
+ * - `newest` → pub_date DESC, id DESC（升序的完全反转）
+ */
+const orderComments = (comments: Comment[], sort: CommentSortOrder): Comment[] => {
+  const ordered = [...comments].sort(compareCommentAsc);
+  if (sort === "newest") ordered.reverse();
+  return ordered;
+};
+
+/** 收集嵌套结构里**实际返回**的评论 id（分页切片之后调用，用于一次聚合查询） */
+const collectNestedCommentIds = (roots: NestedComment[]): number[] => {
+  const ids: number[] = [];
+  const walk = (nodes: NestedComment[]): void => {
+    for (const node of nodes) {
+      ids.push(node.id);
+      if (node.replies.length > 0) walk(node.replies);
+    }
+  };
+  walk(roots);
+  return ids;
+};
+
+/** 把点赞计数与「本人已赞」写回嵌套评论（根与回复、逐层递归） */
+const applyNestedLikeFields = (
+  roots: NestedComment[],
+  counts: Map<number, number>,
+  likedIds: Set<number>
+): void => {
+  const walk = (nodes: NestedComment[]): void => {
+    for (const node of nodes) {
+      node.likeCount = counts.get(node.id) ?? 0;
+      node.liked = likedIds.has(node.id);
+      if (node.replies.length > 0) walk(node.replies);
+    }
+  };
+  walk(roots);
+};
+
 /*
 * 将数据库获取的评论数据，按照指定的格式处理后返回给前端
 */
 const getResponseComment =
-async (comments: Comment[] | null, page: number, limit: number, nested: boolean, postSlug: string = "", noticeBaseUrl: string = ""): Promise<CommentsResponse | NestedCommentsResponse> => {
+async (comments: Comment[] | null, page: number, limit: number, nested: boolean, postSlug: string = "", noticeBaseUrl: string = "", options: CommentListOptions = {}): Promise<CommentsResponse | NestedCommentsResponse> => {
   // 设置快照：公开列表原本逐键查询约 20 次（Worker 的 D1 每次都是一次往返），
   // 改成一次 SELECT 后在内存解析。缺键与读库失败保持原来的 fail-open 语义。
   const settings = await getAllSettings();
@@ -82,6 +148,13 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
   );
   // 头像开关：关闭时整页统一下发内置默认头像（不修改已保存的来源配置）
   const avatarEnabled = isAvatarEnabled(setting(AVATAR_ENABLED_KEY));
+
+  // 评论区功能设置：点赞开关 / 默认排序 / 是否允许访客切换排序（口径见 utils/commentFeatures.ts）
+  const likesEnabled = resolveCommentLikesEnabled(setting(COMMENT_LIKES_ENABLED_KEY));
+  const defaultSortOrder = resolveCommentSortOrder(setting(COMMENT_SORT_ORDER_KEY));
+  const sortSwitchable = resolveCommentSortSwitchable(setting(COMMENT_SORT_SWITCHABLE_KEY));
+  // 请求里的 sort 缺省 / 非法时回落到设置默认值；meta 里的 comment_sort_order 始终是「设置值」
+  const effectiveSortOrder = parseCommentSortParam(options.sort) ?? defaultSortOrder;
 
   // 链接安全审查：按邮箱实时推导「休眠链接」（不落库、不加定时任务，见 doc/link_security.md 第 2 节）
   const securityEnabled = resolveLinkSwitch(setting(LINK_SECURITY_ENABLED_KEY));
@@ -132,7 +205,8 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
     }
   }
 
-  // 三个分支共用的元信息（形状与历史版本一致，只新增 emoji_cdn_urls / admin_email_hashes）
+  // 三个分支共用的元信息（形状与历史版本一致，只新增 emoji_cdn_urls / admin_email_hashes
+  // 与评论区功能的三个字段）
   const meta = {
     blogger_badge_enabled: badgeEnabled,
     blogger_badge_text: badgeText,
@@ -149,6 +223,10 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
     emoji_enabled: emojiConfig.enabled,
     emoji_cdn_url: emojiConfig.url,
     emoji_cdn_urls: emojiConfig.urls,
+    // 评论区功能：点赞开关 / **设置里的默认排序**（不是本次请求的 sort）/ 是否允许切换
+    comment_likes_enabled: likesEnabled,
+    comment_sort_order: defaultSortOrder,
+    comment_sort_switchable: sortSwitchable,
   };
 
   if(comments === null) {
@@ -163,13 +241,29 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
     };
   }
   if (nested) {
-    // 构建嵌套结构的评论数据
-    const nestedComments = await buildNestedComments(comments, admins, isDormant, avatarConfig, avatarEnabled);
+    // 构建嵌套结构：先按 pub_date ASC, id ASC 的确定性顺序初始化，保证**回复永远升序**
+    // （对话顺序），根评论再按所选排序（oldest/newest）排列。
+    const ascending = [...comments].sort(compareCommentAsc);
+    const nestedComments = await buildNestedComments(
+      ascending,
+      admins,
+      isDormant,
+      avatarConfig,
+      avatarEnabled
+    );
+    if (effectiveSortOrder === "newest") nestedComments.reverse();
     // 对根评论进行分页（limit 防御性下限：limit=0 时 Math.ceil 会得到 Infinity）
     const safeLimit = Math.max(1, limit);
     const rootTotal = nestedComments.length;
     const start = (page - 1) * safeLimit;
     const paginatedRoots = nestedComments.slice(start, start + safeLimit);
+    // 点赞字段：分页切片**之后**才收集 id，一次聚合取计数 + 一次查询取本人已赞（禁止 N+1）
+    if (likesEnabled === "true") {
+      const ids = collectNestedCommentIds(paginatedRoots);
+      const counts = await CommentService.getLikeCounts(ids);
+      const likedIds = await CommentService.getLikedCommentIds(ids, options.visitorHash ?? "");
+      applyNestedLikeFields(paginatedRoots, counts, likedIds);
+    }
     return {
       code: 200,
       message: "Comments fetched successfully",
@@ -184,12 +278,22 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       }
     }
   } else {
-    // 构建平面结构的评论数据，按页截取（limit 防御性下限，避免负数页码截到最后一条）
+    // 扁平模式：整个列表按所选排序（oldest / newest），再按页截取
+    // （limit 防御性下限，避免负数页码截到最后一条）
+    const orderedComments = orderComments(comments, effectiveSortOrder);
     const safeLimit = Math.max(1, limit);
-    const total = comments.length;
+    const total = orderedComments.length;
     const start = (page - 1) * safeLimit;
-    const pageComments = comments.slice(start, start + safeLimit);
-    const plainComments = await Promise.all(pageComments.map(async comment => ({
+    const pageComments = orderedComments.slice(start, start + safeLimit);
+    // 点赞字段：只对当页评论 id 做一次聚合 + 一次本人已赞查询（禁止 N+1）
+    let likeCounts = new Map<number, number>();
+    let likedIds = new Set<number>();
+    if (likesEnabled === "true") {
+      const ids = pageComments.map((comment) => comment.id);
+      likeCounts = await CommentService.getLikeCounts(ids);
+      likedIds = await CommentService.getLikedCommentIds(ids, options.visitorHash ?? "");
+    }
+    const plainComments = pageComments.map((comment) => ({
       id: comment.id,
       author: comment.author,
       url: comment.url || undefined,
@@ -200,7 +304,11 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       parentId: comment.parent_id,
       isBlogger: isAdminEmail(comment.email, admins),
       urlDormant: isDormant(comment),
-    })));
+      // 关闭点赞时**完全不下发**这两个字段（旧前端零影响）
+      ...(likesEnabled === "true"
+        ? { likeCount: likeCounts.get(comment.id) ?? 0, liked: likedIds.has(comment.id) }
+        : {}),
+    }));
 
     return {
       code: 200,
@@ -292,6 +400,10 @@ const getResponseCommentAdmin = async (comments: Comment[] | null, page: number)
   const endIndex = Math.min(startIndex + limit, total);
   const pageComments = comments.slice(startIndex, endIndex);
 
+  // 点赞数：**无论点赞开关是否开启**都下发（无点赞为 0）；
+  // 对当页评论只做一次聚合查询，避免 N+1。
+  const likeCounts = await CommentService.getLikeCounts(pageComments.map((comment) => comment.id));
+
   // 后台列表的头像**不受 avatar_enabled 影响**：开关只约束访客可见结果，管理面板用它识别评论者；
   // 关闭头像时也不该把同一段 340 字符的内联 SVG 塞进每一行。来源配置与公开列表同一套。
   const settings = await getAllSettings();
@@ -314,7 +426,9 @@ const getResponseCommentAdmin = async (comments: Comment[] | null, page: number)
     browser: comment.browser || '',
     contentText: comment.content_text,
     contentHtml: comment.content_html,
-    status: comment.status
+    status: comment.status,
+    // 管理端始终展示点赞数（与点赞总开关无关）
+    likeCount: likeCounts.get(comment.id) ?? 0,
   })));
 
   return {

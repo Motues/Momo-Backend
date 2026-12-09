@@ -69,18 +69,48 @@ describe("utils/security — 临时密钥生命周期", () => {
     expect(checkKey(b)).toBe(false);
   });
 
-  it("20 分钟后过期：过期即失效并被清理", async () => {
+  it("默认 60 分钟后过期：过期即失效并被清理", async () => {
+    // 历史实现硬编码 20 分钟；现在默认值来自 DEFAULT_ADMIN_TOKEN_TTL_MS（60 分钟）
     const key = await generateTempKey();
+    const now = Date.now();
     const spy = vi.spyOn(Date, "now");
     try {
-      spy.mockReturnValue(Date.now() + 20 * 60 * 1000 - 1000);
+      spy.mockReturnValue(now + 60 * 60 * 1000 - 1000);
       expect(checkKey(key)).toBe(true);
-      spy.mockReturnValue(Date.now() + 20 * 60 * 1000 + 1000);
+      spy.mockReturnValue(now + 60 * 60 * 1000 + 1000);
       expect(checkKey(key)).toBe(false);
       // 已被惰性清理：再次检查同样为 false
       expect(checkKey(key)).toBe(false);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("支持传入自定义 TTL（毫秒）：登录有效期走设置值", async () => {
+    const key = await generateTempKey(5 * 60 * 1000);
+    const now = Date.now();
+    const spy = vi.spyOn(Date, "now");
+    try {
+      spy.mockReturnValue(now + 5 * 60 * 1000 - 1000);
+      expect(checkKey(key)).toBe(true);
+      spy.mockReturnValue(now + 5 * 60 * 1000 + 1000);
+      expect(checkKey(key)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("非法 TTL 回落默认 60 分钟（不会签出立刻过期的 token）", async () => {
+    const now = Date.now();
+    for (const ttl of [0, -1, Number.NaN]) {
+      const key = await generateTempKey(ttl);
+      const spy = vi.spyOn(Date, "now");
+      try {
+        spy.mockReturnValue(now + 60 * 60 * 1000 - 1000);
+        expect(checkKey(key), `ttl=${ttl}`).toBe(true);
+      } finally {
+        spy.mockRestore();
+      }
     }
   });
 });

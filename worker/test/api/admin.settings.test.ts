@@ -831,3 +831,144 @@ describe('PUT /admin/settings —— 头像来源（doc/avatar.md）', () => {
 		expect(await rawSetting('avatar_custom_url')).toBe('');
 	});
 });
+
+describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登录有效期）', () => {
+	it('合法值归一化落库：开关 trim+lower、排序 trim+lower、TTL 存规范化十进制', async () => {
+		const res = await api('/admin/settings', {
+			method: 'PUT',
+			headers: authed(),
+			body: {
+				comment_likes_enabled: ' TRUE ',
+				comment_sort_order: ' NEWEST ',
+				comment_sort_switchable: '  False  ',
+				admin_token_ttl_minutes: ' 060 ',
+			},
+		});
+		expect(res.status).toBe(200);
+		expect(await rawSetting('comment_likes_enabled')).toBe('true');
+		expect(await rawSetting('comment_sort_order')).toBe('newest');
+		expect(await rawSetting('comment_sort_switchable')).toBe('false');
+		expect(await rawSetting('admin_token_ttl_minutes')).toBe('60');
+	});
+
+	it('空串开关 / 排序允许写入（表示回落生效默认值）', async () => {
+		const res = await api('/admin/settings', {
+			method: 'PUT',
+			headers: authed(),
+			body: {
+				comment_likes_enabled: '',
+				comment_sort_order: '',
+				comment_sort_switchable: '',
+			},
+		});
+		expect(res.status).toBe(200);
+		expect(await rawSetting('comment_likes_enabled')).toBe('');
+		expect(await rawSetting('comment_sort_order')).toBe('');
+		expect(await rawSetting('comment_sort_switchable')).toBe('');
+	});
+
+	it('非法值整批拒绝且文案逐字一致', async () => {
+		const cases: Array<[Record<string, string>, string]> = [
+			[{ comment_likes_enabled: 'yes' }, 'comment_likes_enabled 只能是 true 或 false'],
+			[{ comment_sort_switchable: 'on' }, 'comment_sort_switchable 只能是 true 或 false'],
+			[{ comment_sort_order: 'latest' }, 'comment_sort_order 只能是 oldest 或 newest'],
+			[{ admin_token_ttl_minutes: '' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
+			[{ admin_token_ttl_minutes: '0' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
+			[{ admin_token_ttl_minutes: '43201' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
+			[{ admin_token_ttl_minutes: '1.5' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
+		];
+		for (const [body, message] of cases) {
+			const res = await api('/admin/settings', {
+				method: 'PUT',
+				headers: authed(),
+				body: { ...body, site_name: '不应写入' },
+			});
+			expect(res.status, JSON.stringify(body)).toBe(400);
+			expect(res.body.message, JSON.stringify(body)).toBe(message);
+			expect(await rawSetting('site_name'), JSON.stringify(body)).toBeNull();
+		}
+	});
+
+	it('GET 分组：basic 含三个评论键，account 含 TTL', async () => {
+		await api('/admin/settings', {
+			method: 'PUT',
+			headers: authed(),
+			body: {
+				comment_likes_enabled: 'true',
+				comment_sort_order: 'newest',
+				comment_sort_switchable: 'false',
+				admin_token_ttl_minutes: '120',
+			},
+		});
+
+		const basic = await api('/admin/settings?type=basic', { headers: authed() });
+		expect(basic.body.data.comment_likes_enabled).toBe('true');
+		expect(basic.body.data.comment_sort_order).toBe('newest');
+		expect(basic.body.data.comment_sort_switchable).toBe('false');
+		// TTL 不属于 basic 分组
+		expect(basic.body.data.admin_token_ttl_minutes).toBeUndefined();
+
+		const account = await api('/admin/settings?type=account', { headers: authed() });
+		expect(account.body.data.admin_token_ttl_minutes).toBe('120');
+		expect(account.body.data.comment_likes_enabled).toBeUndefined();
+	});
+
+	it('四个键都在完整白名单里（GET 无 type 时能读回）', async () => {
+		await api('/admin/settings', {
+			method: 'PUT',
+			headers: authed(),
+			body: {
+				comment_likes_enabled: 'true',
+				comment_sort_order: 'newest',
+				comment_sort_switchable: 'false',
+				admin_token_ttl_minutes: '90',
+			},
+		});
+		const full = await api('/admin/settings', { headers: authed() });
+		expect(full.body.data).toMatchObject({
+			comment_likes_enabled: 'true',
+			comment_sort_order: 'newest',
+			comment_sort_switchable: 'false',
+			admin_token_ttl_minutes: '90',
+		});
+	});
+
+	it('导入路径同样校验并归一化四个新键', async () => {
+		const res = await api('/admin/data/import/settings', {
+			method: 'POST',
+			headers: authed(),
+			body: {
+				comment_likes_enabled: ' TRUE ',
+				comment_sort_order: ' Oldest ',
+				comment_sort_switchable: 'False',
+				admin_token_ttl_minutes: '0045',
+			},
+		});
+		expect(res.status).toBe(200);
+		expect(await rawSetting('comment_likes_enabled')).toBe('true');
+		expect(await rawSetting('comment_sort_order')).toBe('oldest');
+		expect(await rawSetting('comment_sort_switchable')).toBe('false');
+		expect(await rawSetting('admin_token_ttl_minutes')).toBe('45');
+	});
+
+	it('导入路径：非法新键被拒绝且不落库', async () => {
+		const res = await api('/admin/data/import/settings', {
+			method: 'POST',
+			headers: authed(),
+			body: { admin_token_ttl_minutes: 'abc', site_name: '不应写入' },
+		});
+		expect(res.status).toBe(400);
+		expect(res.body.message).toBe('admin_token_ttl_minutes 必须是 1-43200 之间的整数');
+		expect(await rawSetting('site_name')).toBeNull();
+	});
+
+	it('导出快照包含四个新键的生效默认值', async () => {
+		const exported = await api('/admin/data/export/settings', { headers: authed() });
+		expect(exported.body.data.settings).toMatchObject({
+			comment_likes_enabled: 'false',
+			comment_sort_order: 'oldest',
+			comment_sort_switchable: 'true',
+			admin_token_ttl_minutes: '60',
+		});
+	});
+});

@@ -45,6 +45,9 @@ func RegisterRoutes(r *gin.Engine, h *CommentHandler) {
 	{
 		api.POST("/comments", h.PostComment)
 		api.GET("/comments", h.GetComments)
+		// 评论点赞（公开、无鉴权；身份 = sha256(客户端 IP)，见 doc/comment_features.md 第 3 节）
+		api.POST("/comments/:id/like", h.LikeComment)
+		api.DELETE("/comments/:id/like", h.UnlikeComment)
 		api.GET("/verify-email/verify", h.VerifyEmail)
 		// 历史链接批量更新的确认端点（邮件链接即凭据，不需要登录）
 		api.GET("/link-sync/confirm", h.ConfirmLinkSync)

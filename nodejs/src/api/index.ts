@@ -1,6 +1,7 @@
 import getCommentBySlug from "./public/getCommentBySlug";
 import postComment from "./public/postComment";
 import verifyEmail from "./public/verifyEmail";
+import { likeComment, unlikeComment } from "./public/commentLike";
 import linkSyncConfirm from "./public/linkSyncConfirm";
 import {
   linkDormantNoticePage,
@@ -29,5 +30,5 @@ import verifyRecords from "./admin/verifyRecords";
 import mailList from "./admin/mailList";
 import health from "./health";
 
-export { getCommentBySlug, postComment, verifyEmail, verifyChallenge, verifySolution, linkSyncConfirm, linkDormantNoticePage, linkDormantNoticeConfirm, linkDormantNoticeUpdate };
+export { getCommentBySlug, postComment, verifyEmail, verifyChallenge, verifySolution, linkSyncConfirm, linkDormantNoticePage, linkDormantNoticeConfirm, linkDormantNoticeUpdate, likeComment, unlikeComment };
 export { getAllComments, changeCommentStatus, updateComment, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, health };

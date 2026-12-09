@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { adminToken, api, bearer } from '../helpers/http';
-import { allComments, createSchema, getComment, seedComment, seedSettings } from '../helpers/db';
+import { allComments, createSchema, getComment, seedComment, seedCommentLike, seedSettings } from '../helpers/db';
 import { MAX_AUTHOR, MAX_CONTENT, MAX_URL } from '../../src/utils/security';
 
 let token: string;
@@ -53,7 +53,31 @@ describe('GET /admin/comments/list', () => {
 			contentText: 'hi',
 			contentHtml: '<p>hi</p>',
 			status: 'pending',
+			// 点赞数：无论点赞开关是否开启都下发，无点赞为 0
+			likeCount: 0,
 		});
+	});
+
+	it('likeCount：当页评论一次聚合查询，按评论 id 分别计数', async () => {
+		const first = await seedComment({ author: 'A', pub_date: 1700000000000 });
+		const second = await seedComment({ author: 'B', pub_date: 1750000000000 });
+		// A 有 2 个赞，B 没有；另外给不存在的评论 / 别的评论点赞不应串到本页
+		await seedCommentLike({ comment_id: first, visitor_hash: 'v1' });
+		await seedCommentLike({ comment_id: first, visitor_hash: 'v2' });
+		await seedCommentLike({ comment_id: 99999, visitor_hash: 'v3' });
+
+		const res = await api('/admin/comments/list', { headers: authed() });
+		const byAuthor = Object.fromEntries(
+			res.body.data.comments.map((c: any) => [c.author, c.likeCount])
+		);
+		expect(byAuthor).toEqual({ B: 0, A: 2 });
+	});
+
+	it('likeCount：评论被拒绝 / 删除后点赞行保留，管理端仍显示计数', async () => {
+		const id = await seedComment({ author: 'A', status: 'rejected' });
+		await seedCommentLike({ comment_id: id, visitor_hash: 'v1' });
+		const res = await api('/admin/comments/list?status=rejected', { headers: authed() });
+		expect(res.body.data.comments[0].likeCount).toBe(1);
 	});
 
 	it('头像按来源配置生成，且不受 avatar_enabled 影响', async () => {

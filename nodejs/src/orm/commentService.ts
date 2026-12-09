@@ -91,6 +91,10 @@ class CommentService {
 
   /*
    * 根据文章 slug 获取所有评论
+   *
+   * 排序是**确定性**的：pub_date ASC, id ASC。
+   * 公开列表的「最新在前 / 最早在前」由 content.ts 在内存里重排（回复永远升序），
+   * 这里固定升序是为了跨端 / 跨请求得到稳定的基础顺序（同毫秒时用 id 兜底）。
    */
   async getCommentBySlug(postSlug: string): Promise<Comment[] | null> {
     const rows = (await db
@@ -102,8 +106,120 @@ class CommentService {
           eq(schema.comments.status, "approved")
         )
       )
+      .orderBy(asc(schema.comments.pub_date), asc(schema.comments.id))
       .all()) as unknown as CommentRow[];
     return rowsToComments(rows);
+  }
+
+  /* ---------------------------- 评论点赞 ---------------------------- */
+
+  /*
+   * 点赞（幂等）：同一访客对同一评论重复点赞只保留一条
+   *
+   * 唯一索引 `(comment_id, visitor_hash)` + INSERT OR IGNORE 保证并发下也不会重复。
+   */
+  async likeComment(commentId: number, visitorHash: string): Promise<void> {
+    db.run(
+      sql`INSERT OR IGNORE INTO "CommentLike" ("comment_id", "visitor_hash", "created_at")
+              VALUES (${commentId}, ${visitorHash}, ${Date.now()})`
+    );
+  }
+
+  /*
+   * 取消点赞（幂等）：没有点过赞时什么也不做
+   */
+  async unlikeComment(commentId: number, visitorHash: string): Promise<void> {
+    db.run(
+      sql`DELETE FROM "CommentLike"
+           WHERE "comment_id" = ${commentId} AND "visitor_hash" = ${visitorHash}`
+    );
+  }
+
+  /* 单条评论的点赞数（点赞接口返回最新状态用） */
+  async getLikeCount(commentId: number): Promise<number> {
+    const row = db.get(
+      sql`SELECT COUNT(*) AS "n" FROM "CommentLike" WHERE "comment_id" = ${commentId}`
+    ) as { n: number } | undefined;
+    return Number(row?.n ?? 0);
+  }
+
+  /* 某访客是否已赞某条评论 */
+  async isCommentLiked(commentId: number, visitorHash: string): Promise<boolean> {
+    if (!visitorHash) return false;
+    const row = db.get(
+      sql`SELECT 1 AS "liked" FROM "CommentLike"
+           WHERE "comment_id" = ${commentId} AND "visitor_hash" = ${visitorHash}
+           LIMIT 1`
+    );
+    return row !== undefined;
+  }
+
+  /**
+   * 批量取点赞数：`评论 id → 点赞数`（**一次**聚合查询，禁止 N+1）。
+   *
+   * 公开评论列表 / 管理端评论列表都只对本页实际返回的评论 id 调用它。
+   */
+  async getLikeCounts(commentIds: number[]): Promise<Map<number, number>> {
+    const result = new Map<number, number>();
+    const ids = Array.from(
+      new Set(
+        commentIds
+          .map((id) => Number(id))
+          .filter((id) => Number.isSafeInteger(id) && id > 0)
+      )
+    );
+    if (ids.length === 0) return result;
+    // 先铺 0：调用方按「本页评论 id」取计数时不必再判 undefined
+    for (const id of ids) result.set(id, 0);
+
+    const placeholders = sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `
+    );
+    const rows = db.all(
+      sql`SELECT "comment_id" AS "commentId", COUNT(*) AS "count"
+            FROM "CommentLike"
+           WHERE "comment_id" IN (${placeholders})
+           GROUP BY "comment_id"`
+    ) as unknown as { commentId: number; count: number }[];
+
+    for (const row of rows) {
+      result.set(Number(row.commentId), Number(row.count));
+    }
+    return result;
+  }
+
+  /**
+   * 批量取「本人已赞」的评论 id 集合（**一次**查询）。
+   *
+   * `visitorHash` 为空（例如拿不到可靠 IP）时直接返回空集合，不查库。
+   */
+  async getLikedCommentIds(commentIds: number[], visitorHash: string): Promise<Set<number>> {
+    const result = new Set<number>();
+    const ids = Array.from(
+      new Set(
+        commentIds
+          .map((id) => Number(id))
+          .filter((id) => Number.isSafeInteger(id) && id > 0)
+      )
+    );
+    if (ids.length === 0 || !visitorHash) return result;
+
+    const placeholders = sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `
+    );
+    const rows = db.all(
+      sql`SELECT "comment_id" AS "commentId"
+            FROM "CommentLike"
+           WHERE "visitor_hash" = ${visitorHash}
+             AND "comment_id" IN (${placeholders})`
+    ) as unknown as { commentId: number }[];
+
+    for (const row of rows) {
+      result.add(Number(row.commentId));
+    }
+    return result;
   }
 
   /*

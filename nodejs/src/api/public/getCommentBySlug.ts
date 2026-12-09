@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
 import { getQueryClampedNumber, getQueryBoolean, getQueryString } from "../../utils/url";
 import { getResponseComment } from "../../utils/content";
+import { hashVisitor } from "../../utils/commentFeatures";
 import { getClientIP } from "../../utils/ip";
 import { allowRequest } from "../../utils/rateLimit";
 import { resolveBaseUrl } from "../../utils/baseUrl";
@@ -21,6 +22,8 @@ export default async (c: Context): Promise<Response> => {
   const page = getQueryClampedNumber(c.req.query("page"), 1, 1, Number.MAX_SAFE_INTEGER);
   const limit = getQueryClampedNumber(c.req.query("limit"), 20, 1, 50);
   const nested = getQueryBoolean(c.req.query("nested"), true);
+  // 排序参数：缺省 / 非法值不报错，由 content.ts 回落到设置里的默认排序
+  const sort = getQueryString(c.req.query("sort"), "");
 
   if (postSlug === "") {
     // 错误响应形状与 Go/Worker 对齐（C8）：必须带 code
@@ -34,6 +37,10 @@ export default async (c: Context): Promise<Response> => {
     host: c.req.header("Host"),
   });
   return c.json(
-    await getResponseComment(comments, page, limit, nested, postSlug, noticeBaseUrl)
+    await getResponseComment(comments, page, limit, nested, postSlug, noticeBaseUrl, {
+      sort,
+      // 点赞开启时用于返回 liked：身份与点赞接口完全同口径（sha256(客户端 IP)）
+      visitorHash: hashVisitor(ip),
+    })
   );
 };

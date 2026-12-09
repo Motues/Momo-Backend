@@ -30,6 +30,20 @@ type CommentRepository interface {
 	// 审核自动化：同一 IP 在时间窗内是否提交过完全相同的正文
 	HasRecentDuplicate(ctx context.Context, ip, contentText string, sinceMillis int64) (bool, error)
 
+	// 评论点赞（CommentLike，见 doc/comment_features.md 第 3、4 节）
+	//
+	// 身份是 visitor_hash = sha256_hex(原始客户端 IP)，不存明文 IP；
+	// (comment_id, visitor_hash) 唯一 → AddLike / RemoveLike 均**幂等**。
+	AddLike(ctx context.Context, commentID int64, visitorHash string) error
+	RemoveLike(ctx context.Context, commentID int64, visitorHash string) error
+	// GetLikeCountForComment 单条评论的点赞数（点赞接口返回最新状态用）
+	GetLikeCountForComment(ctx context.Context, commentID int64) (int64, error)
+	// GetLikeCounts 对**一批**评论 id 做一次聚合查询取点赞数（公开/管理端列表专用，避免 N+1）。
+	// 返回的 map 只包含有点赞的 id（无点赞的 id 不出现在 map 里，调用方按 0 处理）。
+	GetLikeCounts(ctx context.Context, commentIDs []int64) (map[int64]int64, error)
+	// GetLikedCommentIDs 一次查询取回该访客在这批评论里已点赞的 id 集合（避免 N+1）。
+	GetLikedCommentIDs(ctx context.Context, commentIDs []int64, visitorHash string) (map[int64]bool, error)
+
 	// Email verification
 	CheckEmailVerified(ctx context.Context, email string) (bool, error)
 	// IsEmailIdentityVerified 按**归一化**身份（lower(trim(email))）判断该邮箱是否已验证。

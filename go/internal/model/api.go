@@ -37,6 +37,12 @@ type CommentResponse struct {
 	// UrlDormant 该评论的个人网址是否处于休眠（见 doc/link_security.md 第 2.2 节）。
 	// 功能关闭、无网址、无法判定时恒为 false（字段始终存在，形状稳定）。
 	UrlDormant bool `json:"urlDormant"`
+
+	// LikeCount / Liked 仅在 comment_likes_enabled 为 "true" 时下发（见 doc/comment_features.md 第 2.4 节），
+	// 关闭时**完全不下发**这两个字段（旧前端零影响）。用指针 + omitempty 表达三态：
+	// nil = 不下发；指向 0 / false = 下发且为无点赞 / 本人未赞。
+	LikeCount *int64 `json:"likeCount,omitempty"`
+	Liked     *bool  `json:"liked,omitempty"`
 }
 
 type AdminCommentResponse struct {
@@ -54,6 +60,9 @@ type AdminCommentResponse struct {
 	ContentText string  `json:"contentText"`
 	ContentHtml string  `json:"contentHtml"`
 	Status      string  `json:"status"`
+	// LikeCount 管理端评论列表的点赞数（无论点赞开关是否开启都下发，无点赞为 0）。
+	// 对当页评论做**一次**聚合查询填充（见 doc/comment_features.md 第 5 节）。
+	LikeCount int64 `json:"likeCount"`
 }
 
 // Pagination 分页元数据

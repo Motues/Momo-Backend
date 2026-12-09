@@ -7,7 +7,7 @@
  * 再用库里的值覆盖，最后把敏感键置空。
  *
  * 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`（三端读同一份）：
- *  - `defaults`：50 个键各自的生效默认值（= 各端读取该键时的实际默认行为，
+ *  - `defaults`：54 个键各自的生效默认值（= 各端读取该键时的实际默认行为，
  *    **不是**面板输入框的初值，例如 `email_secure` 缺省时后端视为 `"false"`）；
  *  - `sensitiveBlanked`：导出时统一置空、并登记进 `sensitiveOmitted` 的键。
  *
@@ -38,6 +38,8 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   notify_email: "",
   // 与 DEFAULT_ADMIN_NAME 一致：缺省时登录身份就是 momo
   admin_name: "momo",
+  // 管理员登录 token 有效期（分钟）：缺省 60，与 DEFAULT_ADMIN_TOKEN_TTL_MINUTES 一致
+  admin_token_ttl_minutes: "60",
   smtp_host: "",
   // 缺省端口：发信时回落 465
   smtp_port: "465",
@@ -50,6 +52,10 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   reply_template: "",
   notification_template: "",
   comment_auto_approve: "true",
+  // 评论区功能（见 utils/commentFeatures.ts）：点赞默认关闭、默认最早在前、允许访客切换
+  comment_likes_enabled: "false",
+  comment_sort_order: "oldest",
+  comment_sort_switchable: "true",
   comment_spam_keywords: "[]",
   comment_spam_max_links: "0",
   comment_spam_min_length: "0",
@@ -93,7 +99,7 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 };
 
 export interface ExportedSettings {
-  /** 完整快照：全部 50 个键，敏感键为空串 */
+  /** 完整快照：全部 54 个键，敏感键为空串 */
   settings: Record<string, string>;
   /** 库里确实存过、且会被置空的敏感键 */
   sensitiveOmitted: string[];

@@ -10,6 +10,10 @@ interface Comment {
   isBlogger?: boolean;
   /** 链接安全审查：该评论的个人网址是否处于「休眠」（见 doc/link_security.md 第 2 节） */
   urlDormant?: boolean;
+  /** 点赞数（**仅** `comment_likes_enabled=true` 时下发；无点赞为 0） */
+  likeCount?: number;
+  /** 请求者本人是否已赞（**仅** `comment_likes_enabled=true` 时下发） */
+  liked?: boolean;
 }
 
 interface Pagination {
@@ -43,6 +47,12 @@ interface CommentsResponse {
     emoji_cdn_url?: string;
     /** OwO 格式（owo.json 同构）的表情来源列表；未配置时回落默认源 */
     emoji_cdn_urls?: string[];
+    /** 生效的点赞总开关："true" / "false"（fail-closed） */
+    comment_likes_enabled?: string;
+    /** 设置里的**默认排序**："oldest" / "newest"（不是本次请求的 sort） */
+    comment_sort_order?: string;
+    /** 访客能否自行切换排序："true" / "false"（fail-open） */
+    comment_sort_switchable?: string;
   }
 }
 
@@ -57,6 +67,10 @@ interface NestedComment {
   isBlogger?: boolean;
   /** 链接安全审查：该评论的个人网址是否处于「休眠」 */
   urlDormant?: boolean;
+  /** 点赞数（**仅** `comment_likes_enabled=true` 时下发；无点赞为 0） */
+  likeCount?: number;
+  /** 请求者本人是否已赞（**仅** `comment_likes_enabled=true` 时下发） */
+  liked?: boolean;
 }
 
 interface NestedCommentsResponse {
@@ -84,6 +98,12 @@ interface NestedCommentsResponse {
     emoji_cdn_url?: string;
     /** OwO 格式（owo.json 同构）的表情来源列表；未配置时回落默认源 */
     emoji_cdn_urls?: string[];
+    /** 生效的点赞总开关："true" / "false"（fail-closed） */
+    comment_likes_enabled?: string;
+    /** 设置里的**默认排序**："oldest" / "newest"（不是本次请求的 sort） */
+    comment_sort_order?: string;
+    /** 访客能否自行切换排序："true" / "false"（fail-open） */
+    comment_sort_switchable?: string;
   }
 }
 
@@ -102,6 +122,8 @@ interface CommentAdmin {
   contentText: string;
   contentHtml: string;
   status: string;
+  /** 点赞数（管理端**始终**下发，与点赞总开关无关；无点赞为 0） */
+  likeCount: number;
 }
 interface CommentAdminResponse {
   code: number;

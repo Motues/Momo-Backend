@@ -23,6 +23,7 @@ export const testEnv = env as unknown as TestBindings;
 /** schemas/comment.sql 中定义的表 */
 export const EXPECTED_TABLES = [
 	'Comment',
+	'CommentLike',
 	'DormantNotice',
 	'EmailVerification',
 	'LinkSyncRequest',
@@ -603,4 +604,55 @@ export async function kvKeys(prefix = ''): Promise<string[]> {
 /** 读取 KV 原始值 */
 export async function kvGet(key: string): Promise<string | null> {
 	return await testEnv.MOMO_AUTH_KV.get(key);
+}
+
+/* ----------------------------- CommentLike 表 ----------------------------- */
+
+export interface SeedCommentLikeInput {
+	comment_id?: number;
+	/** 点赞身份：sha256_hex(IP)，与 handler 同口径由调用方构造 */
+	visitor_hash?: string;
+	/** Unix 毫秒整数；默认「现在」 */
+	created_at?: number;
+}
+
+/** 播种一条点赞记录（CommentLike），返回自增 id */
+export async function seedCommentLike(input: SeedCommentLikeInput = {}): Promise<number> {
+	const row = {
+		comment_id: 1,
+		visitor_hash: 'visitor-hash-1',
+		created_at: Date.now(),
+		...input,
+	};
+	const result = await testEnv.MOMO_DB.prepare(
+		`INSERT INTO CommentLike (comment_id, visitor_hash, created_at) VALUES (?, ?, ?)`
+	)
+		.bind(row.comment_id, row.visitor_hash, row.created_at)
+		.run();
+	return Number(result.meta.last_row_id);
+}
+
+export interface CommentLikeRow {
+	id: number;
+	comment_id: number;
+	visitor_hash: string;
+	created_at: number;
+}
+
+/** 读取全部点赞记录（按 id 升序） */
+export async function allCommentLikes(): Promise<CommentLikeRow[]> {
+	const { results } = await testEnv.MOMO_DB.prepare(
+		'SELECT * FROM CommentLike ORDER BY id ASC'
+	).all<CommentLikeRow>();
+	return results ?? [];
+}
+
+/** 某条评论的点赞行数 */
+export async function countCommentLikes(commentId: number): Promise<number> {
+	const row = await testEnv.MOMO_DB.prepare(
+		'SELECT COUNT(*) as count FROM CommentLike WHERE comment_id = ?'
+	)
+		.bind(commentId)
+		.first<{ count: number }>();
+	return row?.count ?? 0;
 }

@@ -98,7 +98,7 @@ func requireCount(t *testing.T, db *sqlx.DB, query string, want int, args ...int
 func TestInitSchemaCreatesAllTables(t *testing.T) {
 	db := newTestDB(t)
 
-	for _, table := range []string{"Comment", "Settings", "EmailVerification", "SchemaMigration", "VerifyRecord", "TrustedLink"} {
+	for _, table := range []string{"Comment", "Settings", "EmailVerification", "SchemaMigration", "VerifyRecord", "TrustedLink", "CommentLike"} {
 		var name string
 		err := db.Get(&name, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table)
 		if err != nil {
@@ -111,6 +111,7 @@ func TestInitSchemaCreatesAllTables(t *testing.T) {
 		"idx_post_slug", "idx_status", "idx_ev_email", "idx_ev_token",
 		"idx_vr_created", "idx_vr_event", "idx_vr_cid",
 		"idx_tl_email_url", "idx_tl_email",
+		"idx_cl_comment_visitor", "idx_cl_comment",
 	} {
 		var name string
 		err := db.Get(&name, "SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?", index)

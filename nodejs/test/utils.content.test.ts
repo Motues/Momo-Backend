@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
 import crypto from "node:crypto";
+import { sql } from "drizzle-orm";
 import { getResponseComment, getResponseCommentAdmin } from "../src/utils/content";
+import { db } from "../src/orm/client";
 import { setSetting } from "../src/utils/settings";
+import { hashVisitor } from "../src/utils/commentFeatures";
 import { honeypotField } from "../src/utils/verify";
 import { makeComment } from "./helpers";
 
@@ -304,5 +307,143 @@ describe("utils/content — getResponseCommentAdmin", () => {
 
     const page3 = await getResponseCommentAdmin(comments, 3);
     expect((page3.data.comments as any[]).length).toBe(5);
+  });
+});
+
+describe("utils/content — 排序 / 评论区 meta / 点赞字段", () => {
+  /** 平铺评论：时间递增、插入顺序与时间顺序一致 */
+  function commentsWithTimes(): ReturnType<typeof makeComment>[] {
+    return [1000, 2000, 3000].map((ms, i) =>
+      makeComment({
+        id: 101 + i,
+        pub_date: new Date(1_700_000_000_000 + ms),
+        content_text: `c${i + 1}`,
+      })
+    );
+  }
+
+  it("meta 三个字段始终存在，缺省为 false / oldest / true", async () => {
+    const res = await getResponseComment([], 1, 20, false, SLUG);
+    expect(res.data.comment_likes_enabled).toBe("false");
+    expect(res.data.comment_sort_order).toBe("oldest");
+    expect(res.data.comment_sort_switchable).toBe("true");
+  });
+
+  it("meta 跟随设置归一化（未知排序回落 oldest、切换 fail-open、点赞 fail-closed）", async () => {
+    await setSetting("comment_sort_order", "newest");
+    await setSetting("comment_sort_switchable", "FALSE");
+    await setSetting("comment_likes_enabled", "TRUE");
+    const res = await getResponseComment([], 1, 20, false, SLUG);
+    expect(res.data.comment_sort_order).toBe("newest");
+    expect(res.data.comment_sort_switchable).toBe("false");
+    expect(res.data.comment_likes_enabled).toBe("true");
+
+    await setSetting("comment_sort_order", "weird");
+    const fallback = await getResponseComment([], 1, 20, false, SLUG);
+    expect(fallback.data.comment_sort_order).toBe("oldest");
+    // 复位，避免影响其它用例
+    await setSetting("comment_sort_order", "oldest");
+    await setSetting("comment_sort_switchable", "true");
+    await setSetting("comment_likes_enabled", "false");
+  });
+
+  it("flat：sort=newest 整表倒序；sort=oldest 升序", async () => {
+    const comments = commentsWithTimes();
+    const newest = await getResponseComment(comments, 1, 20, false, SLUG, "", { sort: "newest" });
+    expect((newest.data.comments as any[]).map((c) => c.id)).toEqual([103, 102, 101]);
+    const oldest = await getResponseComment(comments, 1, 20, false, SLUG, "", { sort: "oldest" });
+    expect((oldest.data.comments as any[]).map((c) => c.id)).toEqual([101, 102, 103]);
+  });
+
+  it("nested：sort=newest 根倒序，回复恒升序（逐层递归）", async () => {
+    const roots = [
+      makeComment({ id: 201, parent_id: null, pub_date: new Date(1_700_000_000_000 + 1000) }),
+      makeComment({ id: 202, parent_id: null, pub_date: new Date(1_700_000_000_000 + 3000) }),
+    ];
+    const replies = [
+      makeComment({ id: 203, parent_id: 201, pub_date: new Date(1_700_000_000_000 + 1100) }),
+      makeComment({ id: 204, parent_id: 201, pub_date: new Date(1_700_000_000_000 + 3100) }),
+    ];
+    const grandchild = makeComment({
+      id: 205,
+      parent_id: 203,
+      pub_date: new Date(1_700_000_000_000 + 1200),
+    });
+
+    const res = await getResponseComment([...roots, ...replies, grandchild], 1, 20, true, SLUG, "", {
+      sort: "newest",
+    });
+    const list = res.data.comments as any[];
+    expect(list.map((c) => c.id)).toEqual([202, 201]);
+    const oldRoot = list.find((c) => c.id === 201);
+    expect(oldRoot.replies.map((c: any) => c.id)).toEqual([203, 204]);
+    expect(oldRoot.replies[0].replies.map((c: any) => c.id)).toEqual([205]);
+  });
+
+  it("点赞关闭时不下发 likeCount / liked", async () => {
+    const res = await getResponseComment([makeComment({ id: 301 })], 1, 20, false, SLUG);
+    const comment = (res.data.comments as any[])[0];
+    expect(comment.likeCount).toBeUndefined();
+    expect(comment.liked).toBeUndefined();
+  });
+
+  it("点赞开启时按 visitorHash 下发 likeCount / liked（一次聚合 + 一次本人已赞）", async () => {
+    const ip = "203.0.113.42";
+    const visitorHash = hashVisitor(ip);
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (401, ${visitorHash}, ${Date.now()})`
+    );
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (401, 'other-visitor', ${Date.now()})`
+    );
+    await setSetting("comment_likes_enabled", "true");
+    try {
+      const res = await getResponseComment(
+        [makeComment({ id: 401 }), makeComment({ id: 402 })],
+        1,
+        20,
+        false,
+        SLUG,
+        "",
+        { visitorHash }
+      );
+      const [liked, plain] = res.data.comments as any[];
+      expect(liked.likeCount).toBe(2);
+      expect(liked.liked).toBe(true);
+      expect(plain.likeCount).toBe(0);
+      expect(plain.liked).toBe(false);
+
+      // 换一个访客：计数不变、liked 为 false
+      const other = await getResponseComment(
+        [makeComment({ id: 401 })],
+        1,
+        20,
+        false,
+        SLUG,
+        "",
+        { visitorHash: hashVisitor("203.0.113.99") }
+      );
+      expect((other.data.comments as any[])[0].likeCount).toBe(2);
+      expect((other.data.comments as any[])[0].liked).toBe(false);
+    } finally {
+      await setSetting("comment_likes_enabled", "false");
+    }
+  });
+
+  it("getResponseCommentAdmin 下发 likeCount（无点赞为 0，与开关无关）", async () => {
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (501, 'v1', ${Date.now()})`
+    );
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (501, 'v2', ${Date.now()})`
+    );
+    await setSetting("comment_likes_enabled", "false");
+    const res = await getResponseCommentAdmin(
+      [makeComment({ id: 501 }), makeComment({ id: 502 })],
+      1
+    );
+    const [liked, plain] = res.data.comments as any[];
+    expect(liked.likeCount).toBe(2);
+    expect(plain.likeCount).toBe(0);
   });
 });

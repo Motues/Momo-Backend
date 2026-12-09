@@ -26,6 +26,7 @@ const MIGRATION_ID_TRUSTED_LINK = '0005_trusted_link';
 const MIGRATION_ID_TRUSTED_LINK_SOURCE = '0006_trusted_link_source';
 const MIGRATION_ID_MAIL_LOG = '0007_mail_log';
 const MIGRATION_ID_DORMANT_NOTICE = '0008_dormant_notice';
+const MIGRATION_ID_COMMENT_LIKE = '0009_comment_like';
 /** 已发布的迁移 id 列表（顺序即执行顺序）：新增迁移时必须同步这里 */
 const MIGRATION_IDS = [
 	MIGRATION_ID,
@@ -36,6 +37,7 @@ const MIGRATION_IDS = [
 	MIGRATION_ID_TRUSTED_LINK_SOURCE,
 	MIGRATION_ID_MAIL_LOG,
 	MIGRATION_ID_DORMANT_NOTICE,
+	MIGRATION_ID_COMMENT_LIKE,
 ];
 
 /** 读取某条评论 pub_date 的 SQLite 存储类型（integer / text / real / null） */
@@ -429,6 +431,51 @@ describe('ensureMigrated —— 0008_dormant_notice', () => {
 			token: 'tok-dn',
 			notify_count: 2,
 		});
+	});
+});
+
+describe('ensureMigrated —— 0009_comment_like', () => {
+	it('为升级前的旧库补齐 CommentLike 表与两个索引（无需手工执行 SQL）', async () => {
+		await createSchema();
+		// 模拟升级前已有的 D1：有 Comment / SchemaMigration，但没有 CommentLike
+		await testEnv.MOMO_DB.prepare('DROP TABLE IF EXISTS CommentLike').run();
+		expect(await tableExists('CommentLike')).toBe(false);
+
+		const { ensureMigrated } = await import('../../src/utils/migrations?case=comment-like');
+		await ensureMigrated(env);
+
+		expect(await tableExists('CommentLike')).toBe(true);
+
+		const { results } = await testEnv.MOMO_DB.prepare(
+			"SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'CommentLike' ORDER BY name"
+		).all<{ name: string }>();
+		// (comment_id, visitor_hash) 的 UNIQUE 会带来一个 sqlite_autoindex_*，这里只断言显式索引
+		const explicit = (results ?? [])
+			.map((row) => row.name)
+			.filter((name) => !name.startsWith('sqlite_autoindex_'));
+		expect(explicit).toEqual(['idx_cl_comment', 'idx_cl_comment_visitor']);
+
+		expect((await migrationRows()).map((row) => row.id)).toEqual(MIGRATION_IDS);
+	});
+
+	it('也可以直接写入一条点赞记录，且 (comment_id, visitor_hash) 唯一去重', async () => {
+		await createSchema();
+		const { seedCommentLike } = await import('../helpers/db');
+		const id = await seedCommentLike({ comment_id: 12, visitor_hash: 'hash-1' });
+		const row = await testEnv.MOMO_DB.prepare('SELECT * FROM CommentLike WHERE id = ?')
+			.bind(id)
+			.first<{ comment_id: number; visitor_hash: string; created_at: number }>();
+		expect(row).toMatchObject({ comment_id: 12, visitor_hash: 'hash-1' });
+		expect(typeof row?.created_at).toBe('number');
+
+		// 同一 (comment_id, visitor_hash) 再插一条会被唯一索引拒绝（幂等去重的基础）
+		await expect(
+			testEnv.MOMO_DB.prepare(
+				'INSERT INTO CommentLike (comment_id, visitor_hash, created_at) VALUES (?, ?, ?)'
+			)
+				.bind(12, 'hash-1', Date.now())
+				.run()
+		).rejects.toThrow();
 	});
 });
 

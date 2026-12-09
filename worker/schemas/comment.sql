@@ -161,3 +161,18 @@ CREATE TABLE IF NOT EXISTS DormantNotice (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_dn_email_url ON DormantNotice(email, url);
 CREATE INDEX IF NOT EXISTS idx_dn_token ON DormantNotice(token);
 CREATE INDEX IF NOT EXISTS idx_dn_email ON DormantNotice(email);
+
+-- CommentLike table：评论点赞（见本轮「评论点赞 / 排序」规格 §4）
+-- 身份 = sha256_hex(原始客户端 IP)，不存明文 IP；同一 (comment_id, visitor_hash) 只保留一行，
+-- 靠唯一索引保证 like / unlike 幂等。created_at 是 Unix 毫秒整数（与 Comment.pub_date 口径一致）。
+-- 删除 / 拒绝评论不级联清理点赞行（计数只对 approved 评论查询）。
+-- 新库靠本文件建表，已有 D1 由启动自迁移 0009_comment_like 补齐
+CREATE TABLE IF NOT EXISTS CommentLike (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comment_id INTEGER NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+-- 幂等去重依赖该唯一索引（INSERT ... ON CONFLICT DO NOTHING）；idx_cl_comment 供按评论聚合计数
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON CommentLike(comment_id, visitor_hash);
+CREATE INDEX IF NOT EXISTS idx_cl_comment ON CommentLike(comment_id);

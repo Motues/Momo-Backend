@@ -36,6 +36,40 @@ export const comments = sqliteTable(
 );
 
 /**
+ * CommentLike 表 — 评论点赞（每个访客对每条评论最多一条）
+ *
+ * 访客身份 = `sha256_hex(原始客户端 IP 字符串)`，只存哈希、不存明文 IP。
+ * 唯一索引 `(comment_id, visitor_hash)` 同时充当「重复点赞幂等」的落点
+ * （写入用 INSERT OR IGNORE）。
+ *
+ * 删除 / 拒绝评论不级联清理点赞行；计数只在查 `approved` 评论时使用。
+ * 表结构三端一致。
+ *
+ * ⚠️ 与顶部说明相同：这里只是 Drizzle 的查询元数据，建表语句的唯一来源是
+ * `src/orm/migrations.ts` 的 SCHEMA_DDL。
+ */
+export const commentLikes = sqliteTable(
+  "CommentLike",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** 被点赞的评论 id */
+    comment_id: integer("comment_id").notNull(),
+    /** 访客身份：sha256_hex(客户端 IP) */
+    visitor_hash: text("visitor_hash").notNull(),
+    /** 点赞时间（Unix 毫秒整数，与 Comment.pub_date 口径一致） */
+    created_at: integer("created_at").notNull(),
+  },
+  (table) => ({
+    // 同一访客对同一评论只能有一条：点赞接口靠它做幂等去重
+    commentVisitorIdx: uniqueIndex("idx_cl_comment_visitor").on(
+      table.comment_id,
+      table.visitor_hash
+    ),
+    commentIdx: index("idx_cl_comment").on(table.comment_id),
+  })
+);
+
+/**
  * Settings 表 — 键值对配置存储
  */
 export const settings = sqliteTable("Settings", {

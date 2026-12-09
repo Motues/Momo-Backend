@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 describe("ORM — 数据库 schema 初始化", () => {
-  it("导入 client.ts 即建好四张表（Comment / Settings / EmailVerification / SchemaMigration）", () => {
+  it("导入 client.ts 即建好全部表（Comment / Settings / EmailVerification / SchemaMigration / CommentLike）", () => {
     const tables = (
       db.all(sql`SELECT "name" FROM sqlite_master WHERE "type" = 'table'`) as { name: string }[]
     ).map((r) => r.name);
@@ -22,6 +22,28 @@ describe("ORM — 数据库 schema 初始化", () => {
     expect(tables).toContain("Settings");
     expect(tables).toContain("EmailVerification");
     expect(tables).toContain("SchemaMigration");
+    // 评论点赞（迁移 0008 / SCHEMA_DDL）
+    expect(tables).toContain("CommentLike");
+  });
+
+  it("CommentLike 表结构：唯一索引 (comment_id, visitor_hash) 保证点赞幂等", () => {
+    const columns = (
+      db.all(sql`PRAGMA table_info("CommentLike")`) as { name: string; type: string }[]
+    ).reduce<Record<string, string>>((acc, col) => {
+      acc[col.name] = col.type;
+      return acc;
+    }, {});
+    expect(Object.keys(columns).sort()).toEqual(
+      ["id", "comment_id", "visitor_hash", "created_at"].sort()
+    );
+    expect(columns.comment_id).toBe("INTEGER");
+    expect(columns.created_at).toBe("INTEGER");
+
+    // 同一 (comment_id, visitor_hash) 只能有一条
+    db.run(sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (1,'h',1)`);
+    expect(() =>
+      db.run(sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (1,'h',2)`)
+    ).toThrow();
   });
 
   it("Comment 表字段与三端口径一致（pub_date 为 INTEGER 毫秒）", () => {
@@ -351,5 +373,69 @@ describe("ORM CommentService — 分页与统计辅助", () => {
     expect(result.users[0].blacklisted).toBe(true);
     expect(result.users[0].commentCount).toBe(1);
     expect(result.pagination).toEqual({ page: 1, limit: 20, totalPage: 1 });
+  });
+});
+
+describe("ORM CommentService — 评论点赞", () => {
+  const seedApproved = (text: string, pubDate = Date.now()) =>
+    CommentService.createComment({
+      pub_date: pubDate,
+      post_slug: "/svc/like",
+      author: "a",
+      email: "a@x.com",
+      content_text: text,
+      content_html: "",
+      parent_id: null,
+      status: "approved",
+    });
+
+  it("likeComment 幂等：同一访客重复点赞只保留一条", async () => {
+    const comment = await seedApproved("x");
+    await CommentService.likeComment(comment.id, "visitor-a");
+    await CommentService.likeComment(comment.id, "visitor-a");
+    expect(await CommentService.getLikeCount(comment.id)).toBe(1);
+    expect(await CommentService.isCommentLiked(comment.id, "visitor-a")).toBe(true);
+    expect(await CommentService.isCommentLiked(comment.id, "visitor-b")).toBe(false);
+  });
+
+  it("unlikeComment 幂等：没点过赞 / 重复取消都不报错", async () => {
+    const comment = await seedApproved("x");
+    await CommentService.unlikeComment(comment.id, "visitor-a");
+    await CommentService.likeComment(comment.id, "visitor-a");
+    await CommentService.unlikeComment(comment.id, "visitor-a");
+    await CommentService.unlikeComment(comment.id, "visitor-a");
+    expect(await CommentService.getLikeCount(comment.id)).toBe(0);
+  });
+
+  it("getLikeCounts 一次聚合多评论；getLikedCommentIds 只返回本人已赞", async () => {
+    const a = await seedApproved("a");
+    const b = await seedApproved("b");
+    const c = await seedApproved("c");
+    await CommentService.likeComment(a.id, "visitor-a");
+    await CommentService.likeComment(a.id, "visitor-b");
+    await CommentService.likeComment(b.id, "visitor-b");
+    // c 无人点赞
+
+    const counts = await CommentService.getLikeCounts([a.id, b.id, c.id, 999999]);
+    expect(counts.get(a.id)).toBe(2);
+    expect(counts.get(b.id)).toBe(1);
+    expect(counts.get(c.id)).toBe(0);
+    expect(counts.get(999999)).toBe(0);
+
+    const liked = await CommentService.getLikedCommentIds([a.id, b.id, c.id], "visitor-a");
+    expect([...liked].sort()).toEqual([a.id]);
+    // 空集合 / 空 visitorHash 不查库
+    expect((await CommentService.getLikeCounts([])).size).toBe(0);
+    expect((await CommentService.getLikedCommentIds([a.id], "")).size).toBe(0);
+  });
+
+  it("getCommentBySlug 返回确定性升序（pub_date ASC, id ASC）", async () => {
+    const late = await seedApproved("晚", 3000);
+    const early = await seedApproved("早", 1000);
+    const sameA = await seedApproved("同A", 2000);
+    const sameB = await seedApproved("同B", 2000);
+
+    const comments = await CommentService.getCommentBySlug("/svc/like");
+    expect(comments?.map((c) => c.id)).toEqual([early.id, sameA.id, sameB.id, late.id]);
   });
 });

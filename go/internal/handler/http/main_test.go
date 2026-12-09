@@ -95,7 +95,7 @@ func truncateAll() {
 		// 残留行会让后续用例出现假失败
 		for _, table := range []string{
 			"Comment", "Settings", "EmailVerification", "VerifyRecord",
-			"LinkSyncRequest", "TrustedLink", "MailLog", "DormantNotice",
+			"LinkSyncRequest", "TrustedLink", "MailLog", "DormantNotice", "CommentLike",
 		} {
 			_, _ = testDB.Exec("DELETE FROM " + table)
 		}

@@ -2,6 +2,7 @@ import CommentService   from "../orm/commentService"
 import crypto from "crypto";
 import LogService from "./log";
 import { getSetting } from "./settings";
+import { DEFAULT_ADMIN_TOKEN_TTL_MS } from "./commentFeatures";
 
 // 存储临时密钥的Map，包含密钥和过期时间
 const tempKeys = new Map<string, { key: string; expiresAt: number }>();
@@ -146,10 +147,15 @@ export function sanitizeHtml(dirty: string): string {
  * 生成基于随机 UUID 的临时密钥。
  * Map 的键使用独立随机值，不再使用调用方提供的用户名——
  * 否则同一密码可用任意用户名登录并产生多个并存会话。
+ *
+ * 有效期由调用方按设置项 `admin_token_ttl_minutes` 传入（毫秒）；
+ * 不传时使用默认 60 分钟（`DEFAULT_ADMIN_TOKEN_TTL_MS`）。
  */
-export async function generateTempKey(): Promise<string> {
+export async function generateTempKey(ttlMs: number = DEFAULT_ADMIN_TOKEN_TTL_MS): Promise<string> {
     const tempKey = crypto.randomUUID();
-    const expiresAt = Date.now() + 20 * 60 * 1000; // 20分钟后过期
+    // 防御性兜底：非法 TTL（NaN / 0 / 负数）回落默认值，绝不签出「立刻过期」的 token
+    const lifetime = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_ADMIN_TOKEN_TTL_MS;
+    const expiresAt = Date.now() + lifetime;
     const id = crypto.randomUUID();
 
     tempKeys.set(id, { key: tempKey, expiresAt });

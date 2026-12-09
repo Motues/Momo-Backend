@@ -9,6 +9,8 @@ import {
   linkDormantNoticePage,
   linkDormantNoticeConfirm,
   linkDormantNoticeUpdate,
+  likeComment,
+  unlikeComment,
 } from "../api/index"; // public
 import {
   getAllComments,
@@ -48,6 +50,9 @@ router.get("/health", health);
 // Public API
 router.get("/api/comments", getCommentBySlug);
 router.post("/api/comments", postComment);
+// 评论点赞（公开、无鉴权、仅限流；不做 allow_origin 来源校验）
+router.post("/api/comments/:id/like", likeComment);
+router.delete("/api/comments/:id/like", unlikeComment);
 router.get("/api/verify-email/verify", verifyEmail);
 
 // 链接安全审查：历史链接批量更新的确认链接（邮件里点开的纯链接）

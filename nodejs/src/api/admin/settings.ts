@@ -38,6 +38,14 @@ import {
 import { applyTrustProxySetting, hasTrustProxyEnvOverride } from "../../utils/ip";
 import { validateMailLogRetentionDays, resolveMailLogRetentionDays } from "../../utils/mailLog";
 import {
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
+  normalizeCommentFeatureSetting,
+  validateCommentFeatureSettings,
+} from "../../utils/commentFeatures";
+import {
   EMAIL_VERIFY_ENABLED_KEY,
   VERIFY_BASE_URL_KEY,
   hasApiUrlDependencyKey,
@@ -101,14 +109,19 @@ const ALLOWED_SETTINGS = [
   "link_dormant_days",
   "link_sync_enabled",
   "link_dormant_notice_enabled",
+  // 评论区功能（点赞 / 排序）与管理员登录有效期（口径见 utils/commentFeatures.ts）
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
 ];
 
 // 按模块分组的设置键
 const SETTINGS_GROUPS: Record<string, string[]> = {
-  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"],
+  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable"],
   email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"],
   security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"],
-  account: ["admin_name"],
+  account: ["admin_name", "admin_token_ttl_minutes"],
   // 表情设置：启用开关 + 表情来源列表（外加兼容用的单地址键）
   emoji: ["emoji_enabled", "emoji_cdn_urls", "emoji_cdn_url"],
   // 头像设置：开关 + 来源 + 自定义 URL 模板
@@ -268,6 +281,15 @@ export async function updateSettings(c: Context): Promise<Response> {
     }
   }
 
+  // 评论区功能设置：点赞 / 排序开关、默认排序、管理员登录有效期
+  // （文案与归一化口径见 utils/commentFeatures.ts，三端逐字一致）
+  {
+    const commentFeatureError = validateCommentFeatureSettings(body as Record<string, unknown>);
+    if (commentFeatureError) {
+      return c.json({ code: 400, message: commentFeatureError }, 400);
+    }
+  }
+
   // API 地址与邮箱验证开关：空串允许；非空 URL 必须是 http(s) 绝对地址。
   // 依赖功能（邮箱验证 / 历史链接同步 / 休眠提醒）开启时，API 地址不得为空。
   if (VERIFY_BASE_URL_KEY in body) {
@@ -367,6 +389,14 @@ export async function updateSettings(c: Context): Promise<Response> {
       if (key === EMAIL_VERIFY_ENABLED_KEY) {
         await setSetting(key, normalizeEmailVerifyEnabled(value));
         continue;
+      }
+      // 评论区功能设置：开关与排序存 trim+lower；TTL 存 String(Number(...))（"060" → "60"）
+      {
+        const normalized = normalizeCommentFeatureSetting(key, value);
+        if (normalized !== null) {
+          await setSetting(key, normalized);
+          continue;
+        }
       }
       await setSetting(key, String(value));
     }

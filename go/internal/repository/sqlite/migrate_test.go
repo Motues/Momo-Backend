@@ -82,13 +82,13 @@ func schemaMigrationCount(t *testing.T, db *sqlx.DB) int {
 // ---------------------------------------------------------------------------
 //
 // 计数口径说明：0003_link_sync_request / 0004_trusted_link / 0006_mail_log /
-// 0007_dormant_notice 都是**纯新增表**迁移（CREATE TABLE IF NOT EXISTS），在任何库上都会
-// 成功并被记录；0005_trusted_link_source 是纯新增列（TrustedLink 已由 0004 建出）；
+// 0007_dormant_notice / 0008_comment_like 都是**纯新增表**迁移（CREATE TABLE IF NOT EXISTS），
+// 在任何库上都会成功并被记录；0005_trusted_link_source 是纯新增列（TrustedLink 已由 0004 建出）；
 // 0001 需要 Comment 表、0002 需要 VerifyRecord 表，缺表时失败且不记录。
-// 因此「只有 Comment 表」的旧库上会记录 6 条（除 0002 外全部）。
+// 因此「只有 Comment 表」的旧库上会记录 7 条（除 0002 外全部）。
 
 // baseMigrationCount 只建出 Comment 表时应当被记录的迁移条数
-const baseMigrationCount = 6
+const baseMigrationCount = 7
 
 // TestRunMigrationsConvertsISODateStringsToMillis 覆盖当前 schema（INTEGER 亲和性）：
 // ISO 字符串必须被改写为毫秒整数，且数值列不受影响。
@@ -224,9 +224,9 @@ func TestRunMigrationsWithoutCommentTable(t *testing.T) {
 	if err := RunMigrations(db); err != nil {
 		t.Fatalf("迁移失败不应让 RunMigrations 返回错误（避免服务起不来），实际 %v", err)
 	}
-	// 0001 / 0002 因缺表失败不记录；0003 / 0004 / 0005 / 0006 / 0007 都能在任何库上成功
-	if n := schemaMigrationCount(t, db); n != 5 {
-		t.Errorf("缺表时只应记录 5 条（纯新增表 + 新增列），实际 %d 条", n)
+	// 0001 / 0002 因缺表失败不记录；0003 / 0004 / 0005 / 0006 / 0007 / 0008 都能在任何库上成功
+	if n := schemaMigrationCount(t, db); n != 6 {
+		t.Errorf("缺表时只应记录 6 条（纯新增表 + 新增列），实际 %d 条", n)
 	}
 
 	// 补齐表结构后再次执行应成功并记录
@@ -902,5 +902,97 @@ func TestRunMigrationsCreatesDormantNotice(t *testing.T) {
 	}
 	if declared == nil || declared.Description == "" {
 		t.Fatalf("代码中缺少迁移 %s 的声明", dormantNoticeMigrationID)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 0008_comment_like
+// ---------------------------------------------------------------------------
+
+const commentLikeMigrationID = "0008_comment_like"
+
+// TestRunMigrationsCreatesCommentLike 旧库必须被补上 CommentLike 表与两个索引，
+// 且 (comment_id, visitor_hash) 唯一（幂等点赞的 ON CONFLICT 目标）。
+func TestRunMigrationsCreatesCommentLike(t *testing.T) {
+	db := newMigrationDB(t)
+	createLegacyCommentTable(t, db, "INTEGER")
+
+	if tableExists(t, db, "CommentLike") {
+		t.Fatalf("前置条件：旧库不应有 CommentLike 表")
+	}
+
+	if err := RunMigrations(db); err != nil {
+		t.Fatalf("RunMigrations 失败: %v", err)
+	}
+	if !tableExists(t, db, "CommentLike") {
+		t.Fatalf("迁移后应存在 CommentLike 表")
+	}
+
+	columns := columnNamesOf(t, db, "CommentLike")
+	for _, column := range []string{"id", "comment_id", "visitor_hash", "created_at"} {
+		if !columns[column] {
+			t.Errorf("CommentLike 缺少列 %s（实际列：%v）", column, columns)
+		}
+	}
+	indexes := indexNamesOf(t, db, "CommentLike")
+	for _, index := range []string{"idx_cl_comment_visitor", "idx_cl_comment"} {
+		if !indexes[index] {
+			t.Errorf("CommentLike 缺少索引 %s（实际索引：%v）", index, indexes)
+		}
+	}
+
+	const insert = `INSERT INTO "CommentLike" (comment_id, visitor_hash, created_at) VALUES (?, ?, ?)`
+	if _, err := db.Exec(insert, 1, "hash-a", 1712345678901); err != nil {
+		t.Fatalf("写入点赞记录失败: %v", err)
+	}
+	if _, err := db.Exec(insert, 1, "hash-a", 1712345678902); err == nil {
+		t.Errorf("(comment_id, visitor_hash) 应唯一，重复写入必须失败")
+	}
+	// 同一评论的不同访客、同一访客的不同评论都各占一行
+	if _, err := db.Exec(insert, 1, "hash-b", 1712345678903); err != nil {
+		t.Errorf("同一评论的不同访客应可各写一行: %v", err)
+	}
+	if _, err := db.Exec(insert, 2, "hash-a", 1712345678904); err != nil {
+		t.Errorf("同一访客的不同评论应可各写一行: %v", err)
+	}
+
+	// 幂等：重复执行不得报错，也不得重复记录
+	for i := 0; i < 2; i++ {
+		if err := RunMigrations(db); err != nil {
+			t.Fatalf("第 %d 次重复执行失败: %v", i+1, err)
+		}
+		if n := schemaMigrationCount(t, db); n != baseMigrationCount {
+			t.Fatalf("重复执行后迁移记录应仍为 %d 条，实际 %d", baseMigrationCount, n)
+		}
+	}
+
+	var declared *Migration
+	for i := range migrations {
+		if migrations[i].ID == commentLikeMigrationID {
+			declared = &migrations[i]
+			break
+		}
+	}
+	if declared == nil || declared.Description == "" || len(declared.Statements) == 0 {
+		t.Fatalf("代码中缺少迁移 %s 的完整声明", commentLikeMigrationID)
+	}
+}
+
+// TestInitSchemaCreatesCommentLike 新库由 InitSchema 直接建出该表，随后的迁移是空操作。
+func TestInitSchemaCreatesCommentLike(t *testing.T) {
+	db := newMigrationDB(t)
+
+	if err := InitSchema(db); err != nil {
+		t.Fatalf("InitSchema 失败: %v", err)
+	}
+	if !tableExists(t, db, "CommentLike") {
+		t.Fatalf("InitSchema 应建出 CommentLike 表")
+	}
+	if n := schemaMigrationCount(t, db); n != len(migrations) {
+		t.Errorf("新库应记录全部 %d 条迁移，实际 %d", len(migrations), n)
+	}
+	if _, err := db.Exec(`INSERT INTO "CommentLike" (comment_id, visitor_hash, created_at) VALUES (1, 'h', 1)
+		ON CONFLICT(comment_id, visitor_hash) DO UPDATE SET created_at = excluded.created_at`); err != nil {
+		t.Fatalf("ON CONFLICT(comment_id, visitor_hash) 应命中唯一索引: %v", err)
 	}
 }

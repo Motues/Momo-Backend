@@ -22,6 +22,7 @@ type adminCommentItem struct {
 	ContentText string  `json:"contentText"`
 	ContentHtml string  `json:"contentHtml"`
 	Status      string  `json:"status"`
+	LikeCount   int64   `json:"likeCount"`
 }
 
 type adminCommentsPayload struct {
@@ -118,6 +119,64 @@ func TestListAllComments(t *testing.T) {
 	}
 	if !strings.HasSuffix(first.PubDate, "Z") || len(first.PubDate) != 24 {
 		t.Errorf("pubDate 应为毫秒 ISO（UTC），实际 %q", first.PubDate)
+	}
+}
+
+// TestListAllCommentsLikeCount 管理端评论列表对**当页**评论聚合出 likeCount
+// （无论点赞开关是否开启都下发，无点赞为 0；见 doc/comment_features.md 第 5 节）。
+func TestListAllCommentsLikeCount(t *testing.T) {
+	resetState(t)
+
+	first := seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "a", Email: "a@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 2000,
+	})
+	second := seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "b", Email: "b@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 1000,
+	})
+
+	// 3 个不同访客赞 first、1 个赞 second（点赞开关无需开启：后台始终显示计数）
+	for _, hash := range []string{"hash-1", "hash-2", "hash-3"} {
+		if err := testRepo.AddLike(t.Context(), first.ID, hash); err != nil {
+			t.Fatalf("写入点赞失败: %v", err)
+		}
+	}
+	if err := testRepo.AddLike(t.Context(), second.ID, "hash-1"); err != nil {
+		t.Fatalf("写入点赞失败: %v", err)
+	}
+
+	token := adminToken(t)
+	w := callWithToken(t, "GET", "/admin/comments/list", "", token)
+	requireStatus(t, w, 200)
+
+	var payload adminCommentsPayload
+	decodeInto(t, w, &payload)
+	if len(payload.Data.Comments) != 2 {
+		t.Fatalf("应返回 2 条评论，实际 %d 条", len(payload.Data.Comments))
+	}
+	byID := map[int64]adminCommentItem{}
+	for _, item := range payload.Data.Comments {
+		byID[item.ID] = item
+	}
+	if got := byID[first.ID].LikeCount; got != 3 {
+		t.Errorf("first.likeCount 期望 3，实际 %d", got)
+	}
+	if got := byID[second.ID].LikeCount; got != 1 {
+		t.Errorf("second.likeCount 期望 1，实际 %d", got)
+	}
+
+	// 无点赞的评论必须是 0（字段始终存在）
+	third := seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "c", Email: "c@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 3000,
+	})
+	payload = adminCommentsPayload{}
+	decodeInto(t, callWithToken(t, "GET", "/admin/comments/list", "", token), &payload)
+	for _, item := range payload.Data.Comments {
+		if item.ID == third.ID && item.LikeCount != 0 {
+			t.Errorf("无点赞评论的 likeCount 期望 0，实际 %d", item.LikeCount)
+		}
 	}
 }
 

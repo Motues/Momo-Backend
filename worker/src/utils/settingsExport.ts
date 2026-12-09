@@ -2,7 +2,7 @@
  * 系统设置导出（`GET /admin/data/export/settings`）的「完整快照」口径。
  *
  * 与 Node `utils/settingsExport.ts`、Go `utils/settings_export.go` 逐字一致：
- * 先铺一遍全部 50 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
+ * 先铺一遍全部 54 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
  * 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`。
  *
  * 表情是唯一的跨键回落：`emoji_cdn_urls` 为空时实际生效的是「旧单地址键
@@ -82,10 +82,16 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 	link_dormant_days: '30',
 	link_sync_enabled: 'false',
 	link_dormant_notice_enabled: 'false',
+	// 评论功能（见 doc/comment_features.md 第 1 节）：点赞 fail-closed、排序默认 oldest、
+	// 访客可切换排序 fail-open；登录 token 有效期默认 60 分钟
+	comment_likes_enabled: 'false',
+	comment_sort_order: 'oldest',
+	comment_sort_switchable: 'true',
+	admin_token_ttl_minutes: '60',
 };
 
 export interface ExportedSettings {
-	/** 完整快照：全部 50 个键，敏感键为空串 */
+	/** 完整快照：全部 54 个键，敏感键为空串 */
 	settings: Record<string, string>;
 	/** 库里确实存过、且会被置空的敏感键 */
 	sensitiveOmitted: string[];

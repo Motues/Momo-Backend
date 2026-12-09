@@ -2,6 +2,7 @@ import { Context } from 'hono';
 import { Bindings } from '../../bindings';
 import { toIsoString } from '../../utils/time';
 import { getAllSettings } from '../../utils/settings';
+import { getCommentLikeCounts } from '../../utils/commentLike';
 import {
   AVATAR_CUSTOM_URL_KEY,
   AVATAR_SOURCE_KEY,
@@ -59,6 +60,13 @@ export const listComments = async (c: Context<{ Bindings: Bindings }>) => {
   const avatarOf = (email: unknown, author: unknown) =>
     buildAvatarUrl(avatarConfig, String(email ?? ''), String(author ?? '')).catch(() => '');
 
+  // 点赞数：对当页评论 id 集合做一次聚合查询（不是 N+1）；无论点赞开关是否开启都下发，
+  // 没有点赞的评论为 0（口径见 doc/comment_features.md 第 5 节）
+  const likeCounts = await getCommentLikeCounts(
+    c.env,
+    (results || []).map((row: any) => Number(row.id))
+  );
+
   const comments = await Promise.all((results || []).map(async (row: any) => ({
     id: row.id,
     // pub_date 在库里是毫秒整数，响应契约统一为 ISO 字符串（与 Node/Go 一致）
@@ -73,7 +81,9 @@ export const listComments = async (c: Context<{ Bindings: Bindings }>) => {
     browser: row.browser,
     contentText: row.content_text,
     contentHtml: row.content_html,
-    status: row.status
+    status: row.status,
+    // 点赞数（无点赞为 0，始终存在）
+    likeCount: likeCounts.get(Number(row.id)) ?? 0
   })));
 
   return c.json({

@@ -7,6 +7,7 @@ import { ensureMigrated } from './utils/migrations'
 
 import { getComments } from './api/public/getComments'
 import { postComment } from './api/public/postComment'
+import { likeComment, unlikeComment } from './api/public/commentLike'
 import { verifyEmail } from './api/public/verifyEmail'
 import { linkSyncConfirm } from './api/public/linkSyncConfirm'
 import { dormantNoticePage, dormantLinkConfirm, dormantLinkUpdate } from './api/public/dormantNotice'
@@ -51,6 +52,9 @@ app.use('/api/*', async (c, next) => {
 // API
 app.get('/api/comments', getComments)
 app.post('/api/comments', postComment)
+// 评论点赞 / 取消点赞（公开、无鉴权；只限流，不做 allow_origin 来源校验）
+app.post('/api/comments/:id/like', likeComment)
+app.delete('/api/comments/:id/like', unlikeComment)
 app.get('/api/verify-email/verify', verifyEmail)
 // 历史链接批量更新：邮件里的确认链接即凭据（无需登录）
 app.get('/api/link-sync/confirm', linkSyncConfirm)

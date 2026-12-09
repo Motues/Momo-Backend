@@ -72,8 +72,10 @@ func (h *CommentHandler) Login(c *gin.Context) {
 	utils.Limiter.ResetAttempt(ip)
 	log.Printf("[INFO] Login successful for IP: %s", ip)
 
-	// 生成密钥并按文档格式返回
-	tempKey := utils.GenerateTempKey(req.Name)
+	// 生成密钥并按文档格式返回。
+	// 有效期取设置 admin_token_ttl_minutes（越界/脏值回落 60，夹取 1–43200；见 doc/comment_features.md 第 6 节）
+	ttlMinutes := utils.ResolveAdminTokenTTLMinutes(utils.GetSetting(utils.AdminTokenTTLMinutesKey))
+	tempKey := utils.GenerateTempKey(req.Name, time.Duration(ttlMinutes)*time.Minute)
 	needChangePassword := utils.IsDefaultAdmin()
 	c.JSON(http.StatusOK, gin.H{
 		"code":               200,
@@ -96,10 +98,11 @@ func (h *CommentHandler) GetSettings(c *gin.Context) {
 
 	// 按模块分组
 	settingsGroups := map[string][]string{
-		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
+		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
 		"email":    {"smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"},
 		"security": {"allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"},
-		"account":  {"admin_name"},
+		// account 分组：管理员凭据相关（登录有效期也归在这里，见 doc/comment_features.md 第 1 节）
+		"account": {"admin_name", "admin_token_ttl_minutes"},
 		// 表情设置：是否启用 + OwO 来源地址数组（外加兼容用的旧单地址键，见 doc/emoji.md）
 		"emoji": {"emoji_enabled", "emoji_cdn_urls", "emoji_cdn_url"},
 		// 头像设置：开关 + 来源 + 自定义 URL 模板（见 doc/avatar.md）
@@ -364,8 +367,19 @@ func (h *CommentHandler) ListAllComments(c *gin.Context) {
 	// 4. 构造响应数据 (处理时间格式及字段映射)
 	// 后台列表的头像**不受 avatar_enabled 影响**：开关只约束访客可见结果，管理面板用它识别评论者；
 	// 关闭头像时也不该把同一段 340 字符的内联 SVG 塞进每一行。来源配置与公开列表同一套。
+	// 点赞数（见 doc/comment_features.md 第 5 节）：对**当页**评论做一次聚合查询，无论点赞开关是否开启都下发。
 	settings := utils.GetAllSettings()
 	avatarConfig := utils.ResolveAvatarConfig(settings[utils.AvatarSourceKey], settings[utils.AvatarCustomURLKey])
+	commentIDs := make([]int64, 0, len(comments))
+	for _, comm := range comments {
+		commentIDs = append(commentIDs, comm.ID)
+	}
+	likeCounts, err := h.Repo.GetLikeCounts(c.Request.Context(), commentIDs)
+	if err != nil {
+		// 点赞数只是展示字段，查询失败按 0 处理，不能让管理端评论列表整体 500
+		log.Printf("[WARN] 管理端评论点赞数查询失败，本次一律按 0 处理: %v", err)
+		likeCounts = map[int64]int64{}
+	}
 	respComments := make([]model.AdminCommentResponse, 0)
 	for _, comm := range comments {
 		respComments = append(respComments, model.AdminCommentResponse{
@@ -382,6 +396,7 @@ func (h *CommentHandler) ListAllComments(c *gin.Context) {
 			ContentText: comm.ContentText,
 			ContentHtml: comm.ContentHTML,
 			Status:      comm.Status,
+			LikeCount:   likeCounts[comm.ID],
 		})
 	}
 
@@ -856,6 +871,27 @@ func parseImportedPubDate(raw json.RawMessage) int64 {
 	return time.Now().UnixMilli()
 }
 
+// adminUserCommentResponse 是 GET /admin/stats/users/comments（用户详情）的评论行。
+//
+// 与 model.AdminCommentResponse 的唯一差别是**不含 likeCount**：Node / Worker 该接口没有这个
+// 字段（点赞数只在 /admin/comments/list 下发）。单独定义而不是复用 AdminCommentResponse，
+// 避免多序列化一个恒为 0 的字段、保证三端该接口响应一致。
+type adminUserCommentResponse struct {
+	ID          int64   `json:"id"`
+	PubDate     string  `json:"pubDate"`
+	PostSlug    string  `json:"postSlug"`
+	Author      string  `json:"author"`
+	Email       string  `json:"email"`
+	URL         *string `json:"url"`
+	Avatar      string  `json:"avatar"`
+	IPAddress   *string `json:"ipAddress"`
+	OS          *string `json:"os"`
+	Browser     *string `json:"browser"`
+	ContentText string  `json:"contentText"`
+	ContentHtml string  `json:"contentHtml"`
+	Status      string  `json:"status"`
+}
+
 // GetUserComments 获取指定用户的评论
 func (h *CommentHandler) GetUserComments(c *gin.Context) {
 	author := c.Query("author")
@@ -886,18 +922,34 @@ func (h *CommentHandler) GetUserComments(c *gin.Context) {
 		totalPage = 0
 	}
 
-	// 后台头像不受 avatar_enabled 影响（开关只约束访客可见结果），来源配置与公开列表同一套
+	// 后台头像不受 avatar_enabled 影响（开关只约束访客可见结果），来源配置与公开列表同一套；
+	// 响应行使用不含 likeCount 的独立结构（该字段只在 /admin/comments/list 下发）
 	settings := utils.GetAllSettings()
 	avatarConfig := utils.ResolveAvatarConfig(settings[utils.AvatarSourceKey], settings[utils.AvatarCustomURLKey])
+	respComments := make([]adminUserCommentResponse, 0, len(comments))
 	for _, comm := range comments {
-		comm.Avatar = utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author)
+		respComments = append(respComments, adminUserCommentResponse{
+			ID:          comm.ID,
+			PubDate:     comm.PubDate,
+			PostSlug:    comm.PostSlug,
+			Author:      comm.Author,
+			Email:       comm.Email,
+			URL:         comm.URL,
+			Avatar:      utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author),
+			IPAddress:   comm.IPAddress,
+			OS:          comm.OS,
+			Browser:     comm.Browser,
+			ContentText: comm.ContentText,
+			ContentHtml: comm.ContentHtml,
+			Status:      comm.Status,
+		})
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": "User comments fetched successfully",
 		"data": gin.H{
-			"comments": comments,
+			"comments": respComments,
 			"pagination": gin.H{
 				"page":      page,
 				"limit":     limit,
@@ -929,7 +981,9 @@ func validateSpamSettingsInBody(body map[string]string) string {
 //   - ip_blacklist / 审核自动化规则：非法条目会让规则静默失效，必须在入口拦下；
 //   - emoji_enabled / emoji_cdn_urls / emoji_cdn_url（doc/emoji.md 第 3.1 节）；
 //   - admin_emails / notify_email（doc/admin_emails.md 第 3 节）；
-//   - link_security_enabled / link_dormant_days / link_sync_enabled（doc/link_security.md 第 1.1 节）。
+//   - link_security_enabled / link_dormant_days / link_sync_enabled（doc/link_security.md 第 1.1 节）；
+//   - comment_likes_enabled / comment_sort_order / comment_sort_switchable /
+//     admin_token_ttl_minutes（见 doc/comment_features.md 第 1 节）。
 //
 // 校验顺序固定，保证同一次请求里多个键非法时错误信息稳定（不依赖 map 迭代顺序）。
 func normalizeSettingsWrite(body map[string]string) (map[string]string, string) {
@@ -1065,12 +1119,37 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 		normalized[utils.MailLogRetentionKey] = value
 	}
 
+	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序（见 doc/comment_features.md 第 1 节）。
+	// 开关类归一化后只允许 ""/true/false，排序只允许 ""/oldest/newest，错误文案三端逐字一致。
+	for _, key := range []string{utils.CommentLikesEnabledKey, utils.CommentSortSwitchableKey} {
+		if raw, ok := body[key]; ok {
+			if msg := utils.ValidateCommentSwitch(key, raw); msg != "" {
+				return nil, msg
+			}
+			normalized[key] = utils.NormalizeCommentSwitch(raw)
+		}
+	}
+	if raw, ok := body[utils.CommentSortOrderKey]; ok {
+		if msg := utils.ValidateCommentSortOrder(raw); msg != "" {
+			return nil, msg
+		}
+		normalized[utils.CommentSortOrderKey] = utils.NormalizeCommentSortOrder(raw)
+	}
+
+	// 管理员登录有效期：十进制整数 1–43200，存 String(Number(...))（"060" → "60"）
+	if raw, ok := body[utils.AdminTokenTTLMinutesKey]; ok {
+		if msg := utils.ValidateAdminTokenTTLMinutes(raw); msg != "" {
+			return nil, msg
+		}
+		normalized[utils.AdminTokenTTLMinutesKey] = utils.NormalizeAdminTokenTTLMinutes(raw)
+	}
+
 	return normalized, ""
 }
 
 // ExportSettings 导出系统设置（含 admin_name 与置空后的 email_password/admin_comment_key，不含 admin_password）
 //
-// 导出的是**完整快照**：全部 50 个可写设置键都会出现，库里没有的键按生效默认值补全
+// 导出的是**完整快照**：全部 54 个可写设置键都会出现，库里没有的键按生效默认值补全
 // （口径见 utils/settings_export.go 与 doc/vectors/settings-export-v1.json）。
 func (h *CommentHandler) ExportSettings(c *gin.Context) {
 	// 完整快照：先铺全部键的生效默认值，再用库里的值覆盖，最后置空敏感键
@@ -1287,6 +1366,9 @@ func (h *CommentHandler) ImportSettings(c *gin.Context) {
 		// 链接安全审查：四个非敏感开关/阈值
 		"link_security_enabled": true, "link_dormant_days": true, "link_sync_enabled": true,
 		"link_dormant_notice_enabled": true,
+		// 评论区与登录有效期（见 doc/comment_features.md 第 1 节）
+		"comment_likes_enabled": true, "comment_sort_order": true, "comment_sort_switchable": true,
+		"admin_token_ttl_minutes": true,
 	}
 
 	// 导入文件可能来自不可信来源：先按白名单过滤（未知键静默忽略），

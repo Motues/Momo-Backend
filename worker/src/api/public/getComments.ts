@@ -23,6 +23,16 @@ import { resolveWaitUntil } from '../../utils/verifyRecord'
 import { resolveBaseUrl } from './postComment'
 import { toIsoString } from '../../utils/time'
 import { allowRequest } from '../../utils/rateLimit'
+import {
+  CommentSortOrder,
+  normalizeCommentSortOrder,
+  resolveCommentFeatureConfig,
+} from '../../utils/commentFeatures'
+import {
+  getCommentLikeCounts,
+  getLikedCommentIds,
+  hashVisitorIp,
+} from '../../utils/commentLike'
 
 // 公开评论列表限流（单 isolate 尽力而为）：缓解批量遍历 post_slug 采集博主邮箱哈希
 const RATE_LIMIT = 120
@@ -87,15 +97,27 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   // 链接安全（休眠链接）：fail-closed；功能关闭时一律 urlDormant = false 且不做任何查询
   const linkSecurity = await resolveLinkSecurityConfig(c.env, settings)
 
+  // 评论功能设置（点赞开关 / 默认排序 / 是否允许访客切换排序，见 utils/commentFeatures.ts）
+  // meta 里的 comment_sort_order 是**设置默认值**，不是本次请求的 sort 参数。
+  const commentFeatures = resolveCommentFeatureConfig(settings)
+  // sort 参数：只认 oldest / newest（trim + 小写，与 Node/Go 一致）；缺省或非法值静默回落到设置默认值
+  const requestedSort = normalizeCommentSortOrder(c.req.query('sort'))
+  const sortOrder: CommentSortOrder =
+    requestedSort === 'oldest' || requestedSort === 'newest'
+      ? (requestedSort as CommentSortOrder)
+      : commentFeatures.sortOrder
+
   try {
     // 1. 查询审核通过的评论
-    // 注意：email 仅用于在服务端计算头像、博主标识与休眠判定，绝不进入响应体
+    // 注意：email 仅用于在服务端计算头像、博主标识与休眠判定，绝不进入响应体。
+    // 排序：先按 `pub_date ASC, id ASC` 取出（确定性），再在内存中按所选规则排
+    // （根评论 oldest/newest、回复恒 ASC、flat 整表），分页作用于排好序的结果。
     const query = `
       SELECT id, author, email, url, content_text as contentText,
              content_html as contentHtml, pub_date as pubDate, parent_id as parentId
       FROM Comment
       WHERE post_slug = ? AND status = 'approved'
-      ORDER BY pub_date DESC
+      ORDER BY pub_date ASC, id ASC
     `
     const { results } = await c.env.MOMO_DB.prepare(query).bind(post_slug).all()
 
@@ -199,12 +221,73 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       }
     }
 
-    // 4. 处理嵌套逻辑
+    // 4. 排序 + 分页 + 点赞字段
+    //
+    // 排序口径（三端完全一致）：
+    //  - 根评论：oldest → pub_date ASC, id ASC；newest → pub_date DESC, id DESC；
+    //  - 回复（nested）：**永远** pub_date ASC, id ASC（对话顺序），逐层递归，不受根排序影响；
+    //  - 扁平模式（nested=false）：整个列表按所选排序；
+    //  - 分页作用于**已排序**结果的根评论（nested）/ 整表（flat）。
+    // SQL 已按 `pub_date ASC, id ASC` 取出，故 newest 只需反转根列表 / 整表（反转即 DESC, id DESC）。
+    //
+    // 点赞字段（仅 comment_likes_enabled = "true" 时下发）：
+    // 对本次响应实际返回的评论 id 集合做**一次聚合** + **一次本人已赞**查询（禁止 N+1）；
+    // nested 模式在分页切片之后收集 id（连同其全部子孙回复）。
+    const idsOfPage: number[] = []
+    const collectIds = (nodes: any[]): void => {
+      for (const node of nodes) {
+        idsOfPage.push(node.id)
+        if (node.replies.length > 0) collectIds(node.replies)
+      }
+    }
+    const attachLikes = async (nodes: any[]): Promise<void> => {
+      if (!commentFeatures.likesEnabled) return
+      collectIds(nodes)
+      if (idsOfPage.length === 0) return
+      const visitorHash = await hashVisitorIp(ip)
+      const [counts, likedIds] = await Promise.all([
+        getCommentLikeCounts(c.env, idsOfPage),
+        getLikedCommentIds(c.env, idsOfPage, visitorHash),
+      ])
+      const decorate = (items: any[]): void => {
+        for (const item of items) {
+          item.likeCount = counts.get(item.id) ?? 0
+          item.liked = likedIds.has(item.id)
+          if (item.replies.length > 0) decorate(item.replies)
+        }
+      }
+      decorate(nodes)
+    }
+
+    // 两种模式共用的下发字段
+    const sharedData = {
+      blogger_badge_enabled: badgeEnabled,
+      blogger_badge_text: badgeText,
+      placeholder_name: placeholderName,
+      placeholder_email: placeholderEmail,
+      placeholder_content: placeholderContent,
+      placeholder_url: placeholderUrl,
+      admin_comment_key_configured: adminCommentKey && adminCommentKeyEnabled === "true" ? "true" : "false",
+      admin_email_hash: adminEmailHash,
+      admin_email_hashes: adminEmailHashList,
+      verify_enabled: verifyConfig.verify_enabled,
+      verify_honeypot: verifyConfig.verify_honeypot,
+      verify_version: verifyConfig.verify_version,
+      emoji_enabled: emoji.enabled,
+      emoji_cdn_urls: emoji.urls,
+      emoji_cdn_url: emoji.url,
+      // 评论功能 meta（始终存在，字符串）：排序是设置默认值，不是本次请求的 sort
+      comment_likes_enabled: commentFeatures.likesEnabled ? 'true' : 'false',
+      comment_sort_order: commentFeatures.sortOrder,
+      comment_sort_switchable: commentFeatures.sortSwitchable ? 'true' : 'false',
+    }
+
     if (nested) {
       const commentMap = new Map()
       const rootComments: any[] = []
 
       allComments.forEach(comment => commentMap.set(comment.id, comment))
+      // 升序遍历 allComments 追加回复 → 每个 replies 数组天然 ASC（递归逐层同理）
       allComments.forEach(comment => {
         if (comment.parentId && commentMap.has(comment.parentId)) {
           commentMap.get(comment.parentId).replies.push(comment)
@@ -213,9 +296,13 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
         }
       })
 
+      // 根评论 newest：反转升序根列表即可（只反转根，回复顺序保持 ASC）
+      if (sortOrder === 'newest') rootComments.reverse()
+
       // 对根评论进行分页
       const rootTotal = rootComments.length
       const paginatedData = rootComments.slice(offset, offset + limit)
+      await attachLikes(paginatedData)
       return c.json({
         code: 200,
         message: 'Comments fetched successfully',
@@ -226,26 +313,14 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
             limit,
             totalPage: Math.ceil(rootTotal / limit) || 1,
           },
-          blogger_badge_enabled: badgeEnabled,
-          blogger_badge_text: badgeText,
-          placeholder_name: placeholderName,
-          placeholder_email: placeholderEmail,
-          placeholder_content: placeholderContent,
-          placeholder_url: placeholderUrl,
-          admin_comment_key_configured: adminCommentKey && adminCommentKeyEnabled === "true" ? "true" : "false",
-          admin_email_hash: adminEmailHash,
-          admin_email_hashes: adminEmailHashList,
-          verify_enabled: verifyConfig.verify_enabled,
-          verify_honeypot: verifyConfig.verify_honeypot,
-          verify_version: verifyConfig.verify_version,
-          emoji_enabled: emoji.enabled,
-          emoji_cdn_urls: emoji.urls,
-          emoji_cdn_url: emoji.url,
+          ...sharedData,
         }
       })
     } else {
-      // 非嵌套逻辑直接分页
-      const paginatedData = allComments.slice(offset, offset + limit)
+      // 扁平模式：整表按所选排序后分页（allComments 已是 ASC，newest 反转）
+      const orderedData = sortOrder === 'newest' ? allComments.slice().reverse() : allComments
+      const paginatedData = orderedData.slice(offset, offset + limit)
+      await attachLikes(paginatedData)
       return c.json({
         code: 200,
         message: 'Comments fetched successfully',
@@ -256,21 +331,7 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
             limit,
             totalPage: Math.ceil(allComments.length / limit)
           },
-          blogger_badge_enabled: badgeEnabled,
-          blogger_badge_text: badgeText,
-          placeholder_name: placeholderName,
-          placeholder_email: placeholderEmail,
-          placeholder_content: placeholderContent,
-          placeholder_url: placeholderUrl,
-          admin_comment_key_configured: adminCommentKey && adminCommentKeyEnabled === "true" ? "true" : "false",
-          admin_email_hash: adminEmailHash,
-          admin_email_hashes: adminEmailHashList,
-          verify_enabled: verifyConfig.verify_enabled,
-          verify_honeypot: verifyConfig.verify_honeypot,
-          verify_version: verifyConfig.verify_version,
-          emoji_enabled: emoji.enabled,
-          emoji_cdn_urls: emoji.urls,
-          emoji_cdn_url: emoji.url,
+          ...sharedData,
         }
       })
     }

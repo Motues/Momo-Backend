@@ -87,6 +87,8 @@ export function resetTables(): void {
   // 休眠提醒的状态机 + 外发邮件日志：同样按文件隔离（提醒只发一次、日志条数都会被断言）
   db.run(sql`DELETE FROM "DormantNotice"`);
   db.run(sql`DELETE FROM "MailLog"`);
+  // 评论点赞：计数 / liked 会被断言，必须跟随评论一起清理
+  db.run(sql`DELETE FROM "CommentLike"`);
 }
 
 /** 删除若干配置项，用于用例之间的隔离 */

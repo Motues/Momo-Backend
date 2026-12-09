@@ -178,14 +178,25 @@ func (l *LoginLimiter) ResetAttempt(ip string) {
 	delete(l.blockedUntil, ip)
 }
 
-// GenerateTempKey 使用 CSPRNG 生成临时密钥
-func GenerateTempKey(name string) string {
+// DefaultAdminTokenTTL 管理员登录 token 的默认有效期（60 分钟）。
+//
+// 实际值可由设置 admin_token_ttl_minutes 覆盖（1–43200 分钟，脏值回落 60、越界夹取）。
+const DefaultAdminTokenTTL = 60 * time.Minute
+
+// GenerateTempKey 使用 CSPRNG 生成临时密钥。
+//
+// ttl 为可选有效期：缺省（不传）时使用 DefaultAdminTokenTTL（60 分钟），保持旧调用可用；
+// 传入非正值时同样回落到默认值（避免签发出「立即过期」的 token）。
+func GenerateTempKey(name string, ttl ...time.Duration) string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := fmt.Sprintf("%x", b)
 
-	// 设置 20 分钟过期时间
-	expiration := time.Now().Add(20 * time.Minute)
+	// 设置过期时间：缺省 60 分钟
+	expiration := time.Now().Add(DefaultAdminTokenTTL)
+	if len(ttl) > 0 && ttl[0] > 0 {
+		expiration = time.Now().Add(ttl[0])
+	}
 
 	TokenStore.Lock()
 	TokenStore.Map[token] = expiration

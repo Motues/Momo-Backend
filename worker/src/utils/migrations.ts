@@ -175,6 +175,27 @@ const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_dn_email ON DormantNotice(email)`,
     ],
   },
+  {
+    /**
+     * 评论点赞（CommentLike）。
+     *
+     * 与 schemas/comment.sql 里的定义逐字一致：新库用那份建表，已部署的 D1
+     * 靠这条迁移补齐。纯 CREATE ... IF NOT EXISTS，非破坏性，可安全自动执行。
+     * 唯一索引 `(comment_id, visitor_hash)` 保证 like / unlike 幂等。
+     */
+    id: '0009_comment_like',
+    description: '新增 CommentLike 表：评论点赞（(comment_id, visitor_hash) 唯一去重）',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS CommentLike (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         comment_id INTEGER NOT NULL,
+         visitor_hash TEXT NOT NULL,
+         created_at INTEGER NOT NULL
+       )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON CommentLike(comment_id, visitor_hash)`,
+      `CREATE INDEX IF NOT EXISTS idx_cl_comment ON CommentLike(comment_id)`,
+    ],
+  },
 ];
 
 const SCHEMA_MIGRATION_DDL = `

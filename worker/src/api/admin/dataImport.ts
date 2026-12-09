@@ -43,6 +43,17 @@ import {
   validateEmailVerifyEnabled,
   validateVerifyBaseUrl,
 } from '../../utils/verifySettings';
+import {
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_SWITCH_KEYS,
+  normalizeAdminTokenTtl,
+  normalizeCommentSortOrder,
+  normalizeCommentSwitch,
+  validateCommentFeatureSettings,
+} from '../../utils/commentFeatures';
 
 // 导入时不允许用空值覆盖已有值的敏感字段
 const SENSITIVE_SETTINGS = new Set(["email_password", "admin_comment_key"]);
@@ -161,6 +172,11 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     "link_dormant_days",
     "link_sync_enabled",
     "link_dormant_notice_enabled",
+    // 评论功能：点赞开关 / 默认排序 / 访客切换排序 / 登录 token 有效期
+    COMMENT_LIKES_ENABLED_KEY,
+    COMMENT_SORT_ORDER_KEY,
+    COMMENT_SORT_SWITCHABLE_KEY,
+    ADMIN_TOKEN_TTL_MINUTES_KEY,
   ]);
 
   if ("ip_blacklist" in body && !isValidIpBlacklistJson(String(body.ip_blacklist ?? ""))) {
@@ -247,6 +263,12 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     }
   }
 
+  // 评论功能设置：与 PUT /admin/settings 同一套校验（导入文件同样不可信）
+  const commentFeatureError = validateCommentFeatureSettings(body);
+  if (commentFeatureError) {
+    return c.json({ code: 400, message: commentFeatureError }, 400);
+  }
+
   // 多管理员邮箱：与 PUT /admin/settings 同一套校验（口径见 doc/admin_emails.md）
   const adminConfig = await getAdminConfig(c.env);
   const adminWrite = validateAdminSettingsBody(body, adminConfig.admins);
@@ -275,7 +297,13 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
       await setSetting(c.env, key, String(resolveMailLogRetentionDays(value)));
     } else if (key === VERIFY_BASE_URL_KEY) await setSetting(c.env, key, normalizeVerifyBaseUrl(value));
     else if (key === EMAIL_VERIFY_ENABLED_KEY) await setSetting(c.env, key, normalizeEmailVerifyEnabled(value));
-    else if (key === "admin_email") await setSetting(c.env, key, String(value));
+    else if (COMMENT_SWITCH_KEYS.includes(key as (typeof COMMENT_SWITCH_KEYS)[number])) {
+      await setSetting(c.env, key, normalizeCommentSwitch(value));
+    } else if (key === COMMENT_SORT_ORDER_KEY) {
+      await setSetting(c.env, key, normalizeCommentSortOrder(value));
+    } else if (key === ADMIN_TOKEN_TTL_MINUTES_KEY) {
+      await setSetting(c.env, key, normalizeAdminTokenTtl(value));
+    } else if (key === "admin_email") await setSetting(c.env, key, String(value));
     else await setSetting(c.env, key, String(value));
     updated.push(key);
   }

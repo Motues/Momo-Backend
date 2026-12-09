@@ -58,6 +58,10 @@ const TOUCHED_SETTINGS = [
   "avatar_enabled",
   "avatar_source",
   "avatar_custom_url",
+  // 评论区功能设置（点赞 / 排序）
+  "comment_likes_enabled",
+  "comment_sort_order",
+  "comment_sort_switchable",
 ];
 
 /**
@@ -640,6 +644,300 @@ describe("GET /api/comments", () => {
 
     // 换一个 IP 不受影响
     expect((await api("/api/comments?post_slug=/posts/ratelimit", { ip: uniqueIp() })).status).toBe(200);
+  });
+});
+
+/**
+ * 排序：根评论按 oldest/newest，回复（nested）永远升序；flat 模式整表排序。
+ * 非法 / 缺省的 sort 回落设置 comment_sort_order（不报错）。
+ */
+describe("GET /api/comments — 排序", () => {
+  const SORT_SLUG = "/posts/sort";
+
+  /** 三条根评论：时间顺序 = 旧(1000) < 中(2000) < 新(3000)，插入顺序故意打乱 */
+  function seedThreeRoots() {
+    const mid = seedComment({
+      post_slug: SORT_SLUG,
+      status: "approved",
+      content_text: "中",
+      pub_date: 2000,
+    });
+    const old = seedComment({
+      post_slug: SORT_SLUG,
+      status: "approved",
+      content_text: "旧",
+      pub_date: 1000,
+    });
+    const fresh = seedComment({
+      post_slug: SORT_SLUG,
+      status: "approved",
+      content_text: "新",
+      pub_date: 3000,
+    });
+    return { mid, old, fresh };
+  }
+
+  async function texts(sortQuery: string, ip: string): Promise<string[]> {
+    const body = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(SORT_SLUG)}${sortQuery}&nested=false`, {
+        ip,
+      })
+    );
+    return body.data.comments.map((c: any) => c.contentText);
+  }
+
+  it("缺省按设置默认值 oldest（pub_date ASC, id ASC）", async () => {
+    seedThreeRoots();
+    expect(await texts("", uniqueIp())).toEqual(["旧", "中", "新"]);
+  });
+
+  it("sort=oldest 显式指定时升序", async () => {
+    seedThreeRoots();
+    expect(await texts("&sort=oldest", uniqueIp())).toEqual(["旧", "中", "新"]);
+  });
+
+  it("sort=newest 时降序", async () => {
+    seedThreeRoots();
+    expect(await texts("&sort=newest", uniqueIp())).toEqual(["新", "中", "旧"]);
+  });
+
+  it("comment_sort_order=newest 时缺省即降序", async () => {
+    await setSetting("comment_sort_order", "newest");
+    seedThreeRoots();
+    expect(await texts("", uniqueIp())).toEqual(["新", "中", "旧"]);
+  });
+
+  it("请求的 sort 覆盖设置默认值", async () => {
+    await setSetting("comment_sort_order", "newest");
+    seedThreeRoots();
+    expect(await texts("&sort=oldest", uniqueIp())).toEqual(["旧", "中", "新"]);
+  });
+
+  it("非法 sort 回落设置默认值（不报错）", async () => {
+    await setSetting("comment_sort_order", "newest");
+    seedThreeRoots();
+    const body = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(SORT_SLUG)}&sort=random`, {
+        ip: uniqueIp(),
+      })
+    );
+    expect(body.code).toBe(200);
+    expect(body.data.comments.map((c: any) => c.contentText)).toEqual(["新", "中", "旧"]);
+  });
+
+  it("同 pub_date 时用 id 兜底排序", async () => {
+    const first = seedComment({ post_slug: "/posts/sort-tie", status: "approved", pub_date: 5000 });
+    const second = seedComment({ post_slug: "/posts/sort-tie", status: "approved", pub_date: 5000 });
+    const oldest = await json(
+      await api("/api/comments?post_slug=/posts/sort-tie&sort=oldest&nested=false", { ip: uniqueIp() })
+    );
+    expect(oldest.data.comments.map((c: any) => c.id)).toEqual([first, second]);
+    const newest = await json(
+      await api("/api/comments?post_slug=/posts/sort-tie&sort=newest&nested=false", { ip: uniqueIp() })
+    );
+    expect(newest.data.comments.map((c: any) => c.id)).toEqual([second, first]);
+  });
+});
+
+describe("GET /api/comments — 评论区 meta 字段", () => {
+  it("默认值：点赞关闭 / 默认 oldest / 允许切换", async () => {
+    const body = await json(await api("/api/comments?post_slug=/posts/meta", { ip: uniqueIp() }));
+    expect(body.data.comment_likes_enabled).toBe("false");
+    expect(body.data.comment_sort_order).toBe("oldest");
+    expect(body.data.comment_sort_switchable).toBe("true");
+  });
+
+  it("跟随设置归一化：开关 fail-closed、切换 fail-open、未知排序回落 oldest", async () => {
+    await setSetting("comment_likes_enabled", " TRUE ");
+    await setSetting("comment_sort_order", "weird");
+    await setSetting("comment_sort_switchable", " FALSE ");
+
+    const body = await json(await api("/api/comments?post_slug=/posts/meta", { ip: uniqueIp() }));
+    expect(body.data.comment_likes_enabled).toBe("true");
+    expect(body.data.comment_sort_order).toBe("oldest");
+    expect(body.data.comment_sort_switchable).toBe("false");
+  });
+
+  it("meta.comment_sort_order 是设置默认值，不是本次请求的 sort", async () => {
+    await setSetting("comment_sort_order", "oldest");
+    const body = await json(
+      await api("/api/comments?post_slug=/posts/meta&sort=newest", { ip: uniqueIp() })
+    );
+    expect(body.data.comment_sort_order).toBe("oldest");
+  });
+});
+
+describe("GET /api/comments — 点赞字段（开关差异）", () => {
+  const LIKE_SLUG = "/posts/like-fields";
+
+  it("点赞关闭时完全不下发 likeCount / liked（nested 与 flat 都不下发）", async () => {
+    const parent = seedComment({ post_slug: LIKE_SLUG, status: "approved", content_text: "根" });
+    seedComment({ post_slug: LIKE_SLUG, status: "approved", parent_id: parent, content_text: "回复" });
+
+    const nested = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(LIKE_SLUG)}`, { ip: uniqueIp() })
+    );
+    const root = nested.data.comments[0];
+    expect(root.likeCount).toBeUndefined();
+    expect(root.liked).toBeUndefined();
+    expect(root.replies[0].likeCount).toBeUndefined();
+
+    const flat = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(LIKE_SLUG)}&nested=false`, {
+        ip: uniqueIp(),
+      })
+    );
+    for (const comment of flat.data.comments) {
+      expect(comment.likeCount).toBeUndefined();
+      expect(comment.liked).toBeUndefined();
+    }
+  });
+
+  it("点赞开启时下发 likeCount 与本人 liked（本人已赞 true / 他人 false）", async () => {
+    await setSetting("comment_likes_enabled", "true");
+    const target = seedComment({ post_slug: LIKE_SLUG, status: "approved", content_text: "被赞" });
+    seedComment({ post_slug: LIKE_SLUG, status: "approved", content_text: "没人赞" });
+    const likerIp = uniqueIp();
+
+    const liked = await api(`/api/comments/${target}/like`, { method: "POST", ip: likerIp });
+    expect(liked.status).toBe(200);
+
+    const mine = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(LIKE_SLUG)}&nested=false`, {
+        ip: likerIp,
+      })
+    );
+    const mineTarget = mine.data.comments.find((c: any) => c.id === target);
+    const mineOther = mine.data.comments.find((c: any) => c.id !== target);
+    expect(mineTarget.likeCount).toBe(1);
+    expect(mineTarget.liked).toBe(true);
+    expect(mineOther.likeCount).toBe(0);
+    expect(mineOther.liked).toBe(false);
+
+    const other = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(LIKE_SLUG)}&nested=false`, {
+        ip: uniqueIp(),
+      })
+    );
+    const otherTarget = other.data.comments.find((c: any) => c.id === target);
+    expect(otherTarget.likeCount).toBe(1);
+    expect(otherTarget.liked).toBe(false);
+  });
+
+  it("nested 模式：根与回复都带点赞字段（分页切片后收集 id）", async () => {
+    await setSetting("comment_likes_enabled", "true");
+    const parent = seedComment({ post_slug: LIKE_SLUG, status: "approved", content_text: "根2" });
+    const reply = seedComment({
+      post_slug: LIKE_SLUG,
+      status: "approved",
+      parent_id: parent,
+      content_text: "回复2",
+    });
+    const ip = uniqueIp();
+    expect((await api(`/api/comments/${reply}/like`, { method: "POST", ip })).status).toBe(200);
+
+    const body = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(LIKE_SLUG)}`, { ip })
+    );
+    const root = body.data.comments[0];
+    expect(root.likeCount).toBe(0);
+    expect(root.liked).toBe(false);
+    expect(root.replies[0].likeCount).toBe(1);
+    expect(root.replies[0].liked).toBe(true);
+  });
+});
+
+/**
+ * 排序细节：nested 回复永远升序（不受根排序影响）、逐层递归；
+ * flat 模式整表排序；分页仍是对已排序结果的切片。
+ */
+describe("GET /api/comments — 排序细节（nested 回复恒升序 / flat 整表）", () => {
+  const DETAIL_SLUG = "/posts/sort-detail";
+
+  it("nested + sort=newest：根倒序，回复仍严格升序（逐层递归）", async () => {
+    // 时间线：rootOld(1000) → replyOld(1100) → grandchild(1200) → rootNew(3000) → replyNew(3100)
+    const rootOld = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      pub_date: 1000,
+      content_text: "根旧",
+    });
+    const replyOld = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      parent_id: rootOld,
+      pub_date: 1100,
+      content_text: "回复旧",
+    });
+    const grandchild = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      parent_id: replyOld,
+      pub_date: 1200,
+      content_text: "二级回复",
+    });
+    const rootNew = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      pub_date: 3000,
+      content_text: "根新",
+    });
+    const replyNew = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      parent_id: rootOld,
+      pub_date: 3100,
+      content_text: "回复新",
+    });
+
+    const body = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(DETAIL_SLUG)}&sort=newest`, {
+        ip: uniqueIp(),
+      })
+    );
+    // 根评论倒序
+    expect(body.data.comments.map((c: any) => c.id)).toEqual([rootNew, rootOld]);
+    // 回复恒升序（replyOld 1100 在 replyNew 3100 之前），且递归
+    const oldRoot = body.data.comments.find((c: any) => c.id === rootOld);
+    expect(oldRoot.replies.map((c: any) => c.id)).toEqual([replyOld, replyNew]);
+    expect(oldRoot.replies[0].replies.map((c: any) => c.id)).toEqual([grandchild]);
+  });
+
+  it("flat + sort=newest：整表倒序（父子混排）", async () => {
+    const parent = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      pub_date: 1000,
+      content_text: "父",
+    });
+    const child = seedComment({
+      post_slug: DETAIL_SLUG,
+      status: "approved",
+      parent_id: parent,
+      pub_date: 2000,
+      content_text: "子",
+    });
+    const body = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(DETAIL_SLUG)}&sort=newest&nested=false`, {
+        ip: uniqueIp(),
+      })
+    );
+    expect(body.data.comments.map((c: any) => c.id)).toEqual([child, parent]);
+  });
+
+  it("分页是对已排序结果的切片（newest 第 2 页）", async () => {
+    const idsByTime = [1000, 2000, 3000, 4000, 5000].map((pub) =>
+      seedComment({ post_slug: DETAIL_SLUG, status: "approved", pub_date: pub })
+    );
+    const body = await json(
+      await api(
+        `/api/comments?post_slug=${encodeURIComponent(DETAIL_SLUG)}&sort=newest&nested=false&page=2&limit=2`,
+        { ip: uniqueIp() }
+      )
+    );
+    // newest 顺序：5000,4000,3000,2000,1000；第 2 页 = 3000,2000
+    expect(body.data.comments.map((c: any) => c.id)).toEqual([idsByTime[2], idsByTime[1]]);
+    expect(body.data.pagination).toEqual({ page: 2, limit: 2, totalPage: 3 });
   });
 });
 

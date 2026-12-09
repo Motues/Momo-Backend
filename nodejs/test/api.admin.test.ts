@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import router from "../src/middleware/routes";
 import { db } from "../src/orm/client";
 import { setSetting, getSetting } from "../src/utils/settings";
+import { checkKey, clearAllTempKeys } from "../src/utils/security";
 import { isTrustProxyEnabled } from "../src/utils/ip";
 import { api, json, loginToken, seedComment, useTrustProxy, resetTables, clearSettings } from "./helpers";
 
@@ -35,6 +36,11 @@ const RESET_KEYS = [
   "avatar_enabled",
   "avatar_source",
   "avatar_custom_url",
+  // 评论区功能设置 + 管理员登录有效期
+  "admin_token_ttl_minutes",
+  "comment_likes_enabled",
+  "comment_sort_order",
+  "comment_sort_switchable",
 ];
 
 beforeEach(() => {
@@ -138,6 +144,51 @@ describe("GET /admin/comments/list — 按文章标识筛选", () => {
     const body = await json(await api("/admin/comments/list?postSlug=/posts/none", { token }));
     expect(body.data.comments).toEqual([]);
     expect(body.data.pagination.totalPage).toBe(0);
+  });
+});
+
+describe("GET /admin/comments/list — 点赞数", () => {
+  it("对当页评论下发 likeCount（无点赞为 0；与点赞总开关无关）", async () => {
+    const a = seedComment({ post_slug: "/posts/like-count", status: "approved" });
+    const b = seedComment({ post_slug: "/posts/like-count", status: "approved" });
+    // 即便点赞总开关关闭，管理端也要能看到点赞数
+    await setSetting("comment_likes_enabled", "false");
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${a},'hash-1',${Date.now()})`
+    );
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${a},'hash-2',${Date.now()})`
+    );
+
+    const token = await loginToken();
+    const body = await json(await api("/admin/comments/list?postSlug=/posts/like-count", { token }));
+    const byId = new Map<number, any>(body.data.comments.map((c: any) => [c.id, c]));
+    expect(byId.get(a).likeCount).toBe(2);
+    expect(byId.get(b).likeCount).toBe(0);
+  });
+
+  it("一次聚合查询覆盖整页（多评论各自计数互不串味）", async () => {
+    const ids = [0, 1, 2].map(() =>
+      seedComment({ post_slug: "/posts/like-count-page", status: "approved" })
+    );
+    // 0 号 1 赞、1 号 3 赞、2 号 0 赞
+    db.run(
+      sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${ids[0]},'h1',${Date.now()})`
+    );
+    for (const hash of ["h1", "h2", "h3"]) {
+      db.run(
+        sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${ids[1]},${hash},${Date.now()})`
+      );
+    }
+
+    const token = await loginToken();
+    const body = await json(
+      await api("/admin/comments/list?postSlug=/posts/like-count-page", { token })
+    );
+    const byId = new Map<number, any>(body.data.comments.map((c: any) => [c.id, c]));
+    expect(byId.get(ids[0]).likeCount).toBe(1);
+    expect(byId.get(ids[1]).likeCount).toBe(3);
+    expect(byId.get(ids[2]).likeCount).toBe(0);
   });
 });
 
@@ -288,6 +339,58 @@ describe("POST /admin/login", () => {
   });
 });
 
+describe("POST /admin/login — token 有效期（admin_token_ttl_minutes）", () => {
+  /** 断言 token 在 afterMs 时仍有效 / 在 afterMs 时已失效 */
+  async function expectTtl(token: string, aliveMs: number, deadMs: number) {
+    const now = Date.now();
+    const spy = vi.spyOn(Date, "now");
+    try {
+      spy.mockReturnValue(now + aliveMs);
+      expect(checkKey(token), `+${aliveMs}ms 应有效`).toBe(true);
+      spy.mockReturnValue(now + deadMs);
+      expect(checkKey(token), `+${deadMs}ms 应失效`).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearAllTempKeys();
+  });
+
+  it("默认 60 分钟（不再是历史硬编码的 20 分钟）", async () => {
+    const token = await loginToken();
+    await expectTtl(token, 60 * 60 * 1000 - 1000, 60 * 60 * 1000 + 1000);
+  });
+
+  it("使用设置值：admin_token_ttl_minutes=1 → 1 分钟", async () => {
+    await setSetting("admin_token_ttl_minutes", "1");
+    const token = await loginToken();
+    await expectTtl(token, 30 * 1000, 61 * 1000);
+  });
+
+  it("脏值回落 60 分钟", async () => {
+    await setSetting("admin_token_ttl_minutes", "abc");
+    const token = await loginToken();
+    await expectTtl(token, 60 * 60 * 1000 - 1000, 60 * 60 * 1000 + 1000);
+  });
+
+  it("越界值夹取：999999 → 43200 分钟", async () => {
+    await setSetting("admin_token_ttl_minutes", "999999");
+    const token = await loginToken();
+    await expectTtl(token, 43200 * 60 * 1000 - 1000, 43200 * 60 * 1000 + 1000);
+  });
+
+  it("越界值夹取：0 / 负数 → 1 分钟", async () => {
+    for (const raw of ["0", "-5"]) {
+      await setSetting("admin_token_ttl_minutes", raw);
+      const token = await loginToken();
+      await expectTtl(token, 30 * 1000, 61 * 1000);
+    }
+  });
+});
+
 describe("POST /admin/logout", () => {
   it("缺少 token 返回 401", async () => {
     const res = await api("/admin/logout", { method: "POST" });
@@ -361,6 +464,9 @@ describe("GET /admin/settings", () => {
       "placeholder_email",
       "placeholder_content",
       "placeholder_url",
+      "comment_likes_enabled",
+      "comment_sort_order",
+      "comment_sort_switchable",
     ];
     for (const key of basicKeys) await setSetting(key, "1");
     // 混入一个非基础分组的键，确认不会被返回
@@ -654,6 +760,91 @@ describe("PUT /admin/settings", () => {
 
   it("POST /admin/settings/test-email 缺少 token 返回 401", async () => {
     expect((await api("/admin/settings/test-email", { method: "POST" })).status).toBe(401);
+  });
+});
+
+describe("PUT /admin/settings — 评论区功能设置与登录有效期", () => {
+  it("4 个新键的校验文案逐字一致，且整批不落库", async () => {
+    const token = await loginToken();
+    const cases: [string, string, string][] = [
+      ["comment_likes_enabled", "yes", "comment_likes_enabled 只能是 true 或 false"],
+      ["comment_likes_enabled", "1", "comment_likes_enabled 只能是 true 或 false"],
+      ["comment_sort_switchable", "on", "comment_sort_switchable 只能是 true 或 false"],
+      ["comment_sort_switchable", "0", "comment_sort_switchable 只能是 true 或 false"],
+      ["comment_sort_order", "new", "comment_sort_order 只能是 oldest 或 newest"],
+      ["comment_sort_order", "OLDEST2", "comment_sort_order 只能是 oldest 或 newest"],
+      ["admin_token_ttl_minutes", "", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
+      ["admin_token_ttl_minutes", "0", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
+      ["admin_token_ttl_minutes", "43201", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
+      ["admin_token_ttl_minutes", "1.5", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
+      ["admin_token_ttl_minutes", "abc", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
+    ];
+    for (const [key, value, message] of cases) {
+      const res = await api("/admin/settings", {
+        method: "PUT",
+        token,
+        body: { site_name: "不应写入", [key]: value },
+      });
+      expect(res.status, `${key}=${value}`).toBe(400);
+      expect((await json(res)).message, `${key}=${value}`).toBe(message);
+      expect(await getSetting(key), `${key}=${value}`).toBeNull();
+      expect(await getSetting("site_name"), `${key}=${value}`).toBeNull();
+    }
+  });
+
+  it("写入归一化：开关/排序 trim+lower，TTL 存 String(Number(...))", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/settings", {
+      method: "PUT",
+      token,
+      body: {
+        comment_likes_enabled: " TRUE ",
+        comment_sort_switchable: " False ",
+        comment_sort_order: " NEWEST ",
+        admin_token_ttl_minutes: " 0060 ",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(await getSetting("comment_likes_enabled")).toBe("true");
+    expect(await getSetting("comment_sort_switchable")).toBe("false");
+    expect(await getSetting("comment_sort_order")).toBe("newest");
+    expect(await getSetting("admin_token_ttl_minutes")).toBe("60");
+  });
+
+  it("空串：开关与排序允许写入（表示回落默认值），TTL 不允许", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/settings", {
+      method: "PUT",
+      token,
+      body: {
+        comment_likes_enabled: "",
+        comment_sort_switchable: "",
+        comment_sort_order: "",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(await getSetting("comment_likes_enabled")).toBe("");
+    expect(await getSetting("comment_sort_switchable")).toBe("");
+    expect(await getSetting("comment_sort_order")).toBe("");
+  });
+
+  it("GET 分组：basic 下发三个评论键、account 下发 TTL", async () => {
+    const token = await loginToken();
+    await setSetting("comment_likes_enabled", "true");
+    await setSetting("comment_sort_order", "newest");
+    await setSetting("comment_sort_switchable", "false");
+    await setSetting("admin_token_ttl_minutes", "120");
+
+    const basic = await json(await api("/admin/settings?type=basic", { token }));
+    expect(basic.data.comment_likes_enabled).toBe("true");
+    expect(basic.data.comment_sort_order).toBe("newest");
+    expect(basic.data.comment_sort_switchable).toBe("false");
+
+    const account = await json(await api("/admin/settings?type=account", { token }));
+    expect(account.data.admin_token_ttl_minutes).toBe("120");
+    // 明确不存在于其他分组（避免面板路由互相串味）
+    expect(account.data.comment_likes_enabled).toBeUndefined();
+    expect(basic.data.admin_token_ttl_minutes).toBeUndefined();
   });
 });
 

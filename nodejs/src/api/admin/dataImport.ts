@@ -28,6 +28,14 @@ import {
   validateDormantDays,
   validateLinkSwitch,
 } from "../../utils/linkSecurity";
+import {
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
+  normalizeCommentFeatureSetting,
+  validateCommentFeatureSettings,
+} from "../../utils/commentFeatures";
 import { parseMarkdown } from "../../utils/markdown";
 import { resolveMailLogRetentionDays, validateMailLogRetentionDays } from "../../utils/mailLog";
 import {
@@ -238,6 +246,11 @@ export async function importSettings(c: Context): Promise<Response> {
     "link_dormant_days",
     "link_sync_enabled",
     "link_dormant_notice_enabled",
+    // 评论区功能（点赞 / 排序）与管理员登录有效期（口径见 utils/commentFeatures.ts）
+    ADMIN_TOKEN_TTL_MINUTES_KEY,
+    COMMENT_LIKES_ENABLED_KEY,
+    COMMENT_SORT_ORDER_KEY,
+    COMMENT_SORT_SWITCHABLE_KEY,
   ]);
 
   if ("ip_blacklist" in body && !isValidIpBlacklistJson(String((body as any).ip_blacklist ?? ""))) {
@@ -319,6 +332,14 @@ export async function importSettings(c: Context): Promise<Response> {
     const daysError = validateDormantDays((body as Record<string, unknown>).link_dormant_days);
     if (daysError) {
       return c.json({ code: 400, message: daysError }, 400);
+    }
+  }
+
+  // 评论区功能设置：与 PUT /admin/settings 同一套校验（导入文件同样不可信）
+  {
+    const commentFeatureError = validateCommentFeatureSettings(body as Record<string, unknown>);
+    if (commentFeatureError) {
+      return c.json({ code: 400, message: commentFeatureError }, 400);
     }
   }
 
@@ -442,6 +463,15 @@ export async function importSettings(c: Context): Promise<Response> {
       await setSetting(key, normalizeEmailVerifyEnabled(value));
       updated.push(key);
       continue;
+    }
+    // 评论区功能设置：开关与排序存 trim+lower；TTL 存规范化十进制
+    {
+      const normalized = normalizeCommentFeatureSetting(key, value);
+      if (normalized !== null) {
+        await setSetting(key, normalized);
+        updated.push(key);
+        continue;
+      }
     }
     await setSetting(key, String(value));
     updated.push(key);

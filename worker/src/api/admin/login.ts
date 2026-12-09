@@ -1,6 +1,10 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { checkAdminCredentials, isDefaultAdmin } from '../../utils/settings';
+import { checkAdminCredentials, getSetting, isDefaultAdmin } from '../../utils/settings';
+import {
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  resolveAdminTokenTtlSeconds,
+} from '../../utils/commentFeatures';
 
 // 简单配置：允许尝试 5 次，锁定 30 分钟
 const MAX_ATTEMPTS = 5;
@@ -59,12 +63,17 @@ export const adminLogin = async (c: Context<{ Bindings: Bindings }>) => {
   // 生成 Token (你的 tempKey)
   const tempKey = crypto.randomUUID();
 
-  // 将 Token 存入 KV，有效期 20 分钟 (1200秒)
+  // 将 Token 存入 KV：有效期来自设置 admin_token_ttl_minutes（默认 60 分钟，脏值回落 60、
+  // 越界夹取到 1–43200 分钟）。KV 的 expirationTtl 单位是秒且最小 60 秒，
+  // 分钟下限为 1 恰好等于 60 秒，满足 KV 限制。不做滑动续期，登录响应也不加字段。
+  const ttlSeconds = resolveAdminTokenTtlSeconds(
+    await getSetting(c.env, ADMIN_TOKEN_TTL_MINUTES_KEY)
+  );
   // 我们存入一个对象，包含用户名和登录 IP，增加安全性
   await c.env.MOMO_AUTH_KV.put(`token:${tempKey}`, JSON.stringify({
     user: data.name,
     ip: ip
-  }), { expirationTtl: 1200 });
+  }), { expirationTtl: ttlSeconds });
 
   const needChangePassword = await isDefaultAdmin(c.env);
 

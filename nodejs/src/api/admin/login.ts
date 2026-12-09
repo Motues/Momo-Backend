@@ -1,6 +1,10 @@
 import type { Context } from "hono";
 import { generateTempKey } from "../../utils/security";
-import { checkAdminCredentials, isDefaultAdmin } from "../../utils/settings";
+import { checkAdminCredentials, getSetting, isDefaultAdmin } from "../../utils/settings";
+import {
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  resolveAdminTokenTtlMinutes,
+} from "../../utils/commentFeatures";
 import { getClientIP } from "../../utils/ip";
 import LogService from "../../utils/log";
 import { isIPBlocked, recordFailedAttempt, recordSuccessfulLogin } from "../../utils/ipSecurity";
@@ -47,7 +51,9 @@ export default async (c: Context): Promise<Response> => {
   LogService.info("Login successful", { ip });
 
   // 生成临时密钥（键为随机 ID，不再使用用户名）
-  const tempKey = await generateTempKey();
+  // 有效期来自设置项 admin_token_ttl_minutes（默认 60 分钟；脏值 / 越界由 resolve 函数兜底）
+  const ttlMinutes = resolveAdminTokenTtlMinutes(await getSetting(ADMIN_TOKEN_TTL_MINUTES_KEY));
+  const tempKey = await generateTempKey(ttlMinutes * 60 * 1000);
   const needChangePassword = await isDefaultAdmin();
 
   return c.json({

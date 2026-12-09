@@ -47,6 +47,17 @@ import {
   validateEmailVerifyEnabled,
   validateVerifyBaseUrl,
 } from '../../utils/verifySettings';
+import {
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_SWITCH_KEYS,
+  normalizeAdminTokenTtl,
+  normalizeCommentSortOrder,
+  normalizeCommentSwitch,
+  validateCommentFeatureSettings,
+} from '../../utils/commentFeatures';
 
 // 敏感字段：读取时始终置空。comment_verify_secret 由系统自动生成，不对外开放读写
 const SENSITIVE_KEYS = new Set(["admin_password", "email_password", "admin_comment_key", "comment_verify_secret"]);
@@ -101,13 +112,20 @@ const ALLOWED_SETTINGS = new Set([
   "link_dormant_days",
   "link_sync_enabled",
   "link_dormant_notice_enabled",
+  // 评论功能：点赞开关 + 默认排序 + 是否允许访客切换排序（见 utils/commentFeatures.ts）
+  COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_ORDER_KEY,
+  COMMENT_SORT_SWITCHABLE_KEY,
+  // 管理员登录 token 有效期（分钟，1–43200，默认 60）
+  ADMIN_TOKEN_TTL_MINUTES_KEY,
 ]);
 
 const SETTINGS_GROUPS: Record<string, string[]> = {
-  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"],
+  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", COMMENT_LIKES_ENABLED_KEY, COMMENT_SORT_ORDER_KEY, COMMENT_SORT_SWITCHABLE_KEY],
   email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"],
   security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"],
-  account: ["admin_name"],
+  // 账号安全：登录有效期（token TTL，分钟）
+  account: ["admin_name", ADMIN_TOKEN_TTL_MINUTES_KEY],
   // 表情设置：启用开关 + OwO 格式的表情来源地址（数组 + 兼容用的旧单地址）
   emoji: ["emoji_cdn_url", "emoji_cdn_urls", "emoji_enabled"],
   // 头像设置：开关 + 来源 + 自定义 URL 模板
@@ -251,6 +269,13 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
     }
   }
 
+  // 评论功能设置（点赞开关 / 默认排序 / 访客切换 / 登录有效期）：
+  // 开关只接受 true/false，排序只接受 oldest/newest，TTL 只接受 1–43200 的整数
+  const commentFeatureError = validateCommentFeatureSettings(body);
+  if (commentFeatureError) {
+    return c.json({ code: 400, message: commentFeatureError }, 400);
+  }
+
   const smtpChanged = "smtp_host" in body || "smtp_port" in body || "email_user" in body || "email_password" in body;
 
   for (const [key, value] of Object.entries(body)) {
@@ -314,6 +339,19 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
       // 邮箱验证开关：只存归一化后的 "true" / "false" / ""
       if (key === EMAIL_VERIFY_ENABLED_KEY) {
         await setSetting(c.env, key, normalizeEmailVerifyEnabled(value));
+        continue;
+      }
+      // 评论功能：开关与排序存 trim + lower 后的值，TTL 存规范化的十进制（"060" → "60"）
+      if (COMMENT_SWITCH_KEYS.includes(key as (typeof COMMENT_SWITCH_KEYS)[number])) {
+        await setSetting(c.env, key, normalizeCommentSwitch(value));
+        continue;
+      }
+      if (key === COMMENT_SORT_ORDER_KEY) {
+        await setSetting(c.env, key, normalizeCommentSortOrder(value));
+        continue;
+      }
+      if (key === ADMIN_TOKEN_TTL_MINUTES_KEY) {
+        await setSetting(c.env, key, normalizeAdminTokenTtl(value));
         continue;
       }
       // 旧键 admin_email：原样存储（不 trim、不做大小写归一），与 Node/Go 及 1.7.0 的写入语义一致；

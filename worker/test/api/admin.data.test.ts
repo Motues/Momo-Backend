@@ -52,11 +52,11 @@ describe('GET /admin/data/export/settings', () => {
 		expect(res.body.data.settings.email_enabled).toBe('true');
 	});
 
-	it('空库导出是完整快照：50 个键全部出现，表情按生效默认值补全', async () => {
+	it('空库导出是完整快照：54 个键全部出现，表情按生效默认值补全', async () => {
 		const res = await api('/admin/data/export/settings', { headers: authed() });
 		const settings = res.body.data.settings as Record<string, string>;
 
-		expect(Object.keys(settings)).toHaveLength(50);
+		expect(Object.keys(settings)).toHaveLength(54);
 		// 从没在面板里保存过表情设置 —— 过去这里完全没有 emoji_*
 		expect(settings.emoji_enabled).toBe('true');
 		expect(JSON.parse(settings.emoji_cdn_urls)).toEqual([
@@ -72,7 +72,7 @@ describe('GET /admin/data/export/settings', () => {
 		const res = await api('/admin/data/export/settings', { headers: authed() });
 		expect(res.body.data.settings.emoji_enabled).toBe('false');
 		expect(res.body.data.settings.emoji_cdn_urls).toBe('["https://cdn.example.com/owo.json"]');
-		expect(Object.keys(res.body.data.settings)).toHaveLength(50);
+		expect(Object.keys(res.body.data.settings)).toHaveLength(54);
 	});
 
 	it('comment_verify_domain_enabled 在导出白名单内（导出 → 导入往返一致）', async () => {

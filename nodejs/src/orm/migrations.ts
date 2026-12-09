@@ -131,6 +131,18 @@ const SCHEMA_DDL = `
   CREATE INDEX IF NOT EXISTS idx_vr_created ON "VerifyRecord"("created_at");
   CREATE INDEX IF NOT EXISTS idx_vr_event ON "VerifyRecord"("event");
   CREATE INDEX IF NOT EXISTS idx_vr_cid ON "VerifyRecord"("challenge_id");
+
+  -- 评论点赞：每个访客（sha256(IP)）对每条评论最多一条，见 doc/data_table.md
+  -- 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库无需手工迁移
+  CREATE TABLE IF NOT EXISTS "CommentLike" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "comment_id" INTEGER NOT NULL,
+    "visitor_hash" TEXT NOT NULL,
+    "created_at" INTEGER NOT NULL
+  );
+  -- 唯一索引同时是「重复点赞幂等」的落点（INSERT OR IGNORE）
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
+  CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 `;
 
 /**
@@ -245,6 +257,21 @@ const MIGRATIONS: Migration[] = [
       );
       CREATE INDEX IF NOT EXISTS idx_ml_created ON "MailLog"("created_at");
       CREATE INDEX IF NOT EXISTS idx_ml_status ON "MailLog"("status");
+    `,
+  },
+  {
+    id: "0008_comment_like",
+    description: "新增 CommentLike 表（评论点赞，每访客每评论一条）",
+    // 纯新增表：走 IF NOT EXISTS，新库由 SCHEMA_DDL 直接建出，旧库在这里补齐
+    sql: `
+      CREATE TABLE IF NOT EXISTS "CommentLike" (
+        "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+        "comment_id" INTEGER NOT NULL,
+        "visitor_hash" TEXT NOT NULL,
+        "created_at" INTEGER NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
+      CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
     `,
   },
 ];

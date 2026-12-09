@@ -960,6 +960,10 @@ func TestGetUserCommentsEndpoint(t *testing.T) {
 			t.Errorf("avatar 应为 %q，实际 %q", want, c.Avatar)
 		}
 	}
+	// 该接口不下发 likeCount（与 Node/Worker 一致；点赞数只在 /admin/comments/list）
+	if body := w.Body.String(); strings.Contains(body, `"likeCount"`) {
+		t.Errorf("/admin/stats/users/comments 不应包含 likeCount: %s", body)
+	}
 
 	// 分页
 	w = callWithToken(t, "GET", "/admin/stats/users/comments?author=alice&email=a@x.com&page=2", "", token)

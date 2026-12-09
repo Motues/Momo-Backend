@@ -91,6 +91,12 @@ var allowedSettings = map[string]bool{
 	"link_dormant_days":           true,
 	"link_sync_enabled":           true,
 	"link_dormant_notice_enabled": true,
+	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序（见 doc/comment_features.md 第 1 节）
+	"comment_likes_enabled":   true,
+	"comment_sort_order":      true,
+	"comment_sort_switchable": true,
+	// 管理员登录 token 有效期（分钟，1–43200，默认 60）
+	"admin_token_ttl_minutes": true,
 }
 
 // IsAllowedSetting 判断某个设置键是否允许通过后台接口读写。

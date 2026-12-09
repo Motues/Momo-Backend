@@ -187,7 +187,7 @@ func TestGenerateTempKeyCreatesValidToken(t *testing.T) {
 		t.Errorf("两次签发的 token 不应相同（必须使用 CSPRNG）")
 	}
 
-	// 有效期应为 20 分钟
+	// 未显式传 ttl 时，有效期应为默认的 60 分钟
 	TokenStore.RLock()
 	exp, ok := TokenStore.Map[token]
 	TokenStore.RUnlock()
@@ -195,8 +195,45 @@ func TestGenerateTempKeyCreatesValidToken(t *testing.T) {
 		t.Fatalf("签发的 token 未写入 TokenStore")
 	}
 	remaining := time.Until(exp)
-	if remaining < 19*time.Minute || remaining > 21*time.Minute {
-		t.Errorf("token 有效期应约为 20 分钟，实际剩余 %v", remaining)
+	if remaining < 59*time.Minute || remaining > 61*time.Minute {
+		t.Errorf("token 默认有效期应约为 60 分钟，实际剩余 %v", remaining)
+	}
+}
+
+// TestGenerateTempKeyCustomTTL 显式传入的 ttl 必须生效（登录时按 admin_token_ttl_minutes 传入）。
+func TestGenerateTempKeyCustomTTL(t *testing.T) {
+	ClearAllTokens()
+	defer ClearAllTokens()
+
+	for _, tc := range []struct {
+		name  string
+		ttl   time.Duration
+		want  time.Duration
+		slack time.Duration
+	}{
+		{"5 分钟", 5 * time.Minute, 5 * time.Minute, time.Minute},
+		{"43200 分钟（上限）", 43200 * time.Minute, 43200 * time.Minute, time.Minute},
+		{"1 分钟（下限）", time.Minute, time.Minute, 30 * time.Second},
+		// 非正值回落到默认 60 分钟，避免签发出立即过期的 token
+		{"0 回落默认 60 分钟", 0, DefaultAdminTokenTTL, time.Minute},
+		{"负数回落默认 60 分钟", -time.Minute, DefaultAdminTokenTTL, time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			token := GenerateTempKey("momo", tc.ttl)
+			TokenStore.RLock()
+			exp, ok := TokenStore.Map[token]
+			TokenStore.RUnlock()
+			if !ok {
+				t.Fatalf("签发的 token 未写入 TokenStore")
+			}
+			remaining := time.Until(exp)
+			if remaining < tc.want-tc.slack || remaining > tc.want+tc.slack {
+				t.Errorf("有效期应约为 %v，实际剩余 %v", tc.want, remaining)
+			}
+			if !IsTokenValid(token) {
+				t.Errorf("刚签发的 token 必须有效")
+			}
+		})
 	}
 }
 

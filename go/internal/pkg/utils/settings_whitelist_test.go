@@ -24,6 +24,8 @@ var canonicalSettingKeys = []string{
 	// 多管理员邮箱与通知收件人（与 Node/Worker 同步，见 doc/admin_emails.md）
 	"admin_emails",
 	"admin_name",
+	// 管理员登录 token 有效期（分钟，见 doc/comment_features.md 第 1、6 节）
+	"admin_token_ttl_minutes",
 	"allow_origin",
 	// 评论区头像来源：开关 + 预设 / 自定义 URL 模板（见 doc/avatar.md）
 	"avatar_custom_url",
@@ -32,6 +34,10 @@ var canonicalSettingKeys = []string{
 	"blogger_badge_enabled",
 	"blogger_badge_text",
 	"comment_auto_approve",
+	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序（见 doc/comment_features.md 第 1 节）
+	"comment_likes_enabled",
+	"comment_sort_order",
+	"comment_sort_switchable",
 	"comment_spam_duplicate_window",
 	"comment_spam_keywords",
 	"comment_spam_max_links",

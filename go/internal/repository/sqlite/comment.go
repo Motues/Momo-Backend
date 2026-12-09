@@ -189,6 +189,23 @@ func InitSchema(db *sqlx.DB) error {
 		return err
 	}
 
+	// CommentLike table：评论点赞（见 doc/comment_features.md 第 4 节）。
+	// 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库由 0008 迁移补表。
+	// 身份 = sha256_hex(原始客户端 IP)；(comment_id, visitor_hash) 唯一 → 幂等去重；
+	// created_at 与 Comment.pub_date 同为 Unix 毫秒整数。
+	commentLikeSchema := `
+	CREATE TABLE IF NOT EXISTS "CommentLike" (
+		"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+		"comment_id" INTEGER NOT NULL,
+		"visitor_hash" TEXT NOT NULL,
+		"created_at" INTEGER NOT NULL
+	);
+	CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
+	CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");`
+	if _, err := db.Exec(commentLikeSchema); err != nil {
+		return err
+	}
+
 	_, err := db.Exec(schema)
 	if err != nil {
 		return err
@@ -563,7 +580,7 @@ func (r *commentRepo) GetStatsOverview(ctx context.Context, rangeParam string) (
 // distribution 客户端分布的一条榜单：SQL 按原始值分组 → 归一化并合并同名 → count DESC / name ASC 取 5。
 //
 // column 只接包内硬编码的列名（browser / os / device），不存在注入面。
-// COALESCE(col, '') 把 SQL 的 NULL 变成空串：与 Node 侧 null 落在同一分支
+// COALESCE(col, ”) 把 SQL 的 NULL 变成空串：与 Node 侧 null 落在同一分支
 // （浏览器 / 系统 → 未知，设备空值是正常取值 → 桌面），
 // 而字面量字符串 "null" 仍按普通原始值处理，不会被当成 NULL。
 func (r *commentRepo) distribution(ctx context.Context, column string, normalize func(string) string) []utils.NameCount {
@@ -729,7 +746,6 @@ func (r *commentRepo) GetUserComments(ctx context.Context, author, email string,
 
 	return resp, total, nil
 }
-
 
 func (r *commentRepo) GetLastCommentByIP(ctx context.Context, ip string) (*model.Comment, error) {
 	var c model.Comment
@@ -1244,4 +1260,3 @@ func (r *commentRepo) DeleteDormantNoticeByToken(ctx context.Context, token stri
 	_, err := r.db.ExecContext(ctx, `DELETE FROM DormantNotice WHERE token = ?`, token)
 	return err
 }
-

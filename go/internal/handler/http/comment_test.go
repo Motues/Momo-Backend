@@ -30,6 +30,9 @@ type commentResp struct {
 	IsBlogger   bool           `json:"isBlogger"`
 	// UrlDormant 个人网址是否休眠（见 doc/link_security.md），字段始终存在
 	UrlDormant bool `json:"urlDormant"`
+	// LikeCount / Liked 仅在点赞开启时下发（关闭时完全不存在）；指针用于区分「未下发」与 0/false
+	LikeCount *int64 `json:"likeCount"`
+	Liked     *bool  `json:"liked"`
 }
 
 type commentsPayload struct {
@@ -57,6 +60,10 @@ type commentsPayload struct {
 		EmojiCdnURL               string   `json:"emoji_cdn_url"`
 		EmojiCdnURLs              []string `json:"emoji_cdn_urls"`
 		EmojiEnabled              string   `json:"emoji_enabled"`
+		// 点赞 / 排序 meta（始终存在，字符串；见 doc/comment_features.md 第 2.3 节）
+		CommentLikesEnabled   string `json:"comment_likes_enabled"`
+		CommentSortOrder      string `json:"comment_sort_order"`
+		CommentSortSwitchable string `json:"comment_sort_switchable"`
 	} `json:"data"`
 }
 

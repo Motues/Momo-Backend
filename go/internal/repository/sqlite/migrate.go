@@ -127,6 +127,21 @@ var migrations = []Migration{
 			`CREATE INDEX IF NOT EXISTS idx_dn_email ON DormantNotice(email)`,
 		},
 	},
+	{
+		ID:          "0008_comment_like",
+		Description: "新增 CommentLike 表（评论点赞，身份 = sha256(IP)，见 doc/comment_features.md 第 4 节）",
+		// 纯新增表：CREATE TABLE IF NOT EXISTS 在旧库上补表，在新库上是空操作。
+		Statements: []string{
+			`CREATE TABLE IF NOT EXISTS "CommentLike" (
+				"id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+				"comment_id" INTEGER NOT NULL,
+				"visitor_hash" TEXT NOT NULL,
+				"created_at" INTEGER NOT NULL
+			)`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash")`,
+			`CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id")`,
+		},
+	},
 }
 
 const schemaMigrationDDL = `
