@@ -207,7 +207,8 @@ curl -i http://localhost:3000/health
 
 * 日志存放在 `momo.log` 中，可以使用 `momo.bash` 脚本查看
 * 超过 5 次错误登录，则锁定 IP 30 分钟
-* Token 有效期为 20 分钟
+* Token 有效期默认 60 分钟，可在面板「账户安全 → 登录有效期」配置
+  （设置项 `admin_token_ttl_minutes`，范围 1–43200 分钟；脏值回落 60、越界夹取）
 * 数据库文件默认存放在 `./data/momo.db`
 * 静态文件存放在 `./public` 中，如果只需要更新后台管理页面，则可以直接替换 `./public` 中的文件
 

@@ -191,6 +191,8 @@ curl -i http://localhost:3000/health
 
 * 日志存放在 `./logs/` 目录下 
 * 超过5次错误登录，则锁定账号 30 分钟，需要重新登录
+* 管理员登录 Token 有效期默认 60 分钟，可在面板「账户安全 → 登录有效期」配置
+  （设置项 `admin_token_ttl_minutes`，范围 1–43200 分钟；脏值回落 60、越界夹取）
 * 配置好环境变量后，执行 `pnpm build` 编译到 `dist/`，再用 `pnpm start` 启动生产模式；数据库结构变更用 `pnpm db:push` 同步
 
 ## Ngnix 配置

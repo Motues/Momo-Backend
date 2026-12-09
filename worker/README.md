@@ -208,6 +208,10 @@ curl -i https://momo-backend-worker.xxx.workers.dev/health
 | `邮箱密码` | SMTP 密码，**如果不需要邮件服务可以不填** |
 | `安全连接 (SSL/TLS)` | SMTP 是否使用 SSL。后台面板新建配置时默认勾选 `true`；若该设置从未保存过，后端按 `false` 处理 |
 
+> 管理员登录 token 有效期**默认 60 分钟**，可在面板「账户安全 → 登录有效期」配置
+> （设置项 `admin_token_ttl_minutes`，范围 1–43200 分钟；脏值回落 60、越界夹取，
+> 对应 KV 的 `expirationTtl` 秒数 = 分钟数 × 60）。
+
 > Worker 版部署在 Cloudflare 边缘，客户端 IP 一律取自 Cloudflare 覆写的 `cf-connecting-ip` 头，
 > 客户端无法伪造，因此**不需要** Node/Go 版本中的 `TRUST_PROXY` 开关。
 > 面板上的同名开关（安全设置 → 客户端 IP 识别）在 Worker 形态下不生效，切到 Worker 时页面会给出提示。

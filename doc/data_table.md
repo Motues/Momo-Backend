@@ -42,6 +42,34 @@
 
 ---
 
+## 表：`CommentLike`
+
+**评论点赞**记录（口径见 `doc/comment_features.md` 第 4 节）。每个访客对每条评论最多一条。
+
+| 字段 | 类型 | 约束 | 说明 |
+|------|------|------|------|
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 自增 ID |
+| `comment_id` | INTEGER | NOT NULL | 被点赞的评论 id |
+| `visitor_hash` | TEXT | NOT NULL | 访客身份：`sha256_hex(原始客户端 IP 字符串)`，**只存哈希、不存明文 IP** |
+| `created_at` | INTEGER | NOT NULL | 点赞时间（**Unix 毫秒整数**，与 `Comment.pub_date` 口径一致） |
+
+### 索引
+
+| 索引名 | 字段 | 说明 |
+|--------|------|------|
+| `idx_cl_comment_visitor` | `comment_id` + `visitor_hash`（**UNIQUE**） | 同一访客对同一评论只有一行：点赞 / 取消点赞幂等去重的落点 |
+| `idx_cl_comment` | `comment_id` | 按评论聚合点赞数（列表接口一次 `GROUP BY` 查询） |
+
+> **不级联清理**：删除 / 拒绝评论**不会**删除点赞行；计数只对 `approved` 评论查询，残留行无副作用。
+>
+> **写入语义**：点赞用 `INSERT OR IGNORE`（Worker 为 `ON CONFLICT DO NOTHING`）命中唯一索引时忽略，
+> 重复点赞不新增行、不刷新 `created_at`；取消点赞删除 0 行同样算成功。
+>
+> **迁移**：新库由建表 DDL 直接建出（`IF NOT EXISTS`）；旧库由启动自迁移补齐 ——
+> Node / Go 为 `0008_comment_like`，Worker 为 `0009_comment_like`。
+
+---
+
 ## 表：`Settings`
 
 系统配置键值对存储表。
@@ -67,6 +95,7 @@
 | `link_sync_enabled` | 历史链接批量更新开关，默认 `"false"`（还要求 `verify_base_url` 非空） |
 | `link_dormant_notice_enabled` | 链接进入休眠时是否给评论者发提醒邮件，默认 `"false"`（还要求 `link_security_enabled` 为 `"true"` 且 `verify_base_url` 非空），见 `doc/link_security.md` 第 2.7 节 |
 | `admin_name` | 管理员用户名 |
+| `admin_token_ttl_minutes` | 管理员登录 token 有效期（分钟），默认 `"60"`，只接受 1–43200 的整数；读取时脏值回落 60、越界夹取。见 `doc/comment_features.md` 第 6 节 |
 | `admin_password` | 管理员密码（bcrypt 哈希） |
 | `smtp_host` | SMTP 服务器地址 |
 | `smtp_port` | SMTP 端口 |
@@ -78,6 +107,9 @@
 | `reply_template` | 回复通知邮件模板 |
 | `notification_template` | 新评论通知邮件模板 |
 | `comment_auto_approve` | 是否自动审核通过 |
+| `comment_likes_enabled` | 评论点赞总开关，默认 `"false"`；**fail-closed**，只有归一化后为 `"true"` 才开启（关闭时点赞接口返回 403，公开列表也不下发 `likeCount` / `liked`）。见 `doc/comment_features.md` 第 1 节 |
+| `comment_sort_order` | 评论默认排序，默认 `"oldest"`；取值 `oldest` / `newest`，未知值回落 `oldest`。回复楼层始终按时间正序，见 `doc/comment_features.md` 第 2.2 节 |
+| `comment_sort_switchable` | 访客能否自行切换排序，默认 `"true"`；**fail-open**，只有明确 `"false"` 才关闭（前台不显示排序选择器） |
 | `comment_spam_keywords` | 审核自动化的敏感关键词（JSON 数组，不区分大小写，命中正文/昵称/网址即判为垃圾；默认不启用） |
 | `comment_spam_max_links` | 链接数上限（默认 `0` = 不限制，建议 `3`）：正文链接 + 个人网址字段超过即判为垃圾 |
 | `comment_spam_min_length` | 正文最少字符数（默认 `0` = 不限制，建议 `5`），单位是 **Unicode 码点** |

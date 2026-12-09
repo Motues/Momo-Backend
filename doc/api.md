@@ -6,7 +6,9 @@
 | --- | --- | --- |
 | GET | `/health` | 健康检查（容器探针；含数据库探测，无需认证） |
 | POST | `/api/comments` | 提交评论 |
-| GET | `/api/comments` | 获取评论 |
+| GET | `/api/comments` | 获取评论（支持 `sort` 排序；评论点赞开启时带 `likeCount` / `liked`） |
+| POST | `/api/comments/:id/like` | 评论点赞（公开、幂等） |
+| DELETE | `/api/comments/:id/like` | 取消评论点赞（公开、幂等） |
 | GET | `/api/verify-email/verify` | 验证邮箱（从邮件链接访问，返回 HTML 页面） |
 | GET | `/api/link-dormant/notice` | 休眠链接提醒页（从邮件链接访问，返回 HTML 页面） |
 | POST | `/api/link-dormant/confirm` | 确认休眠链接仍在使用（从邮件表单提交，返回 HTML 结果页） |
@@ -59,9 +61,9 @@
 | 200 | 请求成功 | 操作成功 |
 | 400 | 请求参数错误 | 缺少必填字段、格式不正确、字段超长、非法状态值、非法 IP/CIDR 等 |
 | 401 | 未授权 | 未携带 Token 或 Token 失效 |
-| 403 | 禁止访问 | 来源不在 `allow_origin` 白名单、IP 被封禁、IP/邮箱在黑名单中、登录失败次数过多 |
-| 404 | 资源不存在 | 资源不存在场景 |
-| 429 | 请求过于频繁 | 评论频率超过限制（同一 IP 60 秒一条，`admin_email` 不受限）、公开评论列表请求过于频繁 |
+| 403 | 禁止访问 | 来源不在 `allow_origin` 白名单、IP 被封禁、IP/邮箱在黑名单中、登录失败次数过多、评论点赞功能已关闭 |
+| 404 | 资源不存在 | 资源不存在场景（点赞接口：评论不存在或未通过审核） |
+| 429 | 请求过于频繁 | 评论频率超过限制（同一 IP 60 秒一条，`admin_email` 不受限）、公开评论列表请求过于频繁、评论点赞过于频繁（同一 IP 30 次 / 60 秒） |
 | 500 | 服务器内部错误 | 未捕获异常、数据库错误等 |
 | 503 | 服务不可用 | 健康检查发现数据库不可用（`GET /health`） |
 
@@ -271,6 +273,13 @@
 - `page`：查询页数（默认 1）
 - `limit`：每页的评论数量（默认 20，最大 50）
 - `nested`：评论是否使用嵌套结果返回（默认 true）
+- `sort`：排序方式，`oldest`（最早在前）/ `newest`（最新在前）。**缺省或非法值不报错**，
+  自动回落为后台设置 `comment_sort_order` 的生效值。排序规则三端一致：
+  - **根评论**：`oldest` → `pub_date ASC, id ASC`；`newest` → `pub_date DESC, id DESC`；
+  - **回复**（`nested=true`，逐层递归）：**永远** `pub_date ASC, id ASC`，保持对话顺序，不受根排序影响；
+  - **扁平模式**（`nested=false`）：整个列表按所选排序；
+  - **分页**作用于已排序结果的根评论（`nested`）/ 整表（`flat`）。
+  详细口径（含点赞 meta 与 `likeCount` / `liked` 下发条件）见 [comment_features.md](./comment_features.md) 第 2 节。
 
 > **限流**：同一 IP 每分钟最多请求 120 次，超出返回 `429`。
 > 客户端 IP 的判定方式见各后端 README 中的 `TRUST_PROXY` 说明。
@@ -280,6 +289,10 @@
 
 **响应（成功）**：
 `GET /api/comments?post_slug=...&nested=false`
+
+> 下面两份示例均按 `comment_likes_enabled = "true"` 展示：此时每条评论对象才带
+> `likeCount` / `liked`。点赞关闭时这两个字段**完全不下发**；`data` 顶层的三个
+> `comment_*` 字段无论开关如何都始终存在（均为字符串）。
 
 ```json
 {
@@ -297,7 +310,9 @@
         "pubDate": "2025-10-23T10:00:00Z",
         "parentId": null,
         "isBlogger": false,
-        "urlDormant": false
+        "urlDormant": false,
+        "likeCount": 3,
+        "liked": false
       }
     ],
     "pagination": {
@@ -319,7 +334,10 @@
     "verify_version": "2",
     "emoji_enabled": "true",
     "emoji_cdn_url": "https://open.motues.top/emoji/owo.json",
-    "emoji_cdn_urls": ["https://open.motues.top/emoji/owo.json"]
+    "emoji_cdn_urls": ["https://open.motues.top/emoji/owo.json"],
+    "comment_likes_enabled": "true",
+    "comment_sort_order": "oldest",
+    "comment_sort_switchable": "true"
   }
 }
 ```
@@ -341,6 +359,9 @@
         "contentHtml": "<p>写得真好！</p>",
         "pubDate": "2025-10-23T10:00:00Z",
         "isBlogger": true,
+        "urlDormant": false,
+        "likeCount": 3,
+        "liked": false,
         "replies": [
           {
             "id": 124,
@@ -352,6 +373,8 @@
             "pubDate": "2025-10-23T11:00:00Z",
             "isBlogger": false,
             "urlDormant": false,
+            "likeCount": 0,
+            "liked": false,
             "replies": []
           }
         ]
@@ -360,7 +383,7 @@
     "pagination": {
       "page": 1,
       "limit": 20,
-      "total": 1
+      "totalPage": 1
     },
     "blogger_badge_enabled": "true",
     "blogger_badge_text": "博主",
@@ -376,7 +399,10 @@
     "verify_version": "2",
     "emoji_enabled": "true",
     "emoji_cdn_url": "https://open.motues.top/emoji/owo.json",
-    "emoji_cdn_urls": ["https://open.motues.top/emoji/owo.json"]
+    "emoji_cdn_urls": ["https://open.motues.top/emoji/owo.json"],
+    "comment_likes_enabled": "true",
+    "comment_sort_order": "oldest",
+    "comment_sort_switchable": "true"
   }
 }
 ```
@@ -386,7 +412,7 @@
 ```json
 {
   "code": 400,
-  "message": "Invalid query parameters"
+  "message": "post_slug is required"
 }
 ```
 ---
@@ -402,6 +428,11 @@
 | `replies` | array | 子评论（仅嵌套结构 `nested=true` 有） |
 | `isBlogger` | boolean | 该评论者邮箱是否命中**管理员邮箱列表** |
 | `urlDormant` | boolean | **链接安全审查**：该评论的个人网址是否处于「休眠」。功能关闭、没有网址、无法判定、或该链接被管理员**人工确认**且未过期时恒为 `false`（见 [link_security.md](./link_security.md) 第 2 节） |
+| `likeCount` | number | **仅当 `comment_likes_enabled = "true"` 时下发**（关闭时该字段完全不存在）：该评论的点赞数，无点赞为 `0` |
+| `liked` | boolean | **仅当 `comment_likes_enabled = "true"` 时下发**：**当前请求者本人**（按客户端 IP 哈希识别，与点赞接口同口径）是否已赞 |
+
+> `likeCount` / `liked` 只在点赞总开关开启时出现；`nested=true` 时根评论与每层回复都带。
+> 该口径见 [comment_features.md](./comment_features.md) 第 2.4 节。
 
 > **读取这个接口有一个副作用**：当本页出现「刚进入休眠」的链接时，服务端会**异步**给评论者本人
 > 发一封提醒邮件（他可以确认仍在用或换新链接）。邮件不影响响应内容与时延，且同一次休眠只会提醒一次
@@ -409,7 +440,97 @@
 
 `data` 里与评论列表同级的元信息还包含：
 - `emoji_cdn_urls`（数组）/ `emoji_cdn_url`（= 第一个地址，兼容旧前端）；
-- `admin_email_hashes`（数组，仅管理员密钥开启时下发）/ `admin_email_hash`（= 通知邮箱的哈希，兼容旧前端）。
+- `admin_email_hashes`（数组，仅管理员密钥开启时下发）/ `admin_email_hash`（= 通知邮箱的哈希，兼容旧前端）；
+- `comment_likes_enabled` / `comment_sort_order` / `comment_sort_switchable`（**始终存在、均为字符串**）：
+  点赞开关生效值、**设置里的默认排序**（不是本次请求的 `sort`）、访客能否切换排序。
+  见 [comment_features.md](./comment_features.md) 第 2.3 节。
+
+---
+
+### 评论点赞（POST `/api/comments/:id/like`）
+
+> 公开、无鉴权。点赞是**幂等**操作：重复点赞返回 `200` 与最新状态，不会产生重复记录。
+
+**路径参数**：
+- `id`：评论 id（十进制正整数；`"01"` 视为 1，`0` / 负数 / 小数 / 非数字一律 `400`）
+
+**成功响应（HTTP 200）**：
+
+```json
+{
+  "code": 200,
+  "message": "Comment liked",
+  "data": {
+    "commentId": 12,
+    "likeCount": 3,
+    "liked": true
+  }
+}
+```
+
+- `likeCount` 是执行点赞后的**最新**总数，`liked` 恒为 `true`；
+- 访客身份 = `sha256_hex(原始客户端 IP 字符串)`，**每个 IP 对同一条评论只能投一票**；
+- **限流**：同一 IP **30 次 / 60 秒**（点赞与取消点赞共用同一个桶），超出返回 `429`；
+- 这两个点赞写接口**不做** `allow_origin` 来源校验（只限流）；
+- 详情见 [comment_features.md](./comment_features.md) 第 3 节。
+
+**失败响应**（按判定顺序：功能关闭 `403` → id 非法 `400` → 限流 `429` → 评论不存在/未过审 `404`）：
+
+```json
+{
+  "code": 403,
+  "message": "Comment likes are disabled"
+}
+```
+
+```json
+{
+  "code": 400,
+  "message": "Invalid comment id"
+}
+```
+
+```json
+{
+  "code": 429,
+  "message": "Too many requests. Please slow down."
+}
+```
+
+```json
+{
+  "code": 404,
+  "message": "Comment not found"
+}
+```
+
+> 评论不存在、或 `status` 不是 `approved`（`pending` / `rejected` / `deleted`）都按 `404` 处理。
+
+---
+
+### 取消评论点赞（DELETE `/api/comments/:id/like`）
+
+> 公开、无鉴权。**幂等**：重复取消返回 `200` 与最新状态，本来没点过赞也不报错。
+
+**路径参数**：
+- `id`：评论 id（同 `POST`，非正整数一律 `400`）
+
+**成功响应（HTTP 200）**：
+
+```json
+{
+  "code": 200,
+  "message": "Comment unliked",
+  "data": {
+    "commentId": 12,
+    "likeCount": 2,
+    "liked": false
+  }
+}
+```
+
+**失败响应**：与 `POST` 完全一致（同样的错误文案与优先级 `403` → `400` → `429` → `404`），
+示例见上一节。限流桶与 `POST` 共用（30 次 / 60 秒 / IP）。
 
 ---
 
@@ -835,11 +956,11 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
 
 **查询参数**：
 - `type`：按模块筛选（可选）
-  - `basic` — 基本设置（站点信息（含 API 地址）、评论审核（含邮箱验证）、博主标识、占位符）
+  - `basic` — 基本设置（站点信息（含 API 地址）、评论审核（含邮箱验证）、博主标识、占位符、评论区（点赞 / 排序））
   - `email` — 邮件通知（SMTP 配置、邮件模板、邮件记录；`email_verify_enabled` / `verify_base_url`
     仍随该组下发以兼容旧面板，新面板不再使用）
   - `security` — 安全设置（CORS、评论密钥、IP/邮箱黑名单）
-  - `account` — 账户信息（管理员名称）
+  - `account` — 账户信息（管理员名称、登录有效期 `admin_token_ttl_minutes`）
   - `emoji` — 表情设置（是否启用、OwO 格式的表情来源地址）
   - `avatar` — 头像设置（头像来源、自定义 URL 模板）
   - 不传则返回全部设置（向后兼容）；未知取值（含 `toString` 等原型链成员名）同样回退为全部设置
@@ -898,7 +1019,11 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
     "link_security_enabled": "false",
     "link_dormant_days": "30",
     "link_sync_enabled": "false",
-    "link_dormant_notice_enabled": "false"
+    "link_dormant_notice_enabled": "false",
+    "comment_likes_enabled": "false",
+    "comment_sort_order": "oldest",
+    "comment_sort_switchable": "true",
+    "admin_token_ttl_minutes": "60"
   }
 }
 ```
@@ -935,7 +1060,10 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
     "placeholder_name": "",
     "placeholder_email": "",
     "placeholder_content": "",
-    "placeholder_url": ""
+    "placeholder_url": "",
+    "comment_likes_enabled": "false",
+    "comment_sort_order": "oldest",
+    "comment_sort_switchable": "true"
   }
 }
 ```
@@ -989,7 +1117,8 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
   "code": 200,
   "message": "Settings fetched",
   "data": {
-    "admin_name": "momo"
+    "admin_name": "momo",
+    "admin_token_ttl_minutes": "60"
   }
 }
 ```
@@ -1057,6 +1186,14 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
   `{hash}` / `{email}` / `{author}` / `{qq}` 四个占位符；必须是 `http` / `https` 地址、不超过 500 码点、
   不含控制字符与未知占位符。选择 `custom` 时模板不能为空。读取路径对未知来源 / 空或非法模板
   **fail-open** 回落到内置默认源。完整口径见 [avatar.md](./avatar.md)。
+* `comment_likes_enabled` / `comment_sort_order` / `comment_sort_switchable`（`basic` 组）：
+  评论点赞总开关（默认 `"false"`，**fail-closed**：仅归一化后 `"true"` 开启）、
+  默认排序（默认 `"oldest"`，只接受 `"oldest"` / `"newest"`，未知值回落 `oldest`）、
+  是否允许访客自行切换排序（默认 `"true"`，**fail-open**：仅明确 `"false"` 关闭）。
+  口径见 [comment_features.md](./comment_features.md) 第 1 节。
+* `admin_token_ttl_minutes`（`account` 组）：管理员登录 token 有效期（分钟），默认 `"60"`，
+  只接受 **1–43200** 的十进制整数；读取时脏值回落 60、越界夹取到区间内。
+  口径见 [comment_features.md](./comment_features.md) 第 6 节。
 
 **响应（失败）**：
 ```json
@@ -1113,7 +1250,11 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
   "link_security_enabled": "true",
   "link_dormant_days": "30",
   "link_sync_enabled": "false",
-  "link_dormant_notice_enabled": "true"
+  "link_dormant_notice_enabled": "true",
+  "comment_likes_enabled": "true",
+  "comment_sort_order": "newest",
+  "comment_sort_switchable": "true",
+  "admin_token_ttl_minutes": "60"
 }
 ```
 
@@ -1158,6 +1299,15 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
 >   `link_sync_enabled` 与 `link_dormant_notice_enabled` **依赖 `verify_base_url`（API 地址）非空**：
 >   地址为空时 `PUT` 返回 `400`，运行时即使开关打开也不会发信（**不再依赖 `email_verify_enabled`**）。
 >   `link_sync_enabled` 另外仍要求评论者的邮箱存在已验证记录（`EmailVerification.verified = 1`）
+> - `comment_likes_enabled` / `comment_sort_switchable`：评论点赞总开关、访客能否自行切换排序。
+>   归一化（`trim` + 转小写）后只接受 `""` / `"true"` / `"false"`，否则整批 `400`，
+>   文案为 `<key> 只能是 true 或 false`；写入时存归一化后的值。
+>   `comment_likes_enabled` 默认 `"false"`（**fail-closed**），`comment_sort_switchable` 默认 `"true"`（**fail-open**）。
+> - `comment_sort_order`：评论默认排序，归一化后只接受 `""` / `"oldest"` / `"newest"`，
+>   否则 `400 comment_sort_order 只能是 oldest 或 newest`；未知值读取时回落 `oldest`。
+> - `admin_token_ttl_minutes`：管理员登录 token 有效期（分钟），只接受 **1–43200** 的十进制整数，
+>   否则 `400 admin_token_ttl_minutes 必须是 1-43200 之间的整数`；写入时存规范化十进制（`"060"` → `"60"`）。
+>   以上四个键的完整口径（含读取归一化与错误优先级）见 [comment_features.md](./comment_features.md) 第 1 节。
 
 > **邮件模板可用占位符**（三端一致：替换为 **HTML 转义后**的值，未匹配的 `{{...}}` 保持原样）：
 > - 回复模板：`{{toName}}` `{{replyAuthor}}` `{{postTitle}}` `{{parentComment}}` `{{replyContent}}` `{{postUrl}}`
@@ -1427,6 +1577,7 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
         "contentText": "写得真好！",
         "contentHtml": "<p>写得真好！</p>",
         "status": "approved",
+        "likeCount": 3
       }
     ],
     "pagination": {
@@ -1440,6 +1591,10 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
 
 > `avatar` 按头像来源配置（`avatar_source` / `avatar_custom_url`）生成，**不受 `avatar_enabled` 影响**：
 > 开关只约束访客可见的公开评论列表，管理面板需要它来识别评论者（见 [avatar.md](./avatar.md)）。
+>
+> `likeCount` 为评论点赞数：**无论点赞总开关是否开启都下发**（无点赞为 `0`），
+> 只对当页评论做一次聚合查询。见 [comment_features.md](./comment_features.md) 第 5 节。
+> 用户详情里的评论列表（`GET /admin/stats/users/comments`）**不含**该字段。
 
 **响应（失败）**：
 
@@ -2099,7 +2254,7 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
 
 > 导出系统设置，不含 `admin_password`/`comment_verify_secret`。
 >
-> **导出的是完整快照**：全部 50 个可写设置键都会出现在 `settings` 里。数据库里没有的键
+> **导出的是完整快照**：全部 54 个可写设置键都会出现在 `settings` 里。数据库里没有的键
 > （从没在面板保存过）按**生效默认值**补全 —— 例如表情的三个键即使从未保存过，
 > 也会以 `emoji_enabled: "true"`、`emoji_cdn_urls: ["https://open.motues.top/emoji/owo.json"]`
 > 出现在文件里，备份能看出实际生效的配置。默认值口径由
@@ -2153,7 +2308,11 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
       "link_dormant_days": "30",
       "link_sync_enabled": "false",
       "link_dormant_notice_enabled": "false",
-      "...": "其余键按默认值补全，共 50 个"
+      "comment_likes_enabled": "false",
+      "comment_sort_order": "oldest",
+      "comment_sort_switchable": "true",
+      "admin_token_ttl_minutes": "60",
+      "...": "其余键按默认值补全，共 54 个"
     }
   }
 }
