@@ -68,12 +68,38 @@
           <p class="text-xs text-gray-400">修改后需要重新登录</p>
         </div>
       </section>
+
+      <!-- 登录有效期（属于后端 account 组） -->
+      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-clock text-amber-500"></i> 登录安全
+        </h2>
+        <p class="text-sm text-gray-500 mb-4">
+          管理员登录 token 的有效期；到期后需要重新登录，不会滑动续期。
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">登录有效期（分钟）</label>
+            <input v-model.number="tokenTtlMinutes" type="number" min="1" max="43200" step="1"
+              data-test="admin-token-ttl"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent text-sm" />
+            <p class="text-xs text-gray-400 mt-1">默认 60 分钟，范围 1–43200（最长 30 天）</p>
+          </div>
+          <div class="flex items-center gap-3 md:pt-7">
+            <button @click="saveTokenTtl" :disabled="savingTtl" data-test="admin-token-ttl-save"
+              class="px-5 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50 transition-colors text-sm font-medium">
+              {{ savingTtl ? '保存中...' : '保存有效期' }}
+            </button>
+            <span v-if="ttlSaved" class="text-sm text-green-600 font-medium" data-test="admin-token-ttl-saved">已保存</span>
+          </div>
+        </div>
+      </section>
     </div>
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '../utils/request'
 import toast from '../utils/toast'
@@ -84,6 +110,15 @@ const apiUrl = ref(localStorage.getItem('apiUrl') || window.location.origin)
 const adminName = ref(localStorage.getItem('admin_name') || '')
 
 const changingPassword = ref(false)
+
+// 登录有效期（后端 account 组的 admin_token_ttl_minutes）：默认 60 分钟，范围 1–43200
+const DEFAULT_TOKEN_TTL_MINUTES = 60
+const TOKEN_TTL_MIN = 1
+const TOKEN_TTL_MAX = 43200
+const tokenTtlMinutes = ref(DEFAULT_TOKEN_TTL_MINUTES)
+const savingTtl = ref(false)
+const ttlSaved = ref(false)
+let ttlSavedTimer = null
 
 const form = reactive({
   admin_name: '',
@@ -130,15 +165,52 @@ const validateForm = () => {
   v.oldPassword = passwordForm.old_password ? 'valid' : ''
 }
 
+/** 后端脏值/越界值归一化：非法回落 60，越界夹取到 1–43200（与后端读取口径一致） */
+const normalizeTokenTtl = (value) => {
+  const parsed = parseInt(value, 10)
+  if (!Number.isFinite(parsed)) return DEFAULT_TOKEN_TTL_MINUTES
+  return Math.min(TOKEN_TTL_MAX, Math.max(TOKEN_TTL_MIN, parsed))
+}
+
 onMounted(async () => {
   try {
     const res = await request.get('/admin/settings', { params: { type: 'account' } })
     if (res.code === 200 && res.data) {
       form.admin_name = res.data.admin_name || ''
+      tokenTtlMinutes.value = normalizeTokenTtl(res.data.admin_token_ttl_minutes)
     }
   } catch (e) {
     console.error('Failed to load settings:', e)
   }
+})
+
+/** 保存登录有效期：只提交这一个键，避免覆盖账户组里的其它设置 */
+const saveTokenTtl = async () => {
+  const parsed = parseInt(tokenTtlMinutes.value, 10)
+  if (!Number.isFinite(parsed) || parsed < TOKEN_TTL_MIN || parsed > TOKEN_TTL_MAX) {
+    toast.warning('登录有效期必须是 1-43200 之间的整数')
+    return
+  }
+  tokenTtlMinutes.value = parsed
+  savingTtl.value = true
+  ttlSaved.value = false
+  try {
+    const res = await request.put('/admin/settings', { admin_token_ttl_minutes: String(parsed) })
+    if (res.code === 200) {
+      toast.success('登录有效期已保存')
+      ttlSaved.value = true
+      clearTimeout(ttlSavedTimer)
+      ttlSavedTimer = setTimeout(() => { ttlSaved.value = false }, 3000)
+    }
+  } catch (e) {
+    toast.error(e.message || '登录有效期保存失败')
+  } finally {
+    savingTtl.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  clearTimeout(ttlSavedTimer)
 })
 
 const changePassword = async () => {

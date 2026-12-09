@@ -361,13 +361,38 @@ describe('CommentList - 批量审核勾选', () => {
 	});
 });
 
+describe('CommentList - 点赞数列', () => {
+	it('桌面表格展示后端下发的 likeCount', () => {
+		const wrapper = mountList({ data: [makeComment({ likeCount: 7 })] });
+		const cell = wrapper.get('tbody [data-test="comment-like-count"]');
+		expect(cell.text()).toContain('7');
+		expect(cell.attributes('title')).toContain('7');
+	});
+
+	it('缺少 likeCount 时按 0 展示', () => {
+		const wrapper = mountList({ data: [makeComment()] });
+		expect(wrapper.get('tbody [data-test="comment-like-count"]').text()).toContain('0');
+	});
+
+	it('likeCount 为脏值时按 0 展示', () => {
+		const wrapper = mountList({ data: [makeComment({ likeCount: 'abc' })] });
+		expect(wrapper.get('tbody [data-test="comment-like-count"]').text()).toContain('0');
+	});
+
+	it('移动端卡片同样展示点赞数', () => {
+		const wrapper = mountList({ data: [makeComment({ likeCount: 3 })] });
+		expect(wrapper.get('[data-test="comment-like-count-mobile"]').text()).toContain('3');
+	});
+});
+
 describe('CommentList - 来源文章列', () => {
-	it('表头在「评论内容」与「状态」之间新增「来源文章」', () => {
+	it('表头在「评论内容」与「来源文章」之间新增「点赞数」', () => {
 		const wrapper = mountList({ data: [makeComment()] });
 		expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual([
 			'',
 			'作者',
 			'评论内容',
+			'点赞数',
 			'来源文章',
 			'状态',
 			'管理',

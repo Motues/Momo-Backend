@@ -209,6 +209,58 @@
         </div>
       </section>
 
+      <!-- 评论点赞 -->
+      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-heart text-blue-500"></i> 评论点赞
+        </h2>
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm font-medium text-gray-700">启用评论点赞</p>
+            <p class="text-xs text-gray-400 mt-1">开启后访客可以给评论点赞，公开列表会下发点赞数；关闭时接口直接拒绝点赞</p>
+          </div>
+          <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+            <input type="checkbox" v-model="form.comment_likes_enabled" class="sr-only peer"
+              true-value="true" false-value="false" data-test="comment-likes-enabled">
+            <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+            <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-likes-state">
+              {{ form.comment_likes_enabled === 'true' ? '已开启' : '已关闭' }}
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 评论排序 -->
+      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-arrow-down-wide-short text-blue-500"></i> 评论排序
+        </h2>
+        <div class="space-y-5">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">默认排序</label>
+            <SelectMenu v-model="form.comment_sort_order" class="w-full" accent="blue" title="评论默认排序"
+              :options="commentSortOptions" data-test="comment-sort-order" />
+            <p class="text-xs text-gray-400 mt-1">
+              访客访问评论列表未指定排序时使用该默认值；回复楼层始终按时间正序展示
+            </p>
+          </div>
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-sm font-medium text-gray-700">允许访客切换排序</p>
+              <p class="text-xs text-gray-400 mt-1">关闭后前台只按默认排序展示，不显示「最新 | 最早」切换按钮</p>
+            </div>
+            <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+              <input type="checkbox" v-model="form.comment_sort_switchable" class="sr-only peer"
+                true-value="true" false-value="false" data-test="comment-sort-switchable">
+              <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-sort-switchable-state">
+                {{ form.comment_sort_switchable === 'false' ? '已关闭' : '已开启' }}
+              </span>
+            </label>
+          </div>
+        </div>
+      </section>
+
       <!-- 博主标识 -->
       <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
@@ -349,7 +401,18 @@ const form = reactive({
   placeholder_email: '',
   placeholder_content: '',
   placeholder_url: '',
+  // 评论区：点赞 fail-closed（只有 true 才是开）、默认排序 oldest|newest、
+  // 允许访客切换排序 fail-open（只有明确 false 才关）
+  comment_likes_enabled: 'false',
+  comment_sort_order: 'oldest',
+  comment_sort_switchable: 'true',
 })
+
+/** 评论默认排序选项（与后端 comment_sort_order 的取值/文案一一对应） */
+const commentSortOptions = [
+  { label: '最早在前', value: 'oldest' },
+  { label: '最新在前', value: 'newest' },
+]
 
 // 敏感关键词单独用数组维护，保存时序列化为 JSON 字符串（与 ip_blacklist 的处理一致）
 const spamKeywords = ref([])
@@ -463,6 +526,10 @@ const loadSettings = async () => {
       Object.assign(form, rest)
       // 开关只接受 true/false；空串/脏值一律按关闭展示（与后端 fail-closed 一致）
       if (form.email_verify_enabled !== 'true') form.email_verify_enabled = 'false'
+      // 评论区口径与后端一致：点赞 fail-closed；排序未知值回落 oldest；访客切换 fail-open
+      if (form.comment_likes_enabled !== 'true') form.comment_likes_enabled = 'false'
+      if (form.comment_sort_order !== 'newest') form.comment_sort_order = 'oldest'
+      if (form.comment_sort_switchable !== 'false') form.comment_sort_switchable = 'true'
       // 规则阈值：未配置时显示后端默认值（全部为 0 = 不启用），避免「页面显示空」而实际仍在按默认值拦截
       if (res.data.comment_spam_max_links === undefined) form.comment_spam_max_links = '0'
       if (res.data.comment_spam_min_length === undefined) form.comment_spam_min_length = '0'
@@ -541,6 +608,10 @@ const saveSettings = async () => {
       verify_base_url: baseUrl,
       // 邮箱验证开关只提交归一化后的 "true" / "false"
       email_verify_enabled: form.email_verify_enabled === 'true' ? 'true' : 'false',
+      // 评论区三项同样只提交归一化后的取值（后端会再校验一次）
+      comment_likes_enabled: form.comment_likes_enabled === 'true' ? 'true' : 'false',
+      comment_sort_order: form.comment_sort_order === 'newest' ? 'newest' : 'oldest',
+      comment_sort_switchable: form.comment_sort_switchable === 'false' ? 'false' : 'true',
       // 阈值归一化：后端也会校验，这里先夹取并转成字符串
       comment_spam_max_links: normalizeNumber(form.comment_spam_max_links, 0, 50),
       comment_spam_min_length: normalizeNumber(form.comment_spam_min_length, 0, 2000),

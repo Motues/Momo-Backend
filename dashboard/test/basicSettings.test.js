@@ -27,6 +27,9 @@ const DEFAULT_FORM = {
 	comment_spam_min_length: '0',
 	comment_spam_duplicate_window: '0',
 	comment_spam_keywords: '[]',
+	comment_likes_enabled: 'false',
+	comment_sort_order: 'oldest',
+	comment_sort_switchable: 'true',
 	blogger_badge_enabled: 'false',
 	blogger_badge_text: '',
 	placeholder_name: '',
@@ -196,7 +199,7 @@ describe('BasicSettings - 开关与条件渲染', () => {
 
 	it('开启博主标签后出现自定义标签输入框', async () => {
 		await mountSettings();
-		await switchToggle(2, true);
+		await switchToggle(4, true);
 		expect(wrapper.vm.form.blogger_badge_enabled).toBe('true');
 		expect(wrapper.find('input[placeholder="例如：博主"]').exists()).toBe(true);
 		expect(wrapper.text()).toContain('已启用');
@@ -204,8 +207,8 @@ describe('BasicSettings - 开关与条件渲染', () => {
 
 	it('关闭博主标签后输入框再次隐藏', async () => {
 		await mountSettings();
-		await switchToggle(2, true);
-		await switchToggle(2, false);
+		await switchToggle(4, true);
+		await switchToggle(4, false);
 		expect(wrapper.find('input[placeholder="例如：博主"]').exists()).toBe(false);
 	});
 });
@@ -762,6 +765,120 @@ describe('BasicSettings - 管理员评论密钥', () => {
 		expect(wrapper.text()).toContain('已禁用');
 		await keySwitch().setValue(true);
 		expect(wrapper.text()).toContain('已启用');
+	});
+});
+
+describe('BasicSettings - 评论点赞与评论排序', () => {
+	const likesSwitch = () => wrapper.get('[data-test="comment-likes-enabled"]');
+	const likesState = () => wrapper.get('[data-test="comment-likes-state"]');
+	const switchableSwitch = () => wrapper.get('[data-test="comment-sort-switchable"]');
+	const switchableState = () => wrapper.get('[data-test="comment-sort-switchable-state"]');
+	const sortTrigger = () => wrapper.get('[data-test="comment-sort-order"] button');
+	const sectionByTitle = (title) => wrapper
+		.findAll('section')
+		.find((section) => section.find('h2').exists() && section.find('h2').text().includes(title));
+
+	it('未配置时默认：点赞关闭、排序 oldest、允许访客切换（fail-open）', async () => {
+		await mountSettings({ code: 200, data: {} });
+		expect(wrapper.vm.form.comment_likes_enabled).toBe('false');
+		expect(wrapper.vm.form.comment_sort_order).toBe('oldest');
+		expect(wrapper.vm.form.comment_sort_switchable).toBe('true');
+		expect(likesState().text()).toBe('已关闭');
+		expect(switchableState().text()).toBe('已开启');
+	});
+
+	it('渲染「评论点赞」「评论排序」两个独立区块', async () => {
+		await mountSettings();
+		const likesSection = sectionByTitle('评论点赞');
+		const sortSection = sectionByTitle('评论排序');
+
+		expect(likesSection).toBeTruthy();
+		expect(sortSection).toBeTruthy();
+		expect(likesSection.find('h2').text()).toContain('评论点赞');
+		expect(sortSection.find('h2').text()).toContain('评论排序');
+		// 原来的合并卡片不再存在
+		expect(wrapper.findAll('section h2').map((heading) => heading.text())).not.toContain('评论区');
+		expect(sortTrigger().text()).toContain('最早在前');
+	});
+
+	it('点赞开关只在「评论点赞」区块', async () => {
+		await mountSettings();
+		const likesSection = sectionByTitle('评论点赞');
+		const sortSection = sectionByTitle('评论排序');
+
+		expect(likesSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(true);
+		expect(likesSection.find('[data-test="comment-likes-state"]').exists()).toBe(true);
+		expect(likesSection.find('i.fa-heart').exists()).toBe(true);
+		expect(likesSection.find('[data-test="comment-sort-order"]').exists()).toBe(false);
+		expect(likesSection.find('[data-test="comment-sort-switchable"]').exists()).toBe(false);
+		expect(sortSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(false);
+	});
+
+	it('默认排序与「允许访客切换排序」只在「评论排序」区块', async () => {
+		await mountSettings();
+		const likesSection = sectionByTitle('评论点赞');
+		const sortSection = sectionByTitle('评论排序');
+
+		expect(sortSection.find('[data-test="comment-sort-order"]').exists()).toBe(true);
+		expect(sortSection.find('i.fa-arrow-down-wide-short').exists()).toBe(true);
+		expect(sortSection.find('[data-test="comment-sort-switchable"]').exists()).toBe(true);
+		expect(sortSection.find('[data-test="comment-sort-switchable-state"]').exists()).toBe(true);
+		expect(likesSection.find('[data-test="comment-sort-order"]').exists()).toBe(false);
+		expect(sortSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(false);
+	});
+
+	it('加载脏值按后端口径归一化（点赞 fail-closed / 排序回落 oldest / 切换 fail-open）', async () => {
+		await mountSettings({
+			code: 200,
+			data: { comment_likes_enabled: 'yes', comment_sort_order: 'sideways', comment_sort_switchable: '' },
+		});
+		expect(wrapper.vm.form.comment_likes_enabled).toBe('false');
+		expect(wrapper.vm.form.comment_sort_order).toBe('oldest');
+		expect(wrapper.vm.form.comment_sort_switchable).toBe('true');
+	});
+
+	it('加载已保存的评论区设置', async () => {
+		await mountSettings({
+			code: 200,
+			data: { comment_likes_enabled: 'true', comment_sort_order: 'newest', comment_sort_switchable: 'false' },
+		});
+		expect(wrapper.vm.form.comment_likes_enabled).toBe('true');
+		expect(wrapper.vm.form.comment_sort_order).toBe('newest');
+		expect(wrapper.vm.form.comment_sort_switchable).toBe('false');
+		expect(likesState().text()).toBe('已开启');
+		expect(switchableState().text()).toBe('已关闭');
+		expect(sortTrigger().text()).toContain('最新在前');
+	});
+
+	it('切换点赞开关会标记未保存，保存时提交 true', async () => {
+		await mountSettings();
+		await likesSwitch().setValue(true);
+		expect(wrapper.vm.form.comment_likes_enabled).toBe('true');
+		expect(wrapper.vm.isDirty).toBe(true);
+
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls[0][1].comment_likes_enabled).toBe('true');
+	});
+
+	it('默认排序切到最新在前并提交', async () => {
+		await mountSettings();
+		await pickSelectOption(wrapper, '最新在前', '[data-test="comment-sort-order"] [role="combobox"]');
+		expect(wrapper.vm.form.comment_sort_order).toBe('newest');
+
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls[0][1].comment_sort_order).toBe('newest');
+	});
+
+	it('关闭「允许访客切换排序」后提交 false', async () => {
+		await mountSettings();
+		await switchableSwitch().setValue(false);
+		expect(switchableState().text()).toBe('已关闭');
+
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls[0][1].comment_sort_switchable).toBe('false');
 	});
 });
 

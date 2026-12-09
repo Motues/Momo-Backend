@@ -37,6 +37,10 @@
               <span class="flex shrink-0 items-center">
                 <i class="fa-regular fa-clock mr-1"></i>{{ formatDate(item.pubDate) }}
               </span>
+              <span class="flex shrink-0 items-center" data-test="comment-like-count-mobile"
+                :title="`点赞 ${likeCount(item)} 次`">
+                <i class="fa-solid fa-heart mr-1"></i>{{ likeCount(item) }}
+              </span>
               <span v-if="item.postSlug" data-test="comment-post-slug" :title="item.postSlug"
                 class="flex min-w-0 items-center truncate">
                 <a :href="`/comments?slug=${encodeURIComponent(item.postSlug)}`"
@@ -84,6 +88,7 @@
             </th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">作者</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">评论内容</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">点赞数</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">来源文章</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">状态</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-right text-gray-500">管理</th>
@@ -118,6 +123,12 @@
                   <span>{{ formatDate(item.pubDate) }}</span>
                 </div>
               </div>
+            </td>
+            <td class="px-6 py-4">
+              <span class="inline-flex items-center gap-1 text-xs text-gray-500 tabular-nums"
+                data-test="comment-like-count" :title="`点赞 ${likeCount(item)} 次`">
+                <i class="fa-solid fa-heart"></i>{{ likeCount(item) }}
+              </span>
             </td>
             <td class="px-6 py-4">
               <a v-if="item.postSlug" data-test="comment-post-slug"
@@ -253,6 +264,12 @@ const closeModal = () => {
 }
 
 const formatDate = (str) => new Date(str).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+/** 点赞数：后端管理端列表始终下发 likeCount（未开启点赞时为 0），脏值按 0 展示 */
+const likeCount = (item) => {
+  const value = Number(item?.likeCount)
+  return Number.isFinite(value) && value > 0 ? value : 0
+};
 
 /** 昵称链接：与用户列表「查看评论」共用 /user-comments 页面 */
 const userCommentsHref = (item) =>
