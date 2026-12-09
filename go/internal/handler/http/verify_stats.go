@@ -16,7 +16,7 @@ import (
  *
  * 与 Node（nodejs/src/api/admin/verifyOverview.ts、verifyRecords.ts）/
  * Worker（worker/src/api/admin/verifyOverview.ts、verifyRecords.ts）的
- * 参数语义与响应结构完全一致，见 doc/api.md。
+ * 参数语义与响应结构完全一致，见 doc/api/admin-insights.md。
  */
 
 // parseQueryIntJS 复刻 JS `parseInt(raw, 10)` 的语义：取**数字前缀**，忽略尾随垃圾。

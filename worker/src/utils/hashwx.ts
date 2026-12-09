@@ -9,7 +9,7 @@ import { toHex } from "./verifyCrypto";
  * 函数内部包含大量分支与 16KB 未对齐 scratchpad 访问，GPU 相对 CPU 的吞吐优势
  * 从 SHA-256 的约 150 倍降到约 2 倍。
  *
- * 协议口径（三端与前端必须逐字节一致，见 doc/api.md）：
+ * 协议口径（三端与前端必须逐字节一致，见 doc/api/public-verify.md）：
  *   target = U64_MAX / d
  *   seed(i, block) = SHA256(C(32字节) ‖ u8le(i) ‖ u64le(block))
  *   找到 nonce 使 hash(seed(i, nonce / n), nonce) <= target

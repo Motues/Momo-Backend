@@ -155,7 +155,7 @@ describe("utils/email — 已配置 SMTP（本地假服务器）", () => {
     });
 
     const body = decodeMessage(smtp.messages[0]);
-    // 与 doc/api.md 的模板占位符约定一致：替换为 HTML 转义后的值
+    // 与 doc/api/admin-settings.md 的模板占位符约定一致：替换为 HTML 转义后的值
     expect(body).toBe(
       "T: &lt;img src=x onerror=alert(1)&gt;|标题 &lt;b&gt;x&lt;/b&gt;|https://example.com?a=1&amp;b=2"
     );

@@ -15,7 +15,7 @@
  * `emoji_cdn_url` → 内置默认源」。所以缺 `emoji_cdn_urls` 时导出**解析后的生效列表**，
  * 直接写默认源会把旧的单地址覆盖掉（导入时列表优先）。
  *
- * 导入端不变：仍只写文件里出现的键（`doc/api.md`「导入系统设置」）。
+ * 导入端不变：仍只写文件里出现的键（`doc/api/admin-data.md`「导入系统设置」）。
  */
 import { DEFAULT_EMOJI_CDN_URL, resolveEmojiConfigs } from "./emoji";
 

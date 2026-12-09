@@ -10,7 +10,7 @@ import { getVerifyOverview } from "../../orm/verifyRecordService";
  *  - days：统计窗口天数。默认 30；`all` 或 `0` 表示最近 12 个月（按月分桶）；上限 365
  *  - offset：窗口向前平移的整窗个数（对齐界面上的左右箭头），默认 0，上限 120
  *
- * 三端（Node / Go / Worker）的参数语义与响应结构完全一致，见 doc/api.md。
+ * 三端（Node / Go / Worker）的参数语义与响应结构完全一致，见 doc/api/admin-insights.md。
  */
 export default async (c: Context): Promise<Response> => {
   const authHeader = c.req.header("Authorization") || "";

@@ -7,7 +7,7 @@ import LogService from "../utils/log";
  * 评论无感验证（人机验证）的认证记录服务。
  *
  * 三端（Node / Go / Worker）的表结构、写入时机与统计口径必须完全一致，
- * 详见 doc/data_table.md（VerifyRecord 表）与 doc/api.md（/admin/verify/*）。
+ * 详见 doc/data_table.md（VerifyRecord 表）与 doc/api/admin-insights.md（/admin/verify/*）。
  *
  * 设计要点：
  *  - 写入是**尽力而为**：任何异常都只写日志，绝不影响验证结果本身；

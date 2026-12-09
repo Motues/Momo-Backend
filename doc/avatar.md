@@ -18,7 +18,7 @@
 `/admin/stats/users/comments`）里。**管理接口的 `avatar` 不受 `avatar_enabled` 影响**：
 开关只约束访客可见的公开列表，后台需要它来识别评论者，因此始终按 `avatar_source` /
 `avatar_custom_url` 生成（关闭头像时也不会把 340 字符的内联 SVG 塞进每一行）。
-公开响应仍然不会下发 `email` 本身（见 `doc/api.md`）。
+公开响应仍然不会下发 `email` 本身（见 `doc/api/public-comments.md`）。
 
 ## 2. 设置键
 

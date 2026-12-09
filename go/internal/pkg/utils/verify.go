@@ -20,7 +20,7 @@ import (
 /*
 评论区「无感验证」（Turnstile 风格）— Go 实现 · 协议 v2
 
-v2 与 v1 的区别（破坏性，见 doc/api.md 的「版本与兼容性」）：
+v2 与 v1 的区别（破坏性，见 doc/api/public-verify.md 的「版本与兼容性」）：
   - 第一层工作量证明由 SHA-256 前导零比特换成 HashWX（抗 GPU 吞吐，见 utils/hashwx.go）
   - 难度语义由「前导 0 比特数」变为「总期望哈希次数」，旧值自动按 2^值 迁移
   - 答案由单个 nonce 变为 nonces 数组（默认 4 个子挑战，压平解题耗时长尾）

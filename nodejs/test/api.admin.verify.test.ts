@@ -386,7 +386,7 @@ describe("GET /admin/verify/overview", () => {
     expect(blank.data.range.days).toBe(30);
     expect(blank.data.trend).toHaveLength(30);
 
-    // 负数按非法值回退 30（而不是被夹成 0=「全部」，见 doc/api.md 与 Go/Worker）
+    // 负数按非法值回退 30（而不是被夹成 0=「全部」，见 doc/api/admin-settings.md 与 Go/Worker）
     const negative = await json(await api("/admin/verify/overview?days=-5", { token }));
     expect(negative.data.range.days).toBe(30);
     expect(negative.data.range.bucket).toBe("day");

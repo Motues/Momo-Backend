@@ -25,7 +25,7 @@ Worker 里把 /api/comments 转发到别人的后端」这种用法完全绕开 
 
 同一份口径还被无感验证复用：comment_verify_domain_enabled 开启时，挑战签发、
 答案兑换与评论提交三处都要求来源命中白名单（CheckDomainLock），并把来源哈希签进
-挑战与票据，见 doc/api.md 的「来源域名绑定」。差别只有一处：白名单不可用时
+挑战与票据，见 doc/api/public-verify.md 的「来源域名绑定」。差别只有一处：白名单不可用时
 普通来源校验会 skip，而域名绑定 **fail-closed**。
 */
 

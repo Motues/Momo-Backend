@@ -14,7 +14,7 @@ import { listVerifyRecords } from '../../utils/verifyRecord';
  *  - slug：文章标识精确匹配
  *  - days：时间窗口天数，默认 30；`all` 或 `0` 表示全部历史
  *
- * 三端（Node / Go / Worker）的参数语义与响应结构完全一致，见 doc/api.md。
+ * 三端（Node / Go / Worker）的参数语义与响应结构完全一致，见 doc/api/admin-insights.md。
  */
 export const verifyRecords = async (c: Context<{ Bindings: Bindings }>) => {
   const rawDays = (c.req.query('days') || '30').trim().toLowerCase();

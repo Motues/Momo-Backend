@@ -33,7 +33,7 @@ import {
  * v2 之上的向后兼容扩展（非破坏性）：
  * - `comment_verify_domain_enabled` 开启时，挑战与票据载荷**末尾追加** `org`（来源域名哈希），
  *   由 `checkVerifyDomain` / `checkDomainLock` 判定来源；关闭时该字段整个缺席，形状与旧版一致。
- *   详见 utils/origin.ts 与 doc/api.md 的「来源域名绑定」。
+ *   详见 utils/origin.ts 与 doc/api/public-verify.md 的「来源域名绑定」。
  */
 
 /** 协议版本，供前端判断前后端是否配套 */

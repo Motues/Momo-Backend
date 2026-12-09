@@ -12,7 +12,7 @@ import "encoding/json"
 // `emoji_cdn_url` → 内置默认源」。所以缺 `emoji_cdn_urls` 时导出**解析后的生效列表**，
 // 直接写默认源会把旧的单地址覆盖掉（导入时列表优先）。
 //
-// 导入端不变：仍只写文件里出现的键（见 doc/api.md）。
+// 导入端不变：仍只写文件里出现的键（见 doc/api/admin-data.md）。
 
 // SettingsExportSensitiveKeys 导出时置空的敏感键（与向量文件的 sensitiveBlanked 一致）。
 var SettingsExportSensitiveKeys = []string{

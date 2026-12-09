@@ -1,7 +1,7 @@
 /**
  * API 地址（`verify_base_url`）与邮箱验证开关（`email_verify_enabled`）的写入口径。
  *
- * 与 Node / Go 三端逐条一致（唯一事实来源：`doc/api.md`）：
+ * 与 Node / Go 三端逐条一致（唯一事实来源：`doc/api/admin-settings.md`）：
  *   - 空串允许（表示未配置）；
  *   - 非空必须是 `http(s)://` 开头的绝对地址，不能带 query / hash / 用户名密码；
  *   - 写入时去首尾空格与末尾 `/`。

@@ -240,7 +240,7 @@ Worker `worker/test/unit/vectors.avatar-v1.test.ts`；接口层由公开评论�
 - 表情是唯一的**跨键回落**：`emoji_cdn_urls` 为空时生效的是「旧单地址键 `emoji_cdn_url` → 内置默认源」，
   所以缺 `emoji_cdn_urls` 时导出解析后的生效列表，避免导入时把旧单地址覆盖掉。
 
-导入端不变：仍只写文件里出现的键。口径说明另见 [`doc/api.md`](../api.md) 的「导出系统设置」。
+导入端不变：仍只写文件里出现的键。口径说明另见 [`doc/api/admin-data.md`](../api/admin-data.md) 的「导出系统设置」。
 
 > 这份 fixture **手工维护**（没有生成脚本）：默认值就是各端读取路径的实际默认行为，
 > 新增 / 调整设置键时必须同时改这里与 Node `utils/settingsExport.ts`、
@@ -254,7 +254,7 @@ Worker `worker/test/unit/vectors.settings-export-v1.test.ts`；接口层由
 
 ## 重新生成
 
-**只有在有意修改协议时才需要重新生成**，并且必须同步更新所有语言的测试与 `doc/api.md`：
+**只有在有意修改协议时才需要重新生成**，并且必须同步更新所有语言的测试与 `doc/api/` 下对应分类文档：
 
 ```bash
 cd nodejs
