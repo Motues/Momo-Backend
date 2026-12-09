@@ -20,6 +20,9 @@ export interface Translation {
         submitFailed: string;
         verificationRequired: string;
         fillRequired: string;
+        nameRequired: string;
+        emailRequired: string;
+        contentRequired: string;
         confirmDelete: string;
         delete: string;
         deleteSuccess: string;
@@ -63,5 +66,16 @@ export interface Translation {
         emojiRefresh: string;
         emojiClose: string;
         linkDormantTip: string;
+        invalidEmail: string;
+        emailTooLong: string;
+        nameTooLong: string;
+        invalidUrl: string;
+        urlTooLong: string;
+        like: string;
+        liked: string;
+        likeFailed: string;
+        sortLabel: string;
+        sortNewest: string;
+        sortOldest: string;
     },
 }

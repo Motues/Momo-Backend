@@ -98,7 +98,7 @@ describe('Comments —— 初始加载', () => {
 		renderComments({ postSlug: '/posts/中文 slug' });
 		await waitFor(() => expect(fetch.calls.length).toBe(1));
 		expect(fetch.calls[0].url).toBe(
-			`${API_URL}/api/comments?post_slug=${encodeURIComponent('/posts/中文 slug')}&nested=true&page=1&limit=20`
+			`${API_URL}/api/comments?post_slug=${encodeURIComponent('/posts/中文 slug')}&nested=true&page=1&limit=20&sort=oldest`
 		);
 		expect(fetch.calls[0].method).toBe('GET');
 	});
@@ -293,7 +293,10 @@ describe('Comments —— 加载更多', () => {
 	});
 
 	it('到达最后一页后按钮消失', async () => {
-		fetchMock(async () => jsonResponse({ data: { comments: [makeComment()], pagination: { totalPage: 2 } } }));
+		fetchMock(async (url) => {
+			const page = Number(new URL(url).searchParams.get('page'));
+			return jsonResponse({ data: { comments: [makeComment({ id: page })], pagination: { totalPage: 2 } } });
+		});
 		const { container } = renderComments();
 		await waitFor(() => expect(container.textContent).toContain('加载更多'));
 		await fireEvent.click(findButton(container, '加载更多'));
@@ -486,7 +489,7 @@ describe('Comments —— 后端下发的展示配置', () => {
 		expect(container.querySelector('[data-test="emoji-trigger"]')).toBeNull();
 		// 只请求了评论列表：既没有第三方 owo.json，也没有本站 /api/emoji
 		expect(fetch.calls.map((c) => c.url)).toEqual([
-			`${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20`,
+			`${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20&sort=oldest`,
 		]);
 
 		// 回复框同样不渲染表情按钮
@@ -539,7 +542,7 @@ describe('Comments —— 后端下发的展示配置', () => {
 	it('emoji_cdn_urls 多来源原样传给面板：首屏零请求，打开面板时按顺序并发拉取', async () => {
 		const cdnA = 'https://a.example.com/owo.json';
 		const cdnB = 'https://b.example.com/owo.json';
-		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20`;
+		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20&sort=oldest`;
 		const fetch = fetchMock(async (url) => {
 			if (url === listUrl) return jsonResponse(listBody([], { emoji_cdn_urls: [cdnA, cdnB] }));
 			return jsonResponse({ 标签: { type: 'emoticon', container: [{ icon: 'OωO' }] } });
@@ -556,7 +559,7 @@ describe('Comments —— 后端下发的展示配置', () => {
 
 	it('emoji_cdn_urls 的脏项（非字符串/空白）被丢弃并 trim', async () => {
 		const cdnA = 'https://a.example.com/owo.json';
-		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20`;
+		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20&sort=oldest`;
 		const fetch = fetchMock(async (url) => {
 			if (url === listUrl) {
 				return jsonResponse(
@@ -574,7 +577,7 @@ describe('Comments —— 后端下发的展示配置', () => {
 	});
 
 	it('emoji_cdn_urls 全是空项时同样回落到旧的单地址', async () => {
-		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20`;
+		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20&sort=oldest`;
 		const fetch = fetchMock(async (url) => {
 			if (url === listUrl) {
 				return jsonResponse(
@@ -641,7 +644,7 @@ describe('Comments —— 后端下发的展示配置', () => {
 		await waitFor(() => expect(container.querySelector('img.momo-emoji')).toBeTruthy());
 		expect(container.querySelector('img.momo-emoji').getAttribute('src')).toBe(png);
 		expect(fetch.calls.map((call) => call.url)).toEqual([
-			`${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20`,
+			`${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20&sort=oldest`,
 			cdn,
 		]);
 
@@ -667,7 +670,7 @@ describe('Comments —— 后端下发的展示配置', () => {
 		const cdn = 'https://cdn.example.com/owo.json';
 		const oldPng = 'https://cdn.example.com/emoji/old-doge.png';
 		const newPng = 'https://cdn.example.com/emoji/new-doge.png';
-		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20`;
+		const listUrl = `${API_URL}/api/comments?post_slug=${encodeURIComponent(POST_SLUG)}&nested=true&page=1&limit=20&sort=oldest`;
 		localStorage.setItem(
 			`${EMOJI_CACHE_PREFIX}${JSON.stringify([cdn])}`,
 			JSON.stringify({
@@ -804,35 +807,61 @@ describe('Comments —— 提交评论', () => {
 		expect(alertSpy.mock.calls[0][0]).toBe('提交成功 邮箱需要认证，请查收验证邮件');
 	});
 
-	it('缺少昵称/邮箱/内容时不发请求并提示', async () => {
-		const alertSpy = stubAlert();
+	it('缺少昵称/邮箱/内容时只在内容区下方展示一条内联错误、不发请求、聚焦第一个非法字段', async () => {
 		const fetch = fetchMock(async () => jsonResponse(listBody([])));
 		const { container } = renderComments();
 		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
 
 		await fireEvent.submit(mainForm(container));
-		expect(alertSpy).toHaveBeenCalledWith('请填写昵称、邮箱和评论内容');
+		// 多个必填项同时为空：只在内容输入区下方保留一条提示，文案取 author（第一个非法字段）
+		const alerts = [...mainForm(container).querySelectorAll('[role="alert"]')];
+		expect(alerts.map((el) => el.textContent.trim())).toEqual(['请填写昵称']);
+		expect(container.querySelector('#comment-form-error')?.getAttribute('role')).toBe('alert');
+		// 昵称/邮箱/网址输入框不再各自渲染 <p>，只保留红边框与 aria-invalid
+		expect(container.querySelector('#author-error')).toBeNull();
+		expect(container.querySelector('#email-error')).toBeNull();
+		expect(container.querySelector('#url-error')).toBeNull();
+		expect(container.querySelector('#author').getAttribute('aria-invalid')).toBe('true');
+		expect(container.querySelector('#author').className).toContain('border-red-500');
+		expect(container.querySelector('#author').getAttribute('aria-describedby')).toBe('comment-form-error');
+		expect(container.querySelector('#email').getAttribute('aria-describedby')).toBe('comment-form-error');
+		expect(container.querySelector('textarea').getAttribute('aria-describedby')).toBe('comment-form-error');
+		expect(document.activeElement).toBe(container.querySelector('#author'));
 		expect(fetch.calls.some((c) => c.method === 'POST')).toBe(false);
 	});
 
-	it('内容超过限制时（绕过按钮禁用直接提交）不发请求并提示', async () => {
-		const alertSpy = stubAlert();
+	it('内容超过限制时（绕过按钮禁用直接提交）不发请求并展示内联错误', async () => {
 		const fetch = fetchMock(async () => jsonResponse(listBody([])));
 		const { container } = renderComments();
 		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
 
 		await submitMainForm(container, { content: 'x'.repeat(2001) });
-		expect(alertSpy).toHaveBeenCalledWith('评论内容超出限制：不超过2000字或1000单词');
+		const contentError = container.querySelector('#comment-form-error');
+		expect(contentError?.textContent.trim()).toBe('评论内容超出限制：不超过2000字或1000单词');
+		expect(contentError?.getAttribute('role')).toBe('alert');
+		expect(container.querySelector('textarea').className).toContain('border-red-500');
+		expect(container.querySelector('textarea').getAttribute('aria-describedby')).toBe('comment-form-error');
 		expect(fetch.calls.some((c) => c.method === 'POST')).toBe(false);
 	});
 
-	it('内容超过限制时显示红色提示且发送按钮禁用', async () => {
+	it('内容超过限制时发送按钮禁用，超限提示实时显示在内容区下方', async () => {
 		fetchMock(async () => jsonResponse(listBody([])));
 		const { container } = renderComments();
 		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
 		await fireEvent.input(mainTextarea(container), { target: { value: 'x'.repeat(2001) } });
-		expect(container.textContent).toContain('内容超出限制');
 		expect(sendButton(container).disabled).toBe(true);
+		// 唯一提示放在内容区下方，输入过程中即可看到（不再有字段级/重复提示）
+		const liveError = container.querySelector('#comment-form-error');
+		expect(liveError?.textContent.trim()).toBe('评论内容超出限制：不超过2000字或1000单词');
+		expect(liveError?.getAttribute('role')).toBe('alert');
+		expect(container.querySelector('textarea').className).toContain('border-red-500');
+		await fireEvent.blur(mainTextarea(container));
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe(
+			'评论内容超出限制：不超过2000字或1000单词'
+		);
+		// 回到限制内后提示消失
+		await fireEvent.input(mainTextarea(container), { target: { value: 'ok' } });
+		expect(container.querySelector('#comment-form-error')).toBeNull();
 	});
 
 	it('提交失败时保留已输入内容并提示后端消息', async () => {
@@ -1342,5 +1371,401 @@ describe('Comments —— 评论项的子事件透传', () => {
 		await fireEvent.click([...container.querySelectorAll('button[type=submit]')].at(-1));
 		await waitFor(() => expect(fetch.calls.some((c) => c.method === 'POST')).toBe(true));
 		expect(JSON.parse(fetch.calls.find((c) => c.method === 'POST').init.body).parent_id).toBe(1);
+	});
+});
+
+describe('Comments —— 表单内联校验', () => {
+	it('主表单带 novalidate（接管浏览器原生气泡）且保留 email/url 输入类型', async () => {
+		fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+		expect(mainForm(container).hasAttribute('novalidate')).toBe(true);
+		expect(container.querySelector('#email').getAttribute('type')).toBe('email');
+		expect(container.querySelector('#url').getAttribute('type')).toBe('url');
+	});
+
+	it('blur 只校验当前字段，input 立刻清掉该字段错误', async () => {
+		fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+
+		const author = container.querySelector('#author');
+		await fireEvent.blur(author);
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe('请填写昵称');
+		expect(container.querySelector('#author-error')).toBeNull();
+		expect(container.querySelector('#email-error')).toBeNull();
+		expect(author.getAttribute('aria-invalid')).toBe('true');
+		expect(author.className).toContain('border-red-500');
+
+		await fireEvent.input(author, { target: { value: 'Me' } });
+		expect(container.querySelector('#comment-form-error')).toBeNull();
+		expect(author.getAttribute('aria-invalid')).toBeNull();
+		expect(author.className).not.toContain('border-red-500');
+	});
+
+	it('邮箱格式非法：阻断提交、内联报错并聚焦邮箱', async () => {
+		const fetch = fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+
+		await submitMainForm(container, { email: 'not-an-email' });
+		const error = container.querySelector('#comment-form-error');
+		expect(error?.textContent.trim()).toBe('邮箱格式不正确');
+		expect(error?.getAttribute('role')).toBe('alert');
+		expect(container.querySelector('#email-error')).toBeNull();
+		expect(container.querySelector('#email').getAttribute('aria-describedby')).toBe('comment-form-error');
+		expect(container.querySelector('#email').className).toContain('border-red-500');
+		expect(document.activeElement).toBe(container.querySelector('#email'));
+		expect(fetch.calls.some((c) => c.method === 'POST')).toBe(false);
+	});
+
+	it('昵称 / 邮箱 / 网址过长分别给出对应内联错误（统一渲染在内容区下方）', async () => {
+		for (const { field, value, message } of [
+			{ field: '#author', value: '名'.repeat(101), message: '昵称过长（最多 100 个字符）' },
+			{
+				field: '#email',
+				value: `${'a'.repeat(250)}@example.com`,
+				message: '邮箱过长（最多 254 个字符）',
+			},
+			{
+				field: '#url',
+				// 填 valid 的 https 前缀保证只命中「过长」而不是「格式错误」
+				value: `https://${'a'.repeat(500)}.com`,
+				message: '网址过长（最多 500 个字符）',
+			},
+		]) {
+			const fetch = fetchMock(async () => jsonResponse(listBody([])));
+			const { container } = renderComments();
+			await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+			// 其余字段填合法值，确保只有目标字段报错、聚焦也落在它身上
+			await fillMainForm(container);
+			await fireEvent.input(container.querySelector(field), { target: { value } });
+			await fireEvent.submit(mainForm(container));
+			expect(container.querySelector('#comment-form-error')?.textContent.trim(), field).toBe(message);
+			// 三个文本输入不再各自渲染错误 <p>，只保留红边框
+			expect(container.querySelector(`${field}-error`), field).toBeNull();
+			expect(container.querySelector(field).className, field).toContain('border-red-500');
+			expect(container.querySelector(field).getAttribute('aria-describedby'), field).toBe(
+				'comment-form-error'
+			);
+			expect(document.activeElement, field).toBe(container.querySelector(field));
+			expect(fetch.calls.some((c) => c.method === 'POST'), field).toBe(false);
+			cleanup();
+		}
+	});
+
+	it('多字段同时非法时只展示 author → email → url → content 中第一个错误文案', async () => {
+		const fetch = fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+
+		// author 合法、email 与 url 同时非法 → 取 email
+		await fillMainForm(container, { email: 'not-an-email', url: 'example.com', content: '你好' });
+		await fireEvent.submit(mainForm(container));
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe('邮箱格式不正确');
+		expect(container.querySelector('#email').className).toContain('border-red-500');
+		expect(container.querySelector('#url').className).toContain('border-red-500');
+
+		// 让 author 也非法 → 取 author（优先级最高）
+		await fireEvent.input(container.querySelector('#author'), { target: { value: '名'.repeat(101) } });
+		await fireEvent.submit(mainForm(container));
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe(
+			'昵称过长（最多 100 个字符）'
+		);
+
+		// author / email / url 都合法、content 为空 → 取 content（只提示这一条）
+		await fillMainForm(container, { url: 'https://example.com' });
+		await fireEvent.input(mainTextarea(container), { target: { value: '   ' } });
+		await fireEvent.submit(mainForm(container));
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe(
+			'请填写评论内容'
+		);
+		expect(fetch.calls.some((c) => c.method === 'POST')).toBe(false);
+	});
+
+	it('网址格式非法时提示需以 http(s):// 开头（不自动补协议）', async () => {
+		fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+
+		await submitMainForm(container, { url: 'example.com' });
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe(
+			'网址格式不正确，需以 http:// 或 https:// 开头且不含空格'
+		);
+		expect(container.querySelector('#url-error')).toBeNull();
+		expect(container.querySelector('#url').className).toContain('border-red-500');
+	});
+
+	it('英文界面下内联错误为英文', async () => {
+		fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments({ language: 'en' });
+		await waitFor(() => expect(container.textContent).toContain('0 Comments'));
+		await submitMainForm(container, { author: '', email: 'bad', url: 'bad', content: '' });
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe(
+			'Please enter your name'
+		);
+		await fireEvent.input(container.querySelector('#author'), { target: { value: 'Me' } });
+		await fireEvent.input(container.querySelector('#email'), { target: { value: 'bad' } });
+		await fireEvent.input(mainTextarea(container), { target: { value: 'hi' } });
+		await fireEvent.submit(mainForm(container));
+		expect(container.querySelector('#comment-form-error')?.textContent.trim()).toBe('Invalid email address');
+	});
+
+	it('提交 payload 与 localStorage 都使用 trim 后的值', async () => {
+		const fetch = fetchMock(async (url, init) => {
+			if (init?.method === 'POST') return jsonResponse({ code: 200, message: 'ok' });
+			return jsonResponse(listBody([]));
+		});
+		stubAlert();
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+
+		await fillMainForm(container, {
+			author: '  Me  ',
+			email: '  me@example.com  ',
+			url: '  https://me.example.com  ',
+			content: '  你好  ',
+		});
+		await fireEvent.submit(mainForm(container));
+		await waitFor(() => expect(fetch.calls.some((c) => c.method === 'POST')).toBe(true));
+
+		const body = JSON.parse(fetch.calls.find((c) => c.method === 'POST').init.body);
+		expect(body).toMatchObject({
+			author: 'Me',
+			email: 'me@example.com',
+			url: 'https://me.example.com',
+			content: '你好',
+		});
+		await waitFor(() =>
+			expect(JSON.parse(localStorage.getItem('momo_comment_user_info'))).toEqual({
+				author: 'Me',
+				email: 'me@example.com',
+				url: 'https://me.example.com',
+			})
+		);
+	});
+});
+
+describe('Comments —— 排序', () => {
+	it('默认按 oldest 请求；开关未开启时不渲染排序器', async () => {
+		const fetch = fetchMock(async () => jsonResponse(listBody([])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('0 条评论'));
+
+		expect(new URL(fetch.calls[0].url).searchParams.get('sort')).toBe('oldest');
+		expect(fetch.calls.length).toBe(1);
+		expect(container.querySelector('[data-test="comment-sort"]')).toBeNull();
+	});
+
+	it('comment_sort_switchable="true" 时在计数行右侧渲染「最新 | 最早」文字切换', async () => {
+		fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], { comment_sort_order: 'oldest', comment_sort_switchable: 'true' })
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort"]')).toBeTruthy());
+
+		const group = container.querySelector('[data-test="comment-sort"]');
+		expect(group.getAttribute('role')).toBe('group');
+		expect(group.getAttribute('aria-label')).toBe('排序');
+
+		const newest = container.querySelector('[data-test="comment-sort-newest"]');
+		const oldest = container.querySelector('[data-test="comment-sort-oldest"]');
+		// 顺序必须是「最新 | 最早」（最新在左）
+		expect([...group.querySelectorAll('button')].map((b) => b.dataset.test)).toEqual([
+			'comment-sort-newest',
+			'comment-sort-oldest',
+		]);
+		expect(newest.textContent.trim()).toBe('最新');
+		expect(oldest.textContent.trim()).toBe('最早');
+		const separator = [...group.children].find((el) => el.tagName === 'SPAN');
+		expect(separator.getAttribute('aria-hidden')).toBe('true');
+		expect(separator.textContent.trim()).toBe('|');
+		expect(separator.className).toContain('text-[var(--button-border-color)]');
+
+		// 默认 oldest：最早按钮选中（link 色 + 加粗），最新按钮灰色
+		expect(newest.getAttribute('aria-pressed')).toBe('false');
+		expect(oldest.getAttribute('aria-pressed')).toBe('true');
+		expect(oldest.className.split(/\s+/)).toContain('text-[var(--link-color)]');
+		expect(oldest.className.split(/\s+/)).toContain('font-semibold');
+		expect(newest.className.split(/\s+/)).toContain('text-[var(--text-color-70)]');
+		expect(newest.className.split(/\s+/)).not.toContain('font-semibold');
+	});
+
+	it('comment_sort_switchable="false" 时不渲染排序器', async () => {
+		fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], { comment_sort_order: 'oldest', comment_sort_switchable: 'false' })
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+		expect(container.querySelector('[data-test="comment-sort"]')).toBeNull();
+	});
+
+	it('无 localStorage 记忆时采用后端设置默认值 newest（并静默重拉一次第 1 页）', async () => {
+		const fetch = fetchMock(async (url) => {
+			const sort = new URL(url).searchParams.get('sort');
+			const comments = [makeComment({ id: sort === 'newest' ? 2 : 1, author: sort === 'newest' ? '新评论' : '旧评论' })];
+			return jsonResponse(
+				listBody(comments, { comment_sort_order: 'newest', comment_sort_switchable: 'true' })
+			);
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('新评论'));
+
+		expect(fetch.calls.map((c) => new URL(c.url).searchParams.get('sort'))).toEqual(['oldest', 'newest']);
+		expect(container.querySelector('[data-test="comment-sort-newest"]').getAttribute('aria-pressed')).toBe('true');
+		expect(container.querySelector('[data-test="comment-sort-oldest"]').getAttribute('aria-pressed')).toBe('false');
+	});
+
+	it('localStorage 记忆优先于后端设置默认值（只用记忆值请求一次）', async () => {
+		localStorage.setItem('momo_comment_sort', 'newest');
+		const fetch = fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], { comment_sort_order: 'oldest', comment_sort_switchable: 'true' })
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort"]')).toBeTruthy());
+
+		expect(fetch.calls.length).toBe(1);
+		expect(new URL(fetch.calls[0].url).searchParams.get('sort')).toBe('newest');
+		expect(container.querySelector('[data-test="comment-sort-newest"]').getAttribute('aria-pressed')).toBe('true');
+		expect(container.querySelector('[data-test="comment-sort-oldest"]').getAttribute('aria-pressed')).toBe('false');
+	});
+
+	it('localStorage 里的非法排序值被忽略，回落到 oldest', async () => {
+		localStorage.setItem('momo_comment_sort', 'sideways');
+		const fetch = fetchMock(async () => jsonResponse(listBody([])));
+		renderComments();
+		await waitFor(() => expect(fetch.calls.length).toBe(1));
+		expect(new URL(fetch.calls[0].url).searchParams.get('sort')).toBe('oldest');
+	});
+
+	it('点击「最新」：写 localStorage、切换 aria-pressed/高亮、重置分页并重新拉第 1 页', async () => {
+		const fetch = fetchMock(async (url) => {
+			const sort = new URL(url).searchParams.get('sort');
+			return jsonResponse(
+				listBody([makeComment({ id: sort === 'newest' ? 2 : 1 })], {
+					pagination: { totalPage: sort === 'newest' ? 1 : 2 },
+					comment_sort_order: 'oldest',
+					comment_sort_switchable: 'true',
+				})
+			);
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('加载更多'));
+
+		await fireEvent.click(container.querySelector('[data-test="comment-sort-newest"]'));
+
+		await waitFor(() => expect(localStorage.getItem('momo_comment_sort')).toBe('newest'));
+		await waitFor(() => {
+			const last = new URL(fetch.calls.at(-1).url).searchParams;
+			expect(last.get('sort')).toBe('newest');
+			expect(last.get('page')).toBe('1');
+		});
+		// 新一页已没有更多数据：hasMore 被重置
+		await waitFor(() => expect(container.textContent).not.toContain('加载更多'));
+
+		const newest = container.querySelector('[data-test="comment-sort-newest"]');
+		const oldest = container.querySelector('[data-test="comment-sort-oldest"]');
+		expect(newest.getAttribute('aria-pressed')).toBe('true');
+		expect(oldest.getAttribute('aria-pressed')).toBe('false');
+		// 选中态切到「最新」，未选中的「最早」回到灰色
+		expect(newest.className.split(/\s+/)).toContain('text-[var(--link-color)]');
+		expect(oldest.className.split(/\s+/)).toContain('text-[var(--text-color-70)]');
+	});
+
+	it('点击当前已选中的排序按钮：不重复请求、不改 localStorage', async () => {
+		const fetch = fetchMock(async () =>
+			jsonResponse(listBody([makeComment()], { comment_sort_order: 'oldest', comment_sort_switchable: 'true' }))
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort"]')).toBeTruthy());
+		const callsBefore = fetch.calls.length;
+
+		await fireEvent.click(container.querySelector('[data-test="comment-sort-oldest"]'));
+
+		expect(fetch.calls.length).toBe(callsBefore);
+		expect(localStorage.getItem('momo_comment_sort')).toBeNull();
+	});
+});
+
+describe('Comments —— 点赞', () => {
+	it('comment_likes_enabled="true" 时根评论与回复都渲染点赞按钮', async () => {
+		fetchMock(async () =>
+			jsonResponse(
+				listBody(
+					[
+						makeComment({
+							id: 1,
+							likeCount: 2,
+							liked: false,
+							replies: [makeComment({ id: 2, likeCount: 0, liked: true })],
+						}),
+					],
+					{ comment_likes_enabled: 'true' }
+				)
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('2 条评论'));
+
+		const buttons = [...container.querySelectorAll('[data-test="like-button"]')];
+		expect(buttons.length).toBe(2);
+		// 计数只在 likeCount > 0 时显示
+		expect(buttons[0].querySelector('[data-test="like-count"]')?.textContent.trim()).toBe('2');
+		expect(buttons[0].getAttribute('aria-label')).toBe('点赞');
+		expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+		expect(buttons[1].getAttribute('aria-label')).toBe('已赞');
+		expect(buttons[1].querySelector('[data-test="like-count"]')).toBeNull();
+	});
+
+	it('comment_likes_enabled 缺失或 "false" 时不渲染点赞按钮', async () => {
+		for (const extra of [{}, { comment_likes_enabled: 'false' }]) {
+			fetchMock(async () => jsonResponse(listBody([makeComment()], extra)));
+			const { container } = renderComments();
+			await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+			expect(container.querySelector('[data-test="like-button"]'), JSON.stringify(extra)).toBeNull();
+			cleanup();
+		}
+	});
+
+	it('点击点赞发 POST 并采用服务端返回的计数/状态', async () => {
+		const fetch = fetchMock(async (url, init) => {
+			if (url.includes('/like')) {
+				expect(init.method).toBe('POST');
+				return jsonResponse({ code: 200, message: 'Comment liked', data: { commentId: 1, likeCount: 3, liked: true } });
+			}
+			return jsonResponse(listBody([makeComment({ id: 1, likeCount: 0, liked: false })], { comment_likes_enabled: 'true' }));
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="like-button"]')).toBeTruthy());
+
+		const button = container.querySelector('[data-test="like-button"]');
+		await fireEvent.click(button);
+		await waitFor(() => expect(fetch.calls.some((c) => c.url.endsWith('/api/comments/1/like'))).toBe(true));
+		// 先等乐观更新落地（0 → 1），再等服务端返回的最终计数 3
+		await waitFor(() => expect(button.querySelector('[data-test="like-count"]')?.textContent.trim()).toBe('3'));
+		expect(button.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('点赞失败时回滚并提示 likeFailed', async () => {
+		const alertSpy = stubAlert();
+		const fetch = fetchMock(async (url) => {
+			if (url.includes('/like')) return jsonResponse({}, { ok: false, status: 500 });
+			return jsonResponse(listBody([makeComment({ id: 1, likeCount: 2, liked: false })], { comment_likes_enabled: 'true' }));
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="like-button"]')).toBeTruthy());
+
+		const button = container.querySelector('[data-test="like-button"]');
+		await fireEvent.click(button);
+		await waitFor(() => expect(fetch.calls.some((c) => c.url.includes('/like'))).toBe(true));
+		await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('点赞失败，请稍后再试'));
+		expect(button.getAttribute('aria-pressed')).toBe('false');
+		expect(button.querySelector('[data-test="like-count"]')?.textContent.trim()).toBe('2');
 	});
 });

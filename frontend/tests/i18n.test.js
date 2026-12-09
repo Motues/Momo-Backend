@@ -28,6 +28,9 @@ const CONTRACT_KEYS = [
 	'submitFailed',
 	'verificationRequired',
 	'fillRequired',
+	'nameRequired',
+	'emailRequired',
+	'contentRequired',
 	'confirmDelete',
 	'delete',
 	'deleteSuccess',
@@ -72,6 +75,17 @@ const CONTRACT_KEYS = [
 	'emojiRefresh',
 	'linkDormantTip',
 	'networkError',
+	'invalidEmail',
+	'emailTooLong',
+	'nameTooLong',
+	'invalidUrl',
+	'urlTooLong',
+	'like',
+	'liked',
+	'likeFailed',
+	'sortLabel',
+	'sortNewest',
+	'sortOldest',
 ];
 
 afterEach(() => {
@@ -181,6 +195,52 @@ describe('i18n —— 语言回退', () => {
 	it('空语言串回退到 zh-cn 且不抛错', () => {
 		expect(() => i18nit('')('comments.reply')).not.toThrow();
 		expect(i18nit('')('comments.reply')).toBe('回复');
+	});
+});
+
+describe('i18n —— 新增评论功能键（校验 / 点赞 / 排序）', () => {
+	it('中文文案与规格逐字一致', () => {
+		expect(zhCN.comments.invalidEmail).toBe('邮箱格式不正确');
+		expect(zhCN.comments.emailTooLong).toBe('邮箱过长（最多 254 个字符）');
+		expect(zhCN.comments.nameTooLong).toBe('昵称过长（最多 100 个字符）');
+		expect(zhCN.comments.invalidUrl).toBe('网址格式不正确，需以 http:// 或 https:// 开头且不含空格');
+		expect(zhCN.comments.urlTooLong).toBe('网址过长（最多 500 个字符）');
+		expect(zhCN.comments.like).toBe('点赞');
+		expect(zhCN.comments.liked).toBe('已赞');
+		expect(zhCN.comments.likeFailed).toBe('点赞失败，请稍后再试');
+		expect(zhCN.comments.sortLabel).toBe('排序');
+		expect(zhCN.comments.sortNewest).toBe('最新');
+		expect(zhCN.comments.sortOldest).toBe('最早');
+	});
+
+	it('英文文案均为非空且与中文不同', () => {
+		for (const key of [
+			'invalidEmail',
+			'emailTooLong',
+			'nameTooLong',
+			'invalidUrl',
+			'urlTooLong',
+			'nameRequired',
+			'emailRequired',
+			'contentRequired',
+			'like',
+			'liked',
+			'likeFailed',
+			'sortLabel',
+			'sortNewest',
+			'sortOldest',
+		]) {
+			expect(typeof en.comments[key], key).toBe('string');
+			expect(en.comments[key].length, key).toBeGreaterThan(0);
+			expect(en.comments[key], key).not.toBe(zhCN.comments[key]);
+		}
+	});
+
+	it('新增键能通过 t() 取到（回退链正常）', () => {
+		const t = i18nit('en');
+		expect(t('comments.like')).toBe('Like');
+		expect(t('comments.sortLabel')).toBe('Sort');
+		expect(t('comments.invalidEmail')).toBe('Invalid email address');
 	});
 });
 

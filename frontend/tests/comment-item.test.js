@@ -3,7 +3,7 @@ import { render, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import CommentItem from '../src/comment/CommentItem.svelte';
 import { DEFAULT_AVATAR_URL } from '../src/utils/avatar';
-import { makeComment, stubMatchMedia, stubAlert, findButton, sha256HexOf, patchHappyDomAnimation } from './helpers';
+import { makeComment, stubMatchMedia, stubAlert, findButton, sha256HexOf, patchHappyDomAnimation, jsonResponse } from './helpers';
 
 // 回复框使用 transition:slide，销毁时的 animation.cancel() 会产生 happy-dom 的
 // unhandled rejection，先中和掉（详见 helpers.js）
@@ -438,8 +438,7 @@ describe('CommentItem —— 回复提交', () => {
 		expect(details[0].post_url).toBe(window.location.href);
 	});
 
-	it('未填写昵称/邮箱时提交按钮禁用，绕过禁用直接提交也只提示不派发', async () => {
-		const alertSpy = stubAlert();
+	it('未填写昵称/邮箱时提交按钮禁用，绕过禁用直接提交只在内容区下方展示一条内联错误不派发', async () => {
 		const submit = vi.fn();
 		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1 }, { submit });
 		await fireEvent.input(container.querySelector('textarea'), { target: { value: 'hi' } });
@@ -447,18 +446,31 @@ describe('CommentItem —— 回复提交', () => {
 		expect(button.disabled).toBe(true);
 		await fireEvent.click(button);
 		expect(submit).not.toHaveBeenCalled();
-		// 绕过按钮禁用（回车 / 脚本提交）时仍要走同一套提示
+		// 绕过按钮禁用（回车 / 脚本提交）时仍要走同一套内联校验
 		await fireEvent.submit(container.querySelector('form'));
 		expect(submit).not.toHaveBeenCalled();
-		expect(alertSpy).toHaveBeenCalledWith('请填写昵称、邮箱和评论内容');
+		const alerts = [...container.querySelectorAll('[role="alert"]')];
+		expect(alerts.map((el) => el.textContent.trim())).toEqual(['请填写昵称']);
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'请填写昵称'
+		);
+		// 昵称/邮箱/网址输入框不再各自渲染 <p>，只保留红边框与 aria-invalid
+		expect(container.querySelector('#reply-author-1-error')).toBeNull();
+		expect(container.querySelector('#reply-email-1-error')).toBeNull();
+		expect(container.querySelector('#reply-url-1-error')).toBeNull();
+		expect(container.querySelector('#reply-author-1').getAttribute('aria-describedby')).toBe(
+			'reply-form-error-1'
+		);
+		expect(document.activeElement).toBe(container.querySelector('#reply-author-1'));
 	});
 
-	it('en 语言下必填提示为英文', async () => {
-		const alertSpy = stubAlert();
+	it('en 语言下必填内联提示为英文', async () => {
 		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1, language: 'en' });
 		await fireEvent.input(container.querySelector('textarea'), { target: { value: 'hi' } });
 		await fireEvent.submit(container.querySelector('form'));
-		expect(alertSpy).toHaveBeenCalledWith('Please fill in name, email and comment content');
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'Please enter your name'
+		);
 	});
 
 	it('必填项齐全但无感验证未放行时提交按钮禁用', async () => {
@@ -490,20 +502,31 @@ describe('CommentItem —— 回复提交', () => {
 		expect(submit).not.toHaveBeenCalled();
 	});
 
-	it('显示超出限制的红色提示文案', async () => {
+	it('内容超限时提示实时显示在回复输入区下方', async () => {
 		const { container } = renderItem({ replyingToId: 1 });
 		await fillForm(container, { content: 'x'.repeat(2001) });
-		expect(container.textContent).toContain('评论内容超出限制');
+		// 唯一提示放在回复输入区下方，输入过程中即可看到
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'评论内容超出限制：不超过2000字或1000单词'
+		);
+		expect(container.querySelector('textarea').className).toContain('border-red-500');
+		await fireEvent.blur(container.querySelector('textarea'));
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'评论内容超出限制：不超过2000字或1000单词'
+		);
 	});
 
-	it('绕过按钮禁用直接提交表单时：提示超限且不派发 submit', async () => {
-		const alertSpy = stubAlert();
+	it('绕过按钮禁用直接提交表单时：展示正文内联错误且不派发 submit', async () => {
 		const submit = vi.fn();
 		const { container } = renderItem({ replyingToId: 1 }, { submit });
 		await fillForm(container, { content: 'x'.repeat(2001) });
 		await fireEvent.submit(container.querySelector('form'));
 		expect(submit).not.toHaveBeenCalled();
-		expect(alertSpy).toHaveBeenCalledWith('评论内容超出限制：不超过2000字或1000单词');
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'评论内容超出限制：不超过2000字或1000单词'
+		);
+		expect(container.querySelector('textarea').className).toContain('border-red-500');
+		expect(container.querySelector('textarea').getAttribute('aria-describedby')).toBe('reply-form-error-1');
 	});
 
 	it('正好 2000 字仍然可以提交（边界内）', async () => {
@@ -1139,5 +1162,352 @@ describe('CommentItem —— 休眠链接（urlDormant）', () => {
 		expect(tip(container).className).toContain('link-dormant-tip');
 		expect(container.querySelector('[data-test="link-dormant-avatar"]').getAttribute('title'))
 			.toBe('该评论已经休眠，暂时无法由本站跳转访问');
+	});
+});
+
+/** 填好 id=1 的回复表单（各字段可覆盖） */
+async function fillReplyForm(container, overrides = {}) {
+	const values = {
+		author: 'Bob',
+		email: 'bob@example.com',
+		url: 'https://b.example.com',
+		content: '回复内容',
+		...overrides,
+	};
+	await fireEvent.input(container.querySelector('#reply-author-1'), { target: { value: values.author } });
+	await fireEvent.input(container.querySelector('#reply-email-1'), { target: { value: values.email } });
+	await fireEvent.input(container.querySelector('#reply-url-1'), { target: { value: values.url } });
+	await fireEvent.input(container.querySelector('textarea'), { target: { value: values.content } });
+}
+
+describe('CommentItem —— 回复表单内联校验', () => {
+	it('回复表单带 novalidate，并保留 email/url 输入类型', () => {
+		const { container } = renderItem({ replyingToId: 1 });
+		const form = container.querySelector('form');
+		expect(form.hasAttribute('novalidate')).toBe(true);
+		expect(container.querySelector('#reply-email-1').getAttribute('type')).toBe('email');
+		expect(container.querySelector('#reply-url-1').getAttribute('type')).toBe('url');
+	});
+
+	it('blur 只校验当前字段，input 立刻清掉错误', async () => {
+		const { container } = renderItem({ replyingToId: 1 });
+		const email = container.querySelector('#reply-email-1');
+		await fireEvent.blur(email);
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'请填写邮箱'
+		);
+		expect(container.querySelector('#reply-author-1-error')).toBeNull();
+		expect(container.querySelector('#reply-email-1-error')).toBeNull();
+		expect(email.getAttribute('aria-invalid')).toBe('true');
+		expect(email.className).toContain('border-red-500');
+
+		await fireEvent.input(email, { target: { value: 'a@b.com' } });
+		expect(container.querySelector('#reply-form-error-1')).toBeNull();
+		expect(email.getAttribute('aria-invalid')).toBeNull();
+		expect(email.className).not.toContain('border-red-500');
+	});
+
+	it('邮箱格式非法：不派发 submit、内联报错并聚焦邮箱', async () => {
+		const submit = vi.fn();
+		const { container } = renderItem({ replyingToId: 1 }, { submit });
+		await fillReplyForm(container, { email: 'bad-email' });
+		await fireEvent.submit(container.querySelector('form'));
+
+		expect(submit).not.toHaveBeenCalled();
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe('邮箱格式不正确');
+		expect(container.querySelector('#reply-email-1-error')).toBeNull();
+		expect(container.querySelector('#reply-email-1').getAttribute('aria-describedby')).toBe(
+			'reply-form-error-1'
+		);
+		expect(container.querySelector('#reply-email-1').className).toContain('border-red-500');
+		expect(document.activeElement).toBe(container.querySelector('#reply-email-1'));
+	});
+
+	it('网址格式非法时内联报错（不自动补协议）', async () => {
+		const submit = vi.fn();
+		const { container } = renderItem({ replyingToId: 1 }, { submit });
+		await fillReplyForm(container, { url: 'example.com' });
+		await fireEvent.submit(container.querySelector('form'));
+
+		expect(submit).not.toHaveBeenCalled();
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'网址格式不正确，需以 http:// 或 https:// 开头且不含空格'
+		);
+		expect(container.querySelector('#reply-url-1-error')).toBeNull();
+		expect(container.querySelector('#reply-url-1').className).toContain('border-red-500');
+		expect(document.activeElement).toBe(container.querySelector('#reply-url-1'));
+	});
+
+	it('昵称 / 邮箱 / 网址过长分别给出对应内联错误（统一渲染在内容区下方）', async () => {
+		for (const { field, value, message } of [
+			{ field: '#reply-author-1', value: '名'.repeat(101), message: '昵称过长（最多 100 个字符）' },
+			{
+				field: '#reply-email-1',
+				value: `${'a'.repeat(250)}@example.com`,
+				message: '邮箱过长（最多 254 个字符）',
+			},
+			{
+				field: '#reply-url-1',
+				value: `https://${'a'.repeat(500)}.com`,
+				message: '网址过长（最多 500 个字符）',
+			},
+		]) {
+			const submit = vi.fn();
+			const { container } = renderItem({ replyingToId: 1 }, { submit });
+			await fillReplyForm(container);
+			await fireEvent.input(container.querySelector(field), { target: { value } });
+			await fireEvent.submit(container.querySelector('form'));
+			expect(container.querySelector('#reply-form-error-1')?.textContent.trim(), field).toBe(message);
+			expect(container.querySelector(`${field}-error`), field).toBeNull();
+			expect(container.querySelector(field).className, field).toContain('border-red-500');
+			expect(container.querySelector(field).getAttribute('aria-describedby'), field).toBe(
+				'reply-form-error-1'
+			);
+			expect(document.activeElement, field).toBe(container.querySelector(field));
+			expect(submit, field).not.toHaveBeenCalled();
+			cleanup();
+		}
+	});
+
+	it('多字段同时非法时只展示 author → email → url → content 中第一个错误文案', async () => {
+		const submit = vi.fn();
+		const { container } = renderItem({ replyingToId: 1 }, { submit });
+
+		// author 合法、email 与 url 同时非法 → 取 email
+		await fillReplyForm(container, { email: 'bad', url: 'example.com' });
+		await fireEvent.submit(container.querySelector('form'));
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe('邮箱格式不正确');
+		expect(container.querySelector('#reply-email-1').className).toContain('border-red-500');
+		expect(container.querySelector('#reply-url-1').className).toContain('border-red-500');
+
+		// 让 author 也非法 → 取 author（优先级最高）
+		await fireEvent.input(container.querySelector('#reply-author-1'), {
+			target: { value: '名'.repeat(101) },
+		});
+		await fireEvent.submit(container.querySelector('form'));
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'昵称过长（最多 100 个字符）'
+		);
+
+		// author / email / url 都合法、content 为空 → 取 content
+		await fillReplyForm(container);
+		await fireEvent.input(container.querySelector('textarea'), { target: { value: '   ' } });
+		await fireEvent.submit(container.querySelector('form'));
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'请填写评论内容'
+		);
+		expect(submit).not.toHaveBeenCalled();
+	});
+
+	it('正文超限时展示内联错误并聚焦 textarea', async () => {
+		const submit = vi.fn();
+		const { container } = renderItem({ replyingToId: 1 }, { submit });
+		await fillReplyForm(container, { content: 'x'.repeat(2001) });
+		await fireEvent.submit(container.querySelector('form'));
+
+		expect(submit).not.toHaveBeenCalled();
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe(
+			'评论内容超出限制：不超过2000字或1000单词'
+		);
+		expect(document.activeElement).toBe(container.querySelector('textarea'));
+	});
+
+	it('英文界面下内联错误为英文', async () => {
+		const { container } = renderItem({ replyingToId: 1, language: 'en' });
+		await fillReplyForm(container, { email: 'bad' });
+		await fireEvent.submit(container.querySelector('form'));
+		expect(container.querySelector('#reply-form-error-1')?.textContent.trim()).toBe('Invalid email address');
+	});
+
+	it('派发的 submit detail 使用 trim 后的值', async () => {
+		const details = [];
+		const { container } = renderItem({ replyingToId: 1 }, { submit: (e) => details.push(e.detail) });
+		await fillReplyForm(container, {
+			author: '  Bob  ',
+			email: '  bob@example.com  ',
+			url: '  https://b.example.com  ',
+			content: '  回复内容  ',
+		});
+		await fireEvent.click(container.querySelector('button[type=submit]'));
+
+		expect(details.length).toBe(1);
+		expect(details[0]).toMatchObject({
+			parentId: 1,
+			author: 'Bob',
+			email: 'bob@example.com',
+			url: 'https://b.example.com',
+			content: '回复内容',
+		});
+	});
+});
+
+describe('CommentItem —— 点赞', () => {
+	function stubFetchMock(handler) {
+		const calls = [];
+		const mock = vi.fn(async (url, init) => {
+			calls.push({ url, init, method: init?.method ?? 'GET' });
+			return handler(url, init);
+		});
+		mock.calls = calls;
+		vi.stubGlobal('fetch', mock);
+		return mock;
+	}
+
+	const likeButton = (container) => container.querySelector('[data-test="like-button"]');
+	const likeCount = (container) => container.querySelector('[data-test="like-count"]');
+
+	it('likesEnabled=false（默认）时不渲染点赞按钮', () => {
+		const { container } = renderItem();
+		expect(likeButton(container)).toBeNull();
+	});
+
+	it('likesEnabled=true 时渲染空心心形与点赞文案（无计数时不显示数字）', () => {
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 0, liked: false }),
+			likesEnabled: true,
+		});
+		const button = likeButton(container);
+		expect(button).toBeTruthy();
+		expect(button.getAttribute('aria-pressed')).toBe('false');
+		expect(button.getAttribute('aria-label')).toBe('点赞');
+		expect(button.getAttribute('title')).toBe('点赞');
+		expect(button.querySelector('svg').getAttribute('fill')).toBe('none');
+		expect(likeCount(container)).toBeNull();
+	});
+
+	it('已赞时显示实心心形与计数（likeCount > 0）', () => {
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 5, liked: true }),
+			likesEnabled: true,
+		});
+		const button = likeButton(container);
+		expect(button.getAttribute('aria-pressed')).toBe('true');
+		expect(button.getAttribute('aria-label')).toBe('已赞');
+		expect(button.getAttribute('title')).toBe('已赞');
+		expect(button.querySelector('svg').getAttribute('fill')).toBe('currentColor');
+		expect(likeCount(container)?.textContent.trim()).toBe('5');
+	});
+
+	it('点赞：乐观更新 + 请求中禁用防连点 + 采用服务端最终值', async () => {
+		let resolveFetch;
+		const mock = stubFetchMock(
+			() =>
+				new Promise((resolve) => {
+					resolveFetch = () =>
+						resolve(jsonResponse({ code: 200, data: { commentId: 1, likeCount: 7, liked: true } }));
+				})
+		);
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 0, liked: false }),
+			likesEnabled: true,
+		});
+		const button = likeButton(container);
+		await fireEvent.click(button);
+
+		expect(mock).toHaveBeenCalledTimes(1);
+		expect(mock.calls[0].url).toBe('https://api.example.com/api/comments/1/like');
+		expect(mock.calls[0].method).toBe('POST');
+		// 乐观更新：请求还没回来就已经变成「已赞 + 1」
+		expect(button.getAttribute('aria-pressed')).toBe('true');
+		expect(likeCount(container)?.textContent.trim()).toBe('1');
+		// 请求进行中：按钮禁用，连点不会再发请求
+		expect(button.disabled).toBe(true);
+		await fireEvent.click(button);
+		expect(mock).toHaveBeenCalledTimes(1);
+
+		resolveFetch();
+		await waitFor(() => expect(button.disabled).toBe(false));
+		expect(likeCount(container)?.textContent.trim()).toBe('7');
+		expect(button.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('已赞时点击走 DELETE，并采用服务端返回的取消结果', async () => {
+		const mock = stubFetchMock(async () =>
+			jsonResponse({ code: 200, data: { commentId: 1, likeCount: 4, liked: false } })
+		);
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 5, liked: true }),
+			likesEnabled: true,
+		});
+		await fireEvent.click(likeButton(container));
+
+		await waitFor(() => expect(likeButton(container).getAttribute('aria-pressed')).toBe('false'));
+		expect(mock.calls[0].method).toBe('DELETE');
+		expect(likeCount(container)?.textContent.trim()).toBe('4');
+	});
+
+	it('HTTP 非 200 时回滚并提示 likeFailed', async () => {
+		const alertSpy = stubAlert();
+		stubFetchMock(async () => jsonResponse({}, { ok: false, status: 429 }));
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 2, liked: false }),
+			likesEnabled: true,
+		});
+		const button = likeButton(container);
+		await fireEvent.click(button);
+
+		await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('点赞失败，请稍后再试'));
+		expect(button.getAttribute('aria-pressed')).toBe('false');
+		expect(likeCount(container)?.textContent.trim()).toBe('2');
+		expect(button.disabled).toBe(false);
+	});
+
+	it('HTTP 200 但业务 code 非 200 时同样回滚并提示', async () => {
+		const alertSpy = stubAlert();
+		stubFetchMock(async () => jsonResponse({ code: 500, message: 'oops' }));
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 0, liked: false }),
+			likesEnabled: true,
+		});
+		const button = likeButton(container);
+		await fireEvent.click(button);
+
+		await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('点赞失败，请稍后再试'));
+		expect(likeCount(container)).toBeNull();
+		expect(button.getAttribute('aria-pressed')).toBe('false');
+	});
+
+	it('网络异常时回滚并提示 likeFailed', async () => {
+		const alertSpy = stubAlert();
+		stubFetchMock(async () => {
+			throw new Error('network down');
+		});
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 1, liked: false }),
+			likesEnabled: true,
+		});
+		await fireEvent.click(likeButton(container));
+		await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('点赞失败，请稍后再试'));
+		expect(likeCount(container)?.textContent.trim()).toBe('1');
+	});
+
+	it('likesEnabled 递归传给回复（父与子各有一个按钮）', () => {
+		const { container } = renderItem({
+			c: makeComment({
+				id: 1,
+				likeCount: 0,
+				liked: false,
+				replies: [makeComment({ id: 2, likeCount: 3, liked: true })],
+			}),
+			likesEnabled: true,
+		});
+		const buttons = [...container.querySelectorAll('[data-test="like-button"]')];
+		expect(buttons.length).toBe(2);
+		const replyButton = container.querySelector('#comment-2 [data-test="like-button"]');
+		expect(replyButton).toBeTruthy();
+		expect(replyButton.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('父级刷新评论对象（新值）时同步本地点赞态', async () => {
+		const { container, rerender } = renderItem({
+			c: makeComment({ id: 1, likeCount: 0, liked: false }),
+			likesEnabled: true,
+		});
+		expect(likeButton(container).getAttribute('aria-pressed')).toBe('false');
+
+		await rerender({ c: makeComment({ id: 1, likeCount: 9, liked: true }) });
+		await tick();
+		expect(likeButton(container).getAttribute('aria-pressed')).toBe('true');
+		expect(likeCount(container)?.textContent.trim()).toBe('9');
 	});
 });
