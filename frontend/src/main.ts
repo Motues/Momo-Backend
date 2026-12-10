@@ -3,7 +3,14 @@ import Comments from './comment/Comments.svelte';
 import './style/main.css';
 
 const momo = {
-  init: (options: { el:string, apiUrl: string; slugId: string; lang?: string; title?: string }) => {
+  init: (options: {
+    el: string;
+    apiUrl: string;
+    slugId: string;
+    lang?: string;
+    title?: string;
+    reveal?: boolean;
+  }) => {
     const target = document.querySelector(options.el);
     if (!target) {
       console.error(`Target element ${options.el} not found.`);
@@ -18,6 +25,7 @@ const momo = {
         postSlug: options.slugId,
         language: options.lang || 'zh-cn',
         postTitle: options.title || document.title,
+        reveal: options.reveal !== false,
       }
     });
   }

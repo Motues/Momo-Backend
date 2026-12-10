@@ -16,7 +16,8 @@
         title: 'Test', // 文章标题
         slugId: 'blog/test', // 文章的唯一 slugId
         lang: 'zh-cn', // 语言，目前支持 zh-cn, en
-        apiUrl: 'https://api-momo.motues.top' // 后端地址
+        apiUrl: 'https://api-momo.motues.top', // 后端地址
+        reveal: true // 是否启用滚动上浮入场动画，默认 true
         });
 </script>
 ```
@@ -108,6 +109,20 @@
 与 Momo 站点共用 `data-reveal="rise"` 的 HTML 契约 —— 只有顶层评论参与入场，
 整串回复跟着根评论一起浮出。样式规则挂在 `.comment-container.is-reveal-on` 这个闸门下，
 脚本没跑起来时评论照常可见；`prefers-reduced-motion: reduce` 直接落位，不做位移。
+
+如果宿主不想要入场动画，在 `momo.init` 里传 `reveal: false` 即可（纯前端配置，不涉及后端）：
+
+```js
+momo.init({
+  el: '#momo-comment',
+  apiUrl: 'https://api-momo.motues.top',
+  slugId: 'blog/test',
+  reveal: false
+});
+```
+
+关闭后组件不会初始化 `IntersectionObserver`，也不会给容器打 `is-reveal-on` 闸门，
+评论直接以最终位置渲染；同一页面还有别的实例开着动画时，两者互不影响。
 
 > **无感验证的配色跟随主题**：验证成功的绿色与博主徽章（`.blogger-badge`）使用同一个颜色口径
 > （浅色 `#047857`、深色 `#33da98`）；验证失败的红色是刻意降低饱和度的灰玫瑰红，与绿色视觉重量一致。

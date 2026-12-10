@@ -26,6 +26,7 @@
   export let language: string = 'zh-cn';
   export let postTitle: string;
   export let apiUrl: string;
+  export let reveal: boolean = true;
 
   const t = i18nit(language);
 
@@ -642,7 +643,8 @@
   onMount(() => {
     // 入场动画：与 Momo 站点同一套 data-reveal 契约，脚本只加 .is-revealed（见 utils/reveal.ts）。
     // 放在 onMount 里而不是全局初始化：此时容器已经存在，隐藏态能在首帧前生效，不会闪一下。
-    initReveal();
+    // `reveal: false` 时完全不初始化：不装观察器、不打闸门，内容直接可见。
+    if (reveal) initReveal();
     loadUserInfoFromStorage();
     const draft = localStorage.getItem(STORAGE_KEY_DRAFT);
     if (draft) content = draft;
@@ -651,7 +653,7 @@
   });
 </script>
 
-<div class="mt-4 mx-auto comment-container" id="comments">
+<div class="mt-4 mx-auto comment-container" class:is-reveal-off={!reveal} id="comments">
   <div data-reveal="rise" class="mt-4">
     <!-- novalidate：接管浏览器原生校验气泡，改用内容输入区下方的一条表单级内联错误 -->
     <form on:submit|preventDefault={() => submitComment()} novalidate class="space-y-4">

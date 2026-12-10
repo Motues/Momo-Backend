@@ -90,6 +90,29 @@ describe('main.ts —— 全局入口', () => {
 		expect(String(fetch.mock.calls[0][0])).toContain(`post_slug=${encodeURIComponent('/posts/带中文')}`);
 	});
 
+	it('reveal:false 时关闭上浮动画：容器带 is-reveal-off 且不打闸门', async () => {
+		mountTarget();
+		window.momo.init({
+			el: '#momo-root',
+			apiUrl: API_URL,
+			slugId: '/posts/demo',
+			reveal: false,
+		});
+		await waitFor(() => expect(document.querySelector('#comments')).toBeTruthy());
+		const container = document.querySelector('.comment-container');
+		expect(container.classList.contains('is-reveal-off')).toBe(true);
+		expect(container.classList.contains('is-reveal-on')).toBe(false);
+	});
+
+	it('默认（未传 reveal）时启用上浮动画：容器带 is-reveal-on 闸门', async () => {
+		mountTarget();
+		window.momo.init({ el: '#momo-root', apiUrl: API_URL, slugId: '/posts/demo' });
+		await waitFor(() => expect(document.querySelector('#comments')).toBeTruthy());
+		const container = document.querySelector('.comment-container');
+		expect(container.classList.contains('is-reveal-off')).toBe(false);
+		expect(container.classList.contains('is-reveal-on')).toBe(true);
+	});
+
 	it('未传 title 时回退到 document.title（提交请求里会带上）', async () => {
 		const alertSpy = vi.fn();
 		vi.stubGlobal('alert', alertSpy);

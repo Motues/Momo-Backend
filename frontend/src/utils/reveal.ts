@@ -20,6 +20,12 @@ const CONTAINER_CLASS = 'comment-container';
 /** 闸门类：样式里的动画规则只在有这个类的容器上生效（脚本没起来时内容照常可见） */
 const GATE_CLASS = 'is-reveal-on';
 /**
+ * 关闭入场动画的容器类：宿主通过 `momo.init({ reveal: false })` 关闭时由组件打上。
+ * 同一页面可能还有别的实例调用了 initReveal()，这里必须把它们排除在闸门与对账之外，
+ * 否则「关闭动画」的容器会被另一个实例重新藏起来。
+ */
+const REVEAL_OFF_CLASS = 'is-reveal-off';
+/**
  * 触发线：元素顶边越过「视口底部往上 40px」就入场。
  *
  * 不用整屏的百分比：评论区经常紧跟在正文末尾，触发线以下那一段就是完全不可见的
@@ -37,7 +43,9 @@ let timer = 0;
 let scrollFrame = 0;
 
 function containers(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(`.${CONTAINER_CLASS}`));
+  return Array.from(document.querySelectorAll<HTMLElement>(`.${CONTAINER_CLASS}`)).filter(
+    (el) => !el.classList.contains(REVEAL_OFF_CLASS),
+  );
 }
 
 /** 给容器打闸门：先有类，隐藏态才会在首帧生效（不会先亮一下再藏起来） */
