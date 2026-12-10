@@ -73,6 +73,49 @@ pnpm run deploy
 
 ## 数据库更新记录
 
+### `v1.8.6` 版本
+
+**数据库变更**：新增一张表 `CommentLike`（评论点赞）。其余改动只写进既有的 `Settings` 表
+（首次保存时自动出现），无需执行任何 SQL。字段与语义见 [data_table.md](./data_table.md)，
+点赞 / 排序口径见 [comment_features.md](./comment_features.md)。
+
+| 表 | 用途 |
+|---|---|
+| `CommentLike` | 评论点赞记录：`(comment_id, visitor_hash)` 唯一，`like` / `unlike` 幂等 |
+
+新库由建表 DDL 一次建出；旧库执行下面这段即可，全部是 `CREATE ... IF NOT EXISTS`：
+
+```sql
+-- 评论点赞：身份是 sha256(原始客户端 IP)，不存明文 IP；同一访客对同一评论最多一行
+CREATE TABLE IF NOT EXISTS "CommentLike" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "comment_id" INTEGER NOT NULL,
+    "visitor_hash" TEXT NOT NULL,   -- sha256_hex(原始客户端 IP)
+    "created_at" INTEGER NOT NULL   -- Unix 毫秒（与 Comment.pub_date 口径一致）
+);
+-- 唯一索引同时是「重复点赞幂等」的落点（INSERT OR IGNORE / ON CONFLICT DO NOTHING）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
+CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
+```
+
+**升级方式**：
+
+| 版本 | 做法 |
+|---|---|
+| Node.js | 替换代码并重启，启动自迁移 `0008_comment_like` 自动补表 |
+| Go | 同上，替换二进制后重启 |
+| Worker | 部署后**下一次请求**触发自迁移 `0009_comment_like`；也可以把上面的 SQL 粘到 D1 控制台手工执行（同样内容也在 `worker/schemas/comment.sql` 里） |
+
+> 纯新增表：`comment_likes_enabled` 默认 `"false"`，**未开启点赞时不会写入任何行**；
+> 缺这张表只影响点赞接口（`POST` / `DELETE /api/comments/:id/like` 与 `likeCount` / `liked`），
+> 评论浏览、发表、审核都不受影响。
+
+**新增设置键（无需 SQL）**：`comment_likes_enabled`（默认 `"false"`，fail-closed）、
+`comment_sort_order`（默认 `"oldest"`，本版新增 `hottest` 最热门）、`comment_sort_switchable`
+（默认 `"true"`，fail-open）、`comment_sort_options`（默认 `"newest,oldest"`，前台显示哪些排序按钮）、
+`admin_token_ttl_minutes`（默认 `"60"`，面板可调 1–43200）。旧库读不到即按默认值处理 ——
+升级**不会**突然给访客多出点赞按钮或改变默认排序；系统设置导出快照随之变为 **55** 个键。
+
 ### `v1.8.0` 版本
 
 **数据库变更**：新增四张表，并给 `TrustedLink` 增加 `source` 列。字段与语义见

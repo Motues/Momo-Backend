@@ -36,6 +36,11 @@ export const DATABASE_CHANGES = [
 		summary:
 			'新增 LinkSyncRequest、TrustedLink、DormantNotice、MailLog 四张表，并给 TrustedLink 增加 source 列。',
 	},
+	{
+		version: '1.8.6',
+		summary:
+			'新增 CommentLike 表，用于评论点赞；另外新增点赞 / 排序 / 登录有效期等设置键（无需 SQL）。',
+	},
 ];
 
 /**

@@ -82,7 +82,7 @@ describe('getDatabaseChanges', () => {
 	});
 
 	it('latest 缺失时不做上限过滤，避免漏掉提示', () => {
-		expect(getDatabaseChanges('1.7.0').map((item) => item.version)).toEqual(['1.8.0']);
+		expect(getDatabaseChanges('1.7.0').map((item) => item.version)).toEqual(['1.8.0', '1.8.6']);
 	});
 
 	it('静态数据保持按版本升序，且每条都有说明', () => {
