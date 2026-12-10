@@ -20,7 +20,7 @@
       </div>
 
       <!-- 启用开关 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-emoji-enabled" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-toggle-on text-violet-500"></i> 启用表情
         </h2>
@@ -38,7 +38,7 @@
       </section>
 
       <!-- 表情来源 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-emoji-sources" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-cloud-arrow-down text-violet-500"></i> 表情来源
         </h2>

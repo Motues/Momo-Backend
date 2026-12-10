@@ -19,7 +19,7 @@
       </div>
 
       <!-- CORS 跨域设置 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-cors" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-earth-americas text-red-500"></i> 跨域设置 (CORS)
         </h2>
@@ -45,7 +45,7 @@
       </section>
 
       <!-- 客户端 IP 识别 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-client-ip" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-network-wired text-red-500"></i> 客户端 IP 识别
         </h2>
@@ -78,7 +78,7 @@
       </section>
 
       <!-- IP 黑名单 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-ip-blacklist" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-ban text-red-500"></i> IP 黑名单
         </h2>
@@ -114,7 +114,7 @@
       </section>
 
       <!-- 邮箱黑名单 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-email-blacklist" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-envelope-circle-check text-red-500"></i> 邮箱黑名单
         </h2>

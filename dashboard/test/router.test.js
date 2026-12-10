@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import router from '../src/router/index.js';
 
 /** 路由表中声明的全部路由（模块未导出 routes，这里固定期望值做交叉校验） */
@@ -64,6 +64,30 @@ describe('路由表结构', () => {
 
 	it('/login 不需要鉴权', () => {
 		expect(findRecord('/login').meta?.requiresAuth).toBeFalsy();
+	});
+});
+
+describe('设置搜索跳转 —— scrollBehavior', () => {
+	it('无 hash 时回到页面顶部，有 savedPosition 时优先恢复', () => {
+		expect(router.options.scrollBehavior({ hash: '' }, {}, null)).toEqual({ top: 0 });
+		expect(router.options.scrollBehavior({ hash: '' }, {}, { left: 1, top: 2 })).toEqual({
+			left: 1,
+			top: 2,
+		});
+	});
+
+	it('带 hash 时等待目标区块出现、滚动并短暂高亮', async () => {
+		const el = document.createElement('div');
+		el.id = 'setting-sort';
+		document.body.appendChild(el);
+		const scrollSpy = vi.fn();
+		el.scrollIntoView = scrollSpy;
+
+		const position = await router.options.scrollBehavior({ hash: '#setting-sort' }, {}, null);
+		expect(position).toMatchObject({ el: '#setting-sort', top: 16, behavior: 'smooth' });
+		expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+		expect(el.classList.contains('settings-section-highlight')).toBe(true);
+		el.remove();
 	});
 });
 

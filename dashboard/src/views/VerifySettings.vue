@@ -19,7 +19,7 @@
       </div>
 
       <!-- 1. 无感验证：总开关 + 验证强度 -->
-      <section data-test="verify-section-core"
+      <section id="setting-verify-core" data-settings-section data-test="verify-section-core"
         class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
           <i class="fa-solid fa-shield-halved text-indigo-500"></i> 无感验证
@@ -60,7 +60,7 @@
       </section>
 
       <!-- 2. 环境质询（第二层） -->
-      <section v-if="commentVerifyEnabled" data-test="verify-section-instr"
+      <section v-if="commentVerifyEnabled" id="setting-verify-instr" data-settings-section data-test="verify-section-instr"
         class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
           <i class="fa-solid fa-microchip text-indigo-500"></i> 环境质询（第二层）
@@ -106,7 +106,7 @@
       </section>
 
       <!-- 3. 来源域名绑定：复用「访问控制 → 跨域设置」的白名单，把挑战/票据绑定到签发它的域名 -->
-      <section v-if="commentVerifyEnabled" data-test="verify-section-domain"
+      <section v-if="commentVerifyEnabled" id="setting-verify-domain" data-settings-section data-test="verify-section-domain"
         class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
           <i class="fa-solid fa-globe text-indigo-500"></i> 来源域名绑定
@@ -145,7 +145,7 @@
       </section>
 
       <!-- 4. 认证记录（保留策略）：数据在「认证记录」页展示，见 router 的 /verify-records -->
-      <section v-if="commentVerifyEnabled" data-test="verify-section-records"
+      <section v-if="commentVerifyEnabled" id="setting-verify-records" data-settings-section data-test="verify-section-records"
         class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">

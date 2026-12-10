@@ -12,7 +12,7 @@
       </div>
 
       <!-- 导出评论数据 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-data-export" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-download text-emerald-500"></i> 导出数据
         </h2>
@@ -36,7 +36,7 @@
       </section>
 
       <!-- 导入评论数据 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-data-import" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-upload text-emerald-500"></i> 导入数据
         </h2>

@@ -19,7 +19,7 @@
       </div>
 
       <!-- SMTP 邮件设置 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-smtp" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
             <i class="fa-solid fa-envelope text-teal-500"></i> SMTP 服务器
@@ -88,7 +88,7 @@
       </p>
 
       <!-- 邮件记录 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-mail-log" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
             <i class="fa-solid fa-box-archive text-teal-500"></i> 邮件记录
@@ -116,7 +116,7 @@
       </section>
 
       <!-- 邮件模板 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-mail-templates" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-pen-to-square text-teal-500"></i> 邮件模板
         </h2>

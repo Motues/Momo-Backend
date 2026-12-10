@@ -850,3 +850,16 @@ html {
 [data-theme="dark"] .mail-preview-frame {
   background-color: #ffffff;
 }
+
+/* ---------- 设置搜索跳转后的区块高亮（由 router scrollBehavior 短暂添加） ---------- */
+[data-settings-section] {
+  scroll-margin-top: 1rem;
+}
+.settings-section-highlight {
+  outline: 3px solid rgba(59, 130, 246, 0.45);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+[data-theme="dark"] .settings-section-highlight {
+  outline-color: rgba(96, 165, 250, 0.55);
+}

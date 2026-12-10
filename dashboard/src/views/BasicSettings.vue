@@ -19,7 +19,7 @@
       </div>
 
       <!-- 站点设置 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-site-info" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-globe text-blue-500"></i> 站点信息
         </h2>
@@ -86,7 +86,7 @@
       </section>
 
       <!-- 评论审核 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-review" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-check-double text-blue-500"></i> 评论审核
         </h2>
@@ -210,7 +210,7 @@
       </section>
 
       <!-- 评论点赞 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-likes" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-heart text-blue-500"></i> 评论点赞
         </h2>
@@ -231,7 +231,7 @@
       </section>
 
       <!-- 评论排序 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-sort" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-arrow-down-wide-short text-blue-500"></i> 评论排序
         </h2>
@@ -285,7 +285,7 @@
       </section>
 
       <!-- 博主标识 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-blogger-badge" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-crown text-blue-500"></i> 博主标识
         </h2>
@@ -313,7 +313,7 @@
       </section>
 
       <!-- 管理员评论密钥（配置属于后端 security 组，展示在这里） -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-admin-key" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-lock text-blue-500"></i> 管理员评论密钥
         </h2>
@@ -346,7 +346,7 @@
       </section>
 
       <!-- 自定义占位符 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-placeholders" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-pen-to-square text-blue-500"></i> 自定义占位符
         </h2>

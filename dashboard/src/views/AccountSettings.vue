@@ -11,7 +11,7 @@
         </div>
       </div>
 
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-account-credentials" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-shield-halved text-amber-500"></i> 修改凭据
         </h2>
@@ -70,7 +70,7 @@
       </section>
 
       <!-- 登录有效期（属于后端 account 组） -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-account-login" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-clock text-amber-500"></i> 登录安全
         </h2>

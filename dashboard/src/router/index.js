@@ -111,9 +111,52 @@ const routes = [
   }
 ]
 
+/**
+ * 设置页跳转定位：目标区块可能依赖异步设置（`v-if`）稍后才渲染，
+ * 因此滚动前短暂轮询元素；找到后滚动到顶部并加一段高亮，超时则回落到页面顶部。
+ */
+const HIGHLIGHT_CLASS = 'settings-section-highlight'
+const SCROLL_RETRY_MS = 50
+const SCROLL_MAX_TRIES = 40
+
+const scrollToHash = (hash) =>
+  new Promise((resolve) => {
+    let tries = 0
+    const attempt = () => {
+      let el = null
+      try {
+        el = document.querySelector(hash)
+      } catch {
+        // 非法 hash（例如用户手输的奇怪片段）直接回落顶部
+        el = null
+      }
+      if (el) {
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+        el.classList.add(HIGHLIGHT_CLASS)
+        window.setTimeout(() => el.classList.remove(HIGHLIGHT_CLASS), 1800)
+        resolve({ el: hash, top: 16, behavior: 'smooth' })
+        return
+      }
+      tries += 1
+      if (tries >= SCROLL_MAX_TRIES) {
+        resolve({ top: 0 })
+        return
+      }
+      window.setTimeout(attempt, SCROLL_RETRY_MS)
+    }
+    attempt()
+  })
+
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.hash) return scrollToHash(to.hash)
+    return { top: 0 }
+  }
 })
 
 router.beforeEach((to, from, next) => {

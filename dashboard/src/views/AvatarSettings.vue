@@ -20,7 +20,7 @@
       </div>
 
       <!-- 总开关 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-avatar-enabled" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-toggle-on text-rose-500"></i> 启用评论头像
         </h2>
@@ -52,7 +52,7 @@
       </section>
 
       <!-- 来源选择 -->
-      <section v-if="enabled" class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section v-if="enabled" id="setting-avatar-source" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-2 flex items-center gap-2">
           <i class="fa-solid fa-user-circle text-rose-500"></i> 评论头像来源
         </h2>
@@ -85,7 +85,8 @@
       </section>
 
       <!-- 自定义模板 -->
-      <section v-if="enabled && isCustom" class="bg-white rounded-lg shadow-sm border border-gray-200 p-6"
+      <section v-if="enabled && isCustom" id="setting-avatar-custom" data-settings-section
+        class="bg-white rounded-lg shadow-sm border border-gray-200 p-6"
         data-test="avatar-custom-section">
         <h2 class="text-lg font-semibold text-gray-800 mb-2 flex items-center gap-2">
           <i class="fa-solid fa-code text-rose-500"></i> 自定义地址模板

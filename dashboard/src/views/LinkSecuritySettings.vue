@@ -31,7 +31,7 @@
       </div>
 
       <!-- 休眠链接 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-link-dormant" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
             <i class="fa-solid fa-link-slash text-sky-500"></i> 休眠链接
@@ -66,7 +66,7 @@
       </section>
 
       <!-- 休眠提醒邮件 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-link-dormant-notice" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
             <i class="fa-solid fa-envelope-open-text text-sky-500"></i> 休眠提醒邮件
@@ -100,7 +100,7 @@
       </section>
 
       <!-- 历史链接同步 -->
-      <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-link-sync" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
             <i class="fa-solid fa-arrows-rotate text-sky-500"></i> 历史链接同步
