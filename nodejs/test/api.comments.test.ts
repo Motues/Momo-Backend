@@ -62,6 +62,7 @@ const TOUCHED_SETTINGS = [
   "comment_likes_enabled",
   "comment_sort_order",
   "comment_sort_switchable",
+  "comment_sort_options",
 ];
 
 /**
@@ -725,6 +726,33 @@ describe("GET /api/comments — 排序", () => {
     expect(body.data.comments.map((c: any) => c.contentText)).toEqual(["新", "中", "旧"]);
   });
 
+  it("sort=hottest：按点赞数降序，同赞时新在前", async () => {
+    await setSetting("comment_likes_enabled", "true");
+    const { mid, old, fresh } = seedThreeRoots();
+    // 旧评论 2 赞、中间 1 赞、新评论 0 赞
+    db.run(sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${old},'h1',${Date.now()})`);
+    db.run(sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${old},'h2',${Date.now()})`);
+    db.run(sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${mid},'h1',${Date.now()})`);
+    expect(await texts("&sort=hottest", uniqueIp())).toEqual(["旧", "中", "新"]);
+
+    // 同赞时新在前：再给中间那条补一赞，让它和旧评论并列 2 赞
+    db.run(sql`INSERT INTO "CommentLike" ("comment_id","visitor_hash","created_at") VALUES (${mid},'h2',${Date.now()})`);
+    // 旧评论 pub_date(1000) 更早，同赞排序应为「中(2000) → 旧(1000)」
+    expect(await texts("&sort=hottest", uniqueIp())).toEqual(["中", "旧", "新"]);
+    expect(fresh).toBeDefined();
+  });
+
+  it("sort=hottest 且点赞关闭时等价于 newest（不查询计数、不报错）", async () => {
+    seedThreeRoots();
+    const body = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(SORT_SLUG)}&sort=hottest&nested=false`, {
+        ip: uniqueIp(),
+      })
+    );
+    expect(body.code).toBe(200);
+    expect(body.data.comments.map((c: any) => c.contentText)).toEqual(["新", "中", "旧"]);
+  });
+
   it("同 pub_date 时用 id 兜底排序", async () => {
     const first = seedComment({ post_slug: "/posts/sort-tie", status: "approved", pub_date: 5000 });
     const second = seedComment({ post_slug: "/posts/sort-tie", status: "approved", pub_date: 5000 });
@@ -740,11 +768,12 @@ describe("GET /api/comments — 排序", () => {
 });
 
 describe("GET /api/comments — 评论区 meta 字段", () => {
-  it("默认值：点赞关闭 / 默认 oldest / 允许切换", async () => {
+  it("默认值：点赞关闭 / 默认 oldest / 允许切换 / 默认显示最新+最早", async () => {
     const body = await json(await api("/api/comments?post_slug=/posts/meta", { ip: uniqueIp() }));
     expect(body.data.comment_likes_enabled).toBe("false");
     expect(body.data.comment_sort_order).toBe("oldest");
     expect(body.data.comment_sort_switchable).toBe("true");
+    expect(body.data.comment_sort_options).toEqual(["newest", "oldest"]);
   });
 
   it("跟随设置归一化：开关 fail-closed、切换 fail-open、未知排序回落 oldest", async () => {
@@ -756,6 +785,22 @@ describe("GET /api/comments — 评论区 meta 字段", () => {
     expect(body.data.comment_likes_enabled).toBe("true");
     expect(body.data.comment_sort_order).toBe("oldest");
     expect(body.data.comment_sort_switchable).toBe("false");
+    expect(body.data.comment_sort_options).toEqual(["newest", "oldest"]);
+  });
+
+  it("comment_sort_options 控制前台选项：点赞关闭移除 hottest，默认排序回落第一项", async () => {
+    await setSetting("comment_likes_enabled", "false");
+    await setSetting("comment_sort_options", "oldest,hottest");
+    await setSetting("comment_sort_order", "hottest");
+    const disabled = await json(await api("/api/comments?post_slug=/posts/meta", { ip: uniqueIp() }));
+    // 点赞关闭：hottest 被移除，只剩 oldest；默认排序 hottest 不命中 → oldest
+    expect(disabled.data.comment_sort_options).toEqual(["oldest"]);
+    expect(disabled.data.comment_sort_order).toBe("oldest");
+
+    await setSetting("comment_likes_enabled", "true");
+    const enabled = await json(await api("/api/comments?post_slug=/posts/meta", { ip: uniqueIp() }));
+    expect(enabled.data.comment_sort_options).toEqual(["oldest", "hottest"]);
+    expect(enabled.data.comment_sort_order).toBe("hottest");
   });
 
   it("meta.comment_sort_order 是设置默认值，不是本次请求的 sort", async () => {

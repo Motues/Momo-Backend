@@ -40,6 +40,7 @@ import { validateMailLogRetentionDays, resolveMailLogRetentionDays } from "../..
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
   normalizeCommentFeatureSetting,
@@ -114,11 +115,12 @@ const ALLOWED_SETTINGS = [
   COMMENT_LIKES_ENABLED_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
 ];
 
 // 按模块分组的设置键
 const SETTINGS_GROUPS: Record<string, string[]> = {
-  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable"],
+  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options"],
   email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"],
   security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"],
   account: ["admin_name", "admin_token_ttl_minutes"],

@@ -34,6 +34,16 @@
 | 1.7.0 – 1.7.x | v2 后端 + 表情配置契约 v2（`emoji_enabled` / `emoji_cdn_url`） |
 | 1.8.0 及以后 | v2 后端 + 表情配置契约 v3（`emoji_cdn_urls` 多来源，回落 `emoji_cdn_url`）+ 链接安全审查（`urlDormant` / `admin_email_hashes`） |
 
+## 评论排序
+
+排序按钮由后端配置决定：`GET /api/comments` 的 meta 里 `comment_sort_switchable` 控制是否显示切换器，
+`comment_sort_options` 给出要显示的排序方式（`newest` / `oldest` / `hottest`，按数组顺序渲染），
+`comment_sort_order` 是生效默认排序。组件会把访客的选择记在 `localStorage.momo_comment_sort`，
+记忆值不在当前选项内时自动回落后端默认值。
+
+「最热门」按点赞数降序（同赞新在前），只在后端 `comment_likes_enabled=true` 时由后端放进选项列表；
+点赞关闭时即使请求 `sort=hottest` 也等价于最新在前（不会报错）。
+
 ## 第三方组件
 
 本包的验证功能内联了第三方的 HashWX WebAssembly 模块，它以 **LGPL-3.0** 分发，

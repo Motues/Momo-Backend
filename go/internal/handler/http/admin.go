@@ -98,7 +98,7 @@ func (h *CommentHandler) GetSettings(c *gin.Context) {
 
 	// 按模块分组
 	settingsGroups := map[string][]string{
-		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
+		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
 		"email":    {"smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"},
 		"security": {"allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"},
 		// account 分组：管理员凭据相关（登录有效期也归在这里，见 doc/comment_features.md 第 1 节）
@@ -1135,6 +1135,12 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 		}
 		normalized[utils.CommentSortOrderKey] = utils.NormalizeCommentSortOrder(raw)
 	}
+	if raw, ok := body[utils.CommentSortOptionsKey]; ok {
+		if msg := utils.ValidateCommentSortOptions(raw); msg != "" {
+			return nil, msg
+		}
+		normalized[utils.CommentSortOptionsKey] = utils.NormalizeCommentSortOptions(raw)
+	}
 
 	// 管理员登录有效期：十进制整数 1–43200，存 String(Number(...))（"060" → "60"）
 	if raw, ok := body[utils.AdminTokenTTLMinutesKey]; ok {
@@ -1149,7 +1155,7 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 
 // ExportSettings 导出系统设置（含 admin_name 与置空后的 email_password/admin_comment_key，不含 admin_password）
 //
-// 导出的是**完整快照**：全部 54 个可写设置键都会出现，库里没有的键按生效默认值补全
+// 导出的是**完整快照**：全部 55 个可写设置键都会出现，库里没有的键按生效默认值补全
 // （口径见 utils/settings/settings_export.go 与 doc/vectors/settings-export-v1.json）。
 func (h *CommentHandler) ExportSettings(c *gin.Context) {
 	// 完整快照：先铺全部键的生效默认值，再用库里的值覆盖，最后置空敏感键
@@ -1368,7 +1374,7 @@ func (h *CommentHandler) ImportSettings(c *gin.Context) {
 		"link_dormant_notice_enabled": true,
 		// 评论区与登录有效期（见 doc/comment_features.md 第 1 节）
 		"comment_likes_enabled": true, "comment_sort_order": true, "comment_sort_switchable": true,
-		"admin_token_ttl_minutes": true,
+		"comment_sort_options": true, "admin_token_ttl_minutes": true,
 	}
 
 	// 导入文件可能来自不可信来源：先按白名单过滤（未知键静默忽略），

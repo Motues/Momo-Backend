@@ -46,7 +46,7 @@
 
 > 导出系统设置，不含 `admin_password`/`comment_verify_secret`。
 >
-> **导出的是完整快照**：全部 54 个可写设置键都会出现在 `settings` 里。数据库里没有的键
+> **导出的是完整快照**：全部 55 个可写设置键都会出现在 `settings` 里。数据库里没有的键
 > （从没在面板保存过）按**生效默认值**补全 —— 例如表情的三个键即使从未保存过，
 > 也会以 `emoji_enabled: "true"`、`emoji_cdn_urls: ["https://open.motues.top/emoji/owo.json"]`
 > 出现在文件里，备份能看出实际生效的配置。默认值口径由
@@ -103,8 +103,9 @@
       "comment_likes_enabled": "false",
       "comment_sort_order": "oldest",
       "comment_sort_switchable": "true",
+      "comment_sort_options": "newest,oldest",
       "admin_token_ttl_minutes": "60",
-      "...": "其余键按默认值补全，共 54 个"
+      "...": "其余键按默认值补全，共 55 个"
     }
   }
 }

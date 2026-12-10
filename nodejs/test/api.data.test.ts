@@ -38,6 +38,7 @@ const RESET_KEYS = [
   "comment_likes_enabled",
   "comment_sort_order",
   "comment_sort_switchable",
+  "comment_sort_options",
 ];
 
 beforeEach(() => {
@@ -391,12 +392,12 @@ describe("GET /admin/data/export/settings", () => {
     expect(body.data.sensitiveOmitted).toEqual([]);
   });
 
-  it("空库导出是完整快照：54 个键全部出现，表情按生效默认值补全", async () => {
+  it("空库导出是完整快照：55 个键全部出现，表情按生效默认值补全", async () => {
     const token = await loginToken();
     const body = await json(await api("/admin/data/export/settings", { token }));
     const settings = body.data.settings as Record<string, string>;
 
-    expect(Object.keys(settings)).toHaveLength(54);
+    expect(Object.keys(settings)).toHaveLength(55);
     // 从没在面板里保存过表情设置 —— 过去这里完全没有 emoji_*，备份看不出表情状态
     expect(settings.emoji_enabled).toBe("true");
     expect(JSON.parse(settings.emoji_cdn_urls)).toEqual([
@@ -416,7 +417,7 @@ describe("GET /admin/data/export/settings", () => {
     const body = await json(await api("/admin/data/export/settings", { token }));
     expect(body.data.settings.emoji_enabled).toBe("false");
     expect(body.data.settings.emoji_cdn_urls).toBe('["https://cdn.example.com/owo.json"]');
-    expect(Object.keys(body.data.settings)).toHaveLength(54);
+    expect(Object.keys(body.data.settings)).toHaveLength(55);
   });
 });
 
@@ -538,7 +539,8 @@ describe("POST /admin/data/import/settings", () => {
     for (const [key, value, message] of [
       ["comment_likes_enabled", "yes", "comment_likes_enabled 只能是 true 或 false"],
       ["comment_sort_switchable", "on", "comment_sort_switchable 只能是 true 或 false"],
-      ["comment_sort_order", "new", "comment_sort_order 只能是 oldest 或 newest"],
+      ["comment_sort_order", "new", "comment_sort_order 只能是 newest、oldest 或 hottest"],
+      ["comment_sort_options", "newest,sideways", "comment_sort_options 只能是 newest、oldest 或 hottest 的组合"],
       ["admin_token_ttl_minutes", "0", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
     ] as [string, string, string][]) {
       const res = await api("/admin/data/import/settings", {
@@ -560,6 +562,7 @@ describe("POST /admin/data/import/settings", () => {
         comment_likes_enabled: " TRUE ",
         comment_sort_switchable: "False",
         comment_sort_order: " NEWEST ",
+        comment_sort_options: " HOTTEST, newest ",
         admin_token_ttl_minutes: " 0060 ",
       },
     });
@@ -567,12 +570,14 @@ describe("POST /admin/data/import/settings", () => {
     expect(await getSetting("comment_likes_enabled")).toBe("true");
     expect(await getSetting("comment_sort_switchable")).toBe("false");
     expect(await getSetting("comment_sort_order")).toBe("newest");
+    expect(await getSetting("comment_sort_options")).toBe("newest,hottest");
     expect(await getSetting("admin_token_ttl_minutes")).toBe("60");
     // 导出快照能带上这些键
     const exported = await json(await api("/admin/data/export/settings", { token }));
     expect(exported.data.settings.comment_likes_enabled).toBe("true");
     expect(exported.data.settings.comment_sort_order).toBe("newest");
     expect(exported.data.settings.comment_sort_switchable).toBe("false");
+    expect(exported.data.settings.comment_sort_options).toBe("newest,hottest");
     expect(exported.data.settings.admin_token_ttl_minutes).toBe("60");
   });
 

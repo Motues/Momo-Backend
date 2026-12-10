@@ -841,6 +841,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 				comment_likes_enabled: ' TRUE ',
 				comment_sort_order: ' NEWEST ',
 				comment_sort_switchable: '  False  ',
+				comment_sort_options: ' HOTTEST, newest ',
 				admin_token_ttl_minutes: ' 060 ',
 			},
 		});
@@ -848,6 +849,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 		expect(await rawSetting('comment_likes_enabled')).toBe('true');
 		expect(await rawSetting('comment_sort_order')).toBe('newest');
 		expect(await rawSetting('comment_sort_switchable')).toBe('false');
+		expect(await rawSetting('comment_sort_options')).toBe('newest,hottest');
 		expect(await rawSetting('admin_token_ttl_minutes')).toBe('60');
 	});
 
@@ -859,19 +861,22 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 				comment_likes_enabled: '',
 				comment_sort_order: '',
 				comment_sort_switchable: '',
+				comment_sort_options: '',
 			},
 		});
 		expect(res.status).toBe(200);
 		expect(await rawSetting('comment_likes_enabled')).toBe('');
 		expect(await rawSetting('comment_sort_order')).toBe('');
 		expect(await rawSetting('comment_sort_switchable')).toBe('');
+		expect(await rawSetting('comment_sort_options')).toBe('');
 	});
 
 	it('非法值整批拒绝且文案逐字一致', async () => {
 		const cases: Array<[Record<string, string>, string]> = [
 			[{ comment_likes_enabled: 'yes' }, 'comment_likes_enabled 只能是 true 或 false'],
 			[{ comment_sort_switchable: 'on' }, 'comment_sort_switchable 只能是 true 或 false'],
-			[{ comment_sort_order: 'latest' }, 'comment_sort_order 只能是 oldest 或 newest'],
+			[{ comment_sort_order: 'latest' }, 'comment_sort_order 只能是 newest、oldest 或 hottest'],
+			[{ comment_sort_options: 'newest,sideways' }, 'comment_sort_options 只能是 newest、oldest 或 hottest 的组合'],
 			[{ admin_token_ttl_minutes: '' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
 			[{ admin_token_ttl_minutes: '0' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
 			[{ admin_token_ttl_minutes: '43201' }, 'admin_token_ttl_minutes 必须是 1-43200 之间的整数'],
@@ -889,7 +894,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 		}
 	});
 
-	it('GET 分组：basic 含三个评论键，account 含 TTL', async () => {
+	it('GET 分组：basic 含四个评论键，account 含 TTL', async () => {
 		await api('/admin/settings', {
 			method: 'PUT',
 			headers: authed(),
@@ -897,6 +902,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 				comment_likes_enabled: 'true',
 				comment_sort_order: 'newest',
 				comment_sort_switchable: 'false',
+				comment_sort_options: 'newest,hottest',
 				admin_token_ttl_minutes: '120',
 			},
 		});
@@ -905,6 +911,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 		expect(basic.body.data.comment_likes_enabled).toBe('true');
 		expect(basic.body.data.comment_sort_order).toBe('newest');
 		expect(basic.body.data.comment_sort_switchable).toBe('false');
+		expect(basic.body.data.comment_sort_options).toBe('newest,hottest');
 		// TTL 不属于 basic 分组
 		expect(basic.body.data.admin_token_ttl_minutes).toBeUndefined();
 
@@ -913,7 +920,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 		expect(account.body.data.comment_likes_enabled).toBeUndefined();
 	});
 
-	it('四个键都在完整白名单里（GET 无 type 时能读回）', async () => {
+	it('五个键都在完整白名单里（GET 无 type 时能读回）', async () => {
 		await api('/admin/settings', {
 			method: 'PUT',
 			headers: authed(),
@@ -921,6 +928,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 				comment_likes_enabled: 'true',
 				comment_sort_order: 'newest',
 				comment_sort_switchable: 'false',
+				comment_sort_options: 'newest,oldest,hottest',
 				admin_token_ttl_minutes: '90',
 			},
 		});
@@ -929,11 +937,12 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 			comment_likes_enabled: 'true',
 			comment_sort_order: 'newest',
 			comment_sort_switchable: 'false',
+			comment_sort_options: 'newest,oldest,hottest',
 			admin_token_ttl_minutes: '90',
 		});
 	});
 
-	it('导入路径同样校验并归一化四个新键', async () => {
+	it('导入路径同样校验并归一化五个新键', async () => {
 		const res = await api('/admin/data/import/settings', {
 			method: 'POST',
 			headers: authed(),
@@ -941,6 +950,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 				comment_likes_enabled: ' TRUE ',
 				comment_sort_order: ' Oldest ',
 				comment_sort_switchable: 'False',
+				comment_sort_options: ' hottest, newest ',
 				admin_token_ttl_minutes: '0045',
 			},
 		});
@@ -948,6 +958,7 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 		expect(await rawSetting('comment_likes_enabled')).toBe('true');
 		expect(await rawSetting('comment_sort_order')).toBe('oldest');
 		expect(await rawSetting('comment_sort_switchable')).toBe('false');
+		expect(await rawSetting('comment_sort_options')).toBe('newest,hottest');
 		expect(await rawSetting('admin_token_ttl_minutes')).toBe('45');
 	});
 
@@ -962,12 +973,13 @@ describe('PUT /admin/settings —— 评论功能设置（点赞 / 排序 / 登�
 		expect(await rawSetting('site_name')).toBeNull();
 	});
 
-	it('导出快照包含四个新键的生效默认值', async () => {
+	it('导出快照包含五个新键的生效默认值', async () => {
 		const exported = await api('/admin/data/export/settings', { headers: authed() });
 		expect(exported.body.data.settings).toMatchObject({
 			comment_likes_enabled: 'false',
 			comment_sort_order: 'oldest',
 			comment_sort_switchable: 'true',
+			comment_sort_options: 'newest,oldest',
 			admin_token_ttl_minutes: '60',
 		});
 	});

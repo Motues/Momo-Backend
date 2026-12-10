@@ -841,25 +841,65 @@ describe('GET /api/comments —— 排序参数 sort', () => {
 		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['New', 'Mid', 'Old']);
 	});
 
-	it('sort 参数不受 comment_sort_switchable 影响（后端始终接受）', async () => {
-		await seedSettings({ comment_sort_switchable: 'false' });
+	it('sort 参数不受 comment_sort_switchable / comment_sort_options 影响（后端始终接受）', async () => {
+		await seedSettings({ comment_sort_switchable: 'false', comment_sort_options: 'oldest' });
 		await seedThree();
 		const res = await getComments(`?post_slug=${SLUG}&sort=newest`);
+		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['New', 'Mid', 'Old']);
+	});
+
+	it('sort=hottest：按点赞数降序，同赞时新在前', async () => {
+		await seedSettings({ comment_likes_enabled: 'true' });
+		const mid = await seedComment({ post_slug: SLUG, author: 'Mid', pub_date: 2000 });
+		const old = await seedComment({ post_slug: SLUG, author: 'Old', pub_date: 1000 });
+		const fresh = await seedComment({ post_slug: SLUG, author: 'New', pub_date: 3000 });
+		// old 2 赞、mid 1 赞、fresh 0 赞
+		await seedCommentLike({ comment_id: old, visitor_hash: 'h1' });
+		await seedCommentLike({ comment_id: old, visitor_hash: 'h2' });
+		await seedCommentLike({ comment_id: mid, visitor_hash: 'h1' });
+		let res = await getComments(`?post_slug=${SLUG}&sort=hottest`);
+		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['Old', 'Mid', 'New']);
+
+		// mid 补到 2 赞：同赞时新在前 → Mid(2000) 在 Old(1000) 之前
+		await seedCommentLike({ comment_id: mid, visitor_hash: 'h2' });
+		res = await getComments(`?post_slug=${SLUG}&sort=hottest`);
+		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['Mid', 'Old', 'New']);
+		expect(fresh).toBeDefined();
+	});
+
+	it('sort=hottest 且点赞关闭时等价于 newest（不报错）', async () => {
+		await seedThree();
+		const res = await getComments(`?post_slug=${SLUG}&sort=hottest`);
+		expect(res.status).toBe(200);
 		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['New', 'Mid', 'Old']);
 	});
 });
 
 describe('GET /api/comments —— 评论功能 meta 字段', () => {
-	it('未配置时 meta 三字段始终存在并使用生效默认值（字符串）', async () => {
+	it('未配置时 meta 四字段始终存在并使用生效默认值（字符串 + 选项数组）', async () => {
 		const res = await getComments(`?post_slug=${SLUG}`);
 		expect(res.body.data).toMatchObject({
 			comment_likes_enabled: 'false',
 			comment_sort_order: 'oldest',
 			comment_sort_switchable: 'true',
+			comment_sort_options: ['newest', 'oldest'],
 		});
 		for (const key of ['comment_likes_enabled', 'comment_sort_order', 'comment_sort_switchable']) {
 			expect(typeof res.body.data[key], key).toBe('string');
 		}
+		expect(Array.isArray(res.body.data.comment_sort_options)).toBe(true);
+	});
+
+	it('comment_sort_options 控制前台选项：点赞关闭移除 hottest，默认排序回落第一项', async () => {
+		await seedSettings({ comment_likes_enabled: 'false', comment_sort_options: 'oldest,hottest', comment_sort_order: 'hottest' });
+		let res = await getComments(`?post_slug=${SLUG}`);
+		expect(res.body.data.comment_sort_options).toEqual(['oldest']);
+		expect(res.body.data.comment_sort_order).toBe('oldest');
+
+		await seedSettings({ comment_likes_enabled: 'true' });
+		res = await getComments(`?post_slug=${SLUG}`);
+		expect(res.body.data.comment_sort_options).toEqual(['oldest', 'hottest']);
+		expect(res.body.data.comment_sort_order).toBe('hottest');
 	});
 
 	it('meta 的 comment_sort_order 是设置默认值，不是本次请求的 sort', async () => {

@@ -60,10 +60,11 @@ type commentsPayload struct {
 		EmojiCdnURL               string   `json:"emoji_cdn_url"`
 		EmojiCdnURLs              []string `json:"emoji_cdn_urls"`
 		EmojiEnabled              string   `json:"emoji_enabled"`
-		// 点赞 / 排序 meta（始终存在，字符串；见 doc/comment_features.md 第 2.3 节）
-		CommentLikesEnabled   string `json:"comment_likes_enabled"`
-		CommentSortOrder      string `json:"comment_sort_order"`
-		CommentSortSwitchable string `json:"comment_sort_switchable"`
+		// 点赞 / 排序 meta（始终存在；见 doc/comment_features.md 第 2.3 节）
+		CommentLikesEnabled   string   `json:"comment_likes_enabled"`
+		CommentSortOrder      string   `json:"comment_sort_order"`
+		CommentSortSwitchable string   `json:"comment_sort_switchable"`
+		CommentSortOptions    []string `json:"comment_sort_options"`
 	} `json:"data"`
 }
 

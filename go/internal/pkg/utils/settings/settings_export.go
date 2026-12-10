@@ -5,7 +5,7 @@ import "encoding/json"
 // 系统设置导出（GET /admin/data/export/settings）的「完整快照」口径。
 //
 // 与 Node `utils/settings/settingsExport.ts`、Worker `utils/settings/settingsExport.ts` 逐字一致：
-// 先铺一遍全部 54 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
+// 先铺一遍全部 55 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
 // 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`（三端读同一份）。
 //
 // 表情是唯一的跨键回落：`emoji_cdn_urls` 为空时实际生效的是「旧单地址键
@@ -77,10 +77,12 @@ var settingsExportDefaults = map[string]string{
 	"link_dormant_days":           "30",
 	"link_sync_enabled":           "false",
 	"link_dormant_notice_enabled": "false",
-	// 评论区（见 doc/comment_features.md 第 1 节）：点赞默认关闭、默认排序 oldest、允许访客切换排序
+	// 评论区（见 doc/comment_features.md 第 1 节）：点赞默认关闭、默认排序 oldest、
+	// 允许访客切换排序、前台默认显示「最新 | 最早」
 	"comment_likes_enabled":   "false",
 	"comment_sort_order":      "oldest",
 	"comment_sort_switchable": "true",
+	"comment_sort_options":    "newest,oldest",
 	// 管理员登录 token 有效期（分钟）
 	"admin_token_ttl_minutes": "60",
 }

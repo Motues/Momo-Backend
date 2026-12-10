@@ -30,6 +30,7 @@ const DEFAULT_FORM = {
 	comment_likes_enabled: 'false',
 	comment_sort_order: 'oldest',
 	comment_sort_switchable: 'true',
+	comment_sort_options: 'newest,oldest',
 	blogger_badge_enabled: 'false',
 	blogger_badge_text: '',
 	placeholder_name: '',
@@ -199,7 +200,8 @@ describe('BasicSettings - 开关与条件渲染', () => {
 
 	it('开启博主标签后出现自定义标签输入框', async () => {
 		await mountSettings();
-		await switchToggle(4, true);
+		// 排序选项的三个复选项插在「评论排序」区块里，博主标识开关的全局下标随之后移
+		await switchToggle(7, true);
 		expect(wrapper.vm.form.blogger_badge_enabled).toBe('true');
 		expect(wrapper.find('input[placeholder="例如：博主"]').exists()).toBe(true);
 		expect(wrapper.text()).toContain('已启用');
@@ -207,8 +209,9 @@ describe('BasicSettings - 开关与条件渲染', () => {
 
 	it('关闭博主标签后输入框再次隐藏', async () => {
 		await mountSettings();
-		await switchToggle(4, true);
-		await switchToggle(4, false);
+		// 排序选项的三个复选项插在「评论排序」区块里，博主标识开关的全局下标随之后移
+		await switchToggle(7, true);
+		await switchToggle(7, false);
 		expect(wrapper.find('input[placeholder="例如：博主"]').exists()).toBe(false);
 	});
 });
@@ -909,5 +912,59 @@ describe('BasicSettings - 布局交互', () => {
 		await flushPromises();
 		expect(localStorage.getItem('token')).toBeNull();
 		expect(pushSpy).toHaveBeenCalledWith('/login');
+	});
+});
+
+describe('BasicSettings - 评论排序选项（comment_sort_options）', () => {
+	const optionInput = (value) => wrapper.get(`[data-test="comment-sort-option-${value}"]`);
+
+	it('默认勾选「最新 / 最早」，点赞关闭时「最热门」禁用且未勾选', async () => {
+		await mountSettings();
+		expect(wrapper.vm.form.comment_sort_options).toBe('newest,oldest');
+		expect(optionInput('newest').element.checked).toBe(true);
+		expect(optionInput('oldest').element.checked).toBe(true);
+		expect(optionInput('hottest').element.checked).toBe(false);
+		expect(optionInput('hottest').attributes('disabled')).toBeDefined();
+		expect(wrapper.find('[data-test="comment-sort-hottest-hint"]').exists()).toBe(true);
+	});
+
+	it('开启点赞后可勾选「最热门」，保存时提交固定顺序的组合', async () => {
+		await mountSettings();
+		await wrapper.get('[data-test="comment-likes-enabled"]').setValue(true);
+		await optionInput('hottest').setValue(true);
+		expect(wrapper.vm.form.comment_sort_options).toBe('newest,oldest,hottest');
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls[0][1].comment_sort_options).toBe('newest,oldest,hottest');
+	});
+
+	it('关闭点赞时自动移除「最热门」', async () => {
+		await mountSettings();
+		await wrapper.get('[data-test="comment-likes-enabled"]').setValue(true);
+		await optionInput('hottest').setValue(true);
+		await wrapper.get('[data-test="comment-likes-enabled"]').setValue(false);
+		expect(wrapper.vm.form.comment_sort_options).toBe('newest,oldest');
+		expect(optionInput('hottest').element.checked).toBe(false);
+	});
+
+	it('全部取消勾选时回落默认的「最新 + 最早」', async () => {
+		await mountSettings();
+		await optionInput('newest').setValue(false);
+		await optionInput('oldest').setValue(false);
+		expect(wrapper.vm.form.comment_sort_options).toBe('newest,oldest');
+		expect(optionInput('newest').element.checked).toBe(true);
+		expect(optionInput('oldest').element.checked).toBe(true);
+	});
+
+	it('默认排序下拉只列出已勾选项；勾掉当前默认值时回落到第一项', async () => {
+		await mountSettings();
+		// 默认排序初始 oldest，勾掉 oldest 后应回落到第一项 newest
+		await optionInput('oldest').setValue(false);
+		expect(wrapper.vm.form.comment_sort_options).toBe('newest');
+		expect(wrapper.vm.form.comment_sort_order).toBe('newest');
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls[0][1].comment_sort_order).toBe('newest');
+		expect(requestMock.put.mock.calls[0][1].comment_sort_options).toBe('newest');
 	});
 });

@@ -97,6 +97,39 @@ func TestGetCommentsSortOrder(t *testing.T) {
 	})
 }
 
+func TestGetCommentsSortHottest(t *testing.T) {
+	resetState(t)
+	setSetting(t, "comment_likes_enabled", "true")
+
+	old := seedComment(t, &model.Comment{PostSlug: "/p", Author: "old", Email: "o@x.com", ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 1000})
+	mid := seedComment(t, &model.Comment{PostSlug: "/p", Author: "mid", Email: "m@x.com", ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 2000})
+	fresh := seedComment(t, &model.Comment{PostSlug: "/p", Author: "fresh", Email: "f@x.com", ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 3000})
+
+	// 旧评论 2 赞、中间 1 赞、新评论 0 赞 → 热门顺序 old, mid, fresh
+	for _, id := range []int64{old.ID, old.ID, mid.ID} {
+		if err := testRepo.AddLike(t.Context(), id, fmt.Sprintf("visitor-%d", id)); err != nil {
+			t.Fatalf("写入点赞失败: %v", err)
+		}
+	}
+	// 同一条评论的同一访客幂等，补第二个访客才能加计数
+	if err := testRepo.AddLike(t.Context(), old.ID, "another-visitor"); err != nil {
+		t.Fatalf("写入点赞失败: %v", err)
+	}
+
+	var payload commentsPayload
+	decodeInto(t, callJSON(t, "GET", "/api/comments?post_slug=/p&sort=hottest", ""), &payload)
+	requireAuthors(t, payload.Data.Comments, []string{"old", "mid", "fresh"})
+	_ = fresh
+
+	// 给中间那条补到 2 赞：同赞时新在前 → mid(2000) 在 old(1000) 之前
+	if err := testRepo.AddLike(t.Context(), mid.ID, "another-visitor-2"); err != nil {
+		t.Fatalf("写入点赞失败: %v", err)
+	}
+	payload = commentsPayload{}
+	decodeInto(t, callJSON(t, "GET", "/api/comments?post_slug=/p&sort=hottest", ""), &payload)
+	requireAuthors(t, payload.Data.Comments, []string{"mid", "old", "fresh"})
+}
+
 func TestGetCommentsSortTieBreakByID(t *testing.T) {
 	resetState(t)
 
@@ -192,6 +225,9 @@ func TestGetCommentsMetaFieldsAlwaysPresent(t *testing.T) {
 	if payload.Data.CommentSortSwitchable != "true" {
 		t.Errorf("meta comment_sort_switchable 期望 true，实际 %q", payload.Data.CommentSortSwitchable)
 	}
+	if fmt.Sprint(payload.Data.CommentSortOptions) != fmt.Sprint([]string{"newest", "oldest"}) {
+		t.Errorf("meta comment_sort_options 期望 [newest oldest]，实际 %v", payload.Data.CommentSortOptions)
+	}
 
 	// 显式关闭排序切换：meta 必须如实下发 false
 	setSetting(t, "comment_sort_switchable", " FALSE ")
@@ -200,6 +236,30 @@ func TestGetCommentsMetaFieldsAlwaysPresent(t *testing.T) {
 	decodeInto(t, w, &payload)
 	if payload.Data.CommentSortSwitchable != "false" {
 		t.Errorf("meta comment_sort_switchable 期望 false，实际 %q", payload.Data.CommentSortSwitchable)
+	}
+
+	// 配置排序选项：点赞关闭时 hottest 被移除；默认排序不命中则回落第一项
+	setSetting(t, "comment_sort_options", "oldest,hottest")
+	setSetting(t, "comment_sort_order", "hottest")
+	w = callJSON(t, "GET", "/api/comments?post_slug=/p", "")
+	payload = commentsPayload{}
+	decodeInto(t, w, &payload)
+	if fmt.Sprint(payload.Data.CommentSortOptions) != fmt.Sprint([]string{"oldest"}) {
+		t.Errorf("点赞关闭时 meta comment_sort_options 应只剩 oldest，实际 %v", payload.Data.CommentSortOptions)
+	}
+	if payload.Data.CommentSortOrder != "oldest" {
+		t.Errorf("默认排序不命中时应回落 oldest，实际 %q", payload.Data.CommentSortOrder)
+	}
+
+	setSetting(t, "comment_likes_enabled", "true")
+	w = callJSON(t, "GET", "/api/comments?post_slug=/p", "")
+	payload = commentsPayload{}
+	decodeInto(t, w, &payload)
+	if fmt.Sprint(payload.Data.CommentSortOptions) != fmt.Sprint([]string{"oldest", "hottest"}) {
+		t.Errorf("点赞开启时 meta comment_sort_options 期望 [oldest hottest]，实际 %v", payload.Data.CommentSortOptions)
+	}
+	if payload.Data.CommentSortOrder != "hottest" {
+		t.Errorf("默认排序命中时应保留 hottest，实际 %q", payload.Data.CommentSortOrder)
 	}
 }
 

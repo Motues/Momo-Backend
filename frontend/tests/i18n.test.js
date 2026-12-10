@@ -86,6 +86,7 @@ const CONTRACT_KEYS = [
 	'sortLabel',
 	'sortNewest',
 	'sortOldest',
+	'sortHottest',
 ];
 
 afterEach(() => {
@@ -211,6 +212,7 @@ describe('i18n —— 新增评论功能键（校验 / 点赞 / 排序）', () =
 		expect(zhCN.comments.sortLabel).toBe('排序');
 		expect(zhCN.comments.sortNewest).toBe('最新');
 		expect(zhCN.comments.sortOldest).toBe('最早');
+		expect(zhCN.comments.sortHottest).toBe('最热门');
 	});
 
 	it('英文文案均为非空且与中文不同', () => {
@@ -229,6 +231,7 @@ describe('i18n —— 新增评论功能键（校验 / 点赞 / 排序）', () =
 			'sortLabel',
 			'sortNewest',
 			'sortOldest',
+			'sortHottest',
 		]) {
 			expect(typeof en.comments[key], key).toBe('string');
 			expect(en.comments[key].length, key).toBeGreaterThan(0);

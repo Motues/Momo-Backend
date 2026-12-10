@@ -38,13 +38,16 @@
   let hasMore = false;
 
   // 评论排序：用户在 localStorage 里的记忆优先（momo_comment_sort），没有记忆时用后端设置默认值。
-  // 请求永远带 &sort=，首屏先用记忆/`oldest` 兜底，拿到 meta 后再对齐设置默认值。
+  // 请求永远带 &sort=，首屏先用记忆/`oldest` 兜底，拿到 meta 后再对齐设置默认值与前台选项。
   const SORT_STORAGE_KEY = 'momo_comment_sort';
   const DEFAULT_SORT_ORDER = 'oldest';
+  /** 老后端不认 `comment_sort_options` 时的兜底显示顺序（与历史 UI 一致） */
+  const DEFAULT_SORT_OPTIONS = ['newest', 'oldest'];
   const storedSortOrder = readStoredSort();
   let sortOrder = storedSortOrder || DEFAULT_SORT_ORDER;
   let sortFromStorage = storedSortOrder !== '';
   let sortSwitchable = false;
+  let sortOptions: string[] = [...DEFAULT_SORT_OPTIONS];
   let sortSynced = false;
   // 点赞总开关（meta `comment_likes_enabled === 'true'`，fail-closed），递归传给 CommentItem
   let likesEnabled = false;
@@ -267,16 +270,34 @@
     return false;
   }
 
-  /** 后端下发的排序值只认 oldest / newest，其余回落 oldest */
-  function normalizeSortOrder(value: any): 'oldest' | 'newest' {
-    return value === 'newest' ? 'newest' : 'oldest';
+  /** 后端下发的排序值只认 oldest / newest / hottest，其余回落 oldest */
+  function normalizeSortOrder(value: any): string {
+    return value === 'newest' || value === 'hottest' ? value : 'oldest';
   }
 
-  /** localStorage 里的排序记忆：只接受 oldest / newest，其余视为无记忆 */
+  /**
+   * 解析 meta `comment_sort_options`：按后端下发的顺序（显示顺序）保留合法值并去重。
+   * 字段缺失（旧后端）或没有合法项时回落默认的「最新 | 最早」。
+   */
+  function resolveSortOptions(data: any): string[] {
+    const list = data?.comment_sort_options;
+    if (Array.isArray(list)) {
+      const options: string[] = [];
+      for (const item of list) {
+        if ((item === 'newest' || item === 'oldest' || item === 'hottest') && !options.includes(item)) {
+          options.push(item);
+        }
+      }
+      if (options.length > 0) return options;
+    }
+    return [...DEFAULT_SORT_OPTIONS];
+  }
+
+  /** localStorage 里的排序记忆：只接受三种合法排序，其余视为无记忆 */
   function readStoredSort(): string {
     try {
       const stored = localStorage.getItem(SORT_STORAGE_KEY);
-      return stored === 'oldest' || stored === 'newest' ? stored : '';
+      return stored === 'oldest' || stored === 'newest' || stored === 'hottest' ? stored : '';
     } catch (e) {
       console.warn('Failed to read comment sort from localStorage:', e);
       return '';
@@ -292,15 +313,22 @@
     }
   }
 
-  /** 用户切换排序：重置分页状态、写记忆并重新拉第 1 页 */
-  async function handleSortChange(next: 'oldest' | 'newest') {
-    if (next === sortOrder) return;
+  /** 用户切换排序：重置分页状态、写记忆并重新拉第 1 页（只接受当前前台选项内的值） */
+  async function handleSortChange(next: string) {
+    if (next === sortOrder || !sortOptions.includes(next)) return;
     sortOrder = next;
     sortFromStorage = true;
     saveSortToStorage(next);
     page = 1;
     hasMore = false;
     await loadComments(false, 1);
+  }
+
+  /** 排序按钮文案：三种排序各自对应 i18n 键 */
+  function sortLabel(option: string): string {
+    if (option === 'newest') return t('comments.sortNewest');
+    if (option === 'oldest') return t('comments.sortOldest');
+    return t('comments.sortHottest');
   }
 
   $: verifyReady = !verifyEnabled || verifyTicket !== null;
@@ -448,12 +476,17 @@
       emojiCdnUrls = resolveEmojiCdnUrls(data?.data);
       likesEnabled = data?.data?.comment_likes_enabled === 'true';
       sortSwitchable = data?.data?.comment_sort_switchable === 'true';
+      // 前台显示哪些排序方式由后端 comment_sort_options 决定（旧后端缺失时回落默认两项）
+      sortOptions = resolveSortOptions(data?.data);
       // 排序对齐：首屏先用 localStorage 记忆（或 oldest 兜底），拿到 meta 后
-      // 用户没有记忆时改用后端设置默认值；若与本次请求用的排序不同，静默重拉一次第 1 页。
+      // 记忆不在当前选项内就改用设置默认值，设置值也不在选项内则取第一项；
+      // 若与本次请求用的排序不同，静默重拉一次第 1 页。
       if (!sortSynced) {
         sortSynced = true;
         const settingsSort = normalizeSortOrder(data?.data?.comment_sort_order);
-        const wantedSort = sortFromStorage ? sortOrder : settingsSort;
+        const storedSort = sortFromStorage && sortOptions.includes(sortOrder) ? sortOrder : '';
+        const wantedSort =
+          storedSort || (sortOptions.includes(settingsSort) ? settingsSort : sortOptions[0]);
         if (wantedSort !== sortOrder) {
           sortOrder = wantedSort;
           if (targetPage === 1) {
@@ -745,22 +778,21 @@
     {:else}
       <div class="flex items-center justify-between gap-3 mt-6 mb-4">
         <h4 data-reveal="rise" class="text-[var(--text-color)] text-base font-semibold">{countComments(comments)} {t('comments.comments')}</h4>
-        <!-- 排序切换：仅在 comment_sort_switchable === 'true' 时提供给访客（最新 | 最早 文字按钮） -->
-        {#if sortSwitchable}
+        <!-- 排序切换：仅在 comment_sort_switchable === 'true' 且选项 ≥ 2 时提供给访客；
+             按钮与顺序完全由后端 meta comment_sort_options 决定（默认 最新 | 最早，可含 最热门） -->
+        {#if sortSwitchable && sortOptions.length > 1}
           <div data-test="comment-sort" role="group" aria-label={t('comments.sortLabel')} class="flex items-center gap-2 text-sm">
-            <button type="button" data-test="comment-sort-newest"
-              aria-pressed={sortOrder === 'newest'}
-              on:click={() => handleSortChange('newest')}
-              class="cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === 'newest' ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
-              {t('comments.sortNewest')}
-            </button>
-            <span aria-hidden="true" class="text-[var(--button-border-color)]">|</span>
-            <button type="button" data-test="comment-sort-oldest"
-              aria-pressed={sortOrder === 'oldest'}
-              on:click={() => handleSortChange('oldest')}
-              class="cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === 'oldest' ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
-              {t('comments.sortOldest')}
-            </button>
+            {#each sortOptions as option, index (option)}
+              {#if index > 0}
+                <span aria-hidden="true" class="text-[var(--button-border-color)]">|</span>
+              {/if}
+              <button type="button" data-test={`comment-sort-${option}`}
+                aria-pressed={sortOrder === option}
+                on:click={() => handleSortChange(option)}
+                class="cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === option ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
+                {sortLabel(option)}
+              </button>
+            {/each}
           </div>
         {/if}
       </div>

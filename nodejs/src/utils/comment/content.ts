@@ -28,13 +28,15 @@ import {
 import CommentService from "../../orm/commentService";
 import {
   COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
   CommentSortOrder,
   parseCommentSortParam,
   resolveCommentLikesEnabled,
-  resolveCommentSortOrder,
+  resolveCommentSortOptions,
   resolveCommentSortSwitchable,
+  resolveEffectiveCommentSortOrder,
 } from "./commentFeatures";
 import { getPublicVerifyConfig } from "../verify/verify";
 import { notifyDormantLinks } from "../mail/dormantNotice";
@@ -58,13 +60,42 @@ const compareCommentAsc = (a: Comment, b: Comment): number => {
 };
 
 /**
+ * 最热门排序的比较器（三端口径一致）：
+ * 点赞数 DESC → pub_date DESC → id DESC（同赞时新在前）。
+ *
+ * `likeCounts` 缺失 / 点赞关闭时所有计数按 0 处理，此时等价于 `newest`。
+ */
+const compareCommentHot = (
+  a: { id: number; pub_date: Date },
+  b: { id: number; pub_date: Date },
+  likeCounts: Map<number, number> | null
+): number => {
+  const ca = likeCounts?.get(a.id) ?? 0;
+  const cb = likeCounts?.get(b.id) ?? 0;
+  if (ca !== cb) return cb - ca;
+  const at = a.pub_date.getTime();
+  const bt = b.pub_date.getTime();
+  if (at !== bt) return bt - at;
+  return b.id - a.id;
+};
+
+/**
  * 按所选排序重排整张表（扁平模式）：
  * - `oldest` → pub_date ASC, id ASC
  * - `newest` → pub_date DESC, id DESC（升序的完全反转）
+ * - `hottest` → 点赞数 DESC, pub_date DESC, id DESC（需要全量点赞计数）
  */
-const orderComments = (comments: Comment[], sort: CommentSortOrder): Comment[] => {
+const orderComments = (
+  comments: Comment[],
+  sort: CommentSortOrder,
+  likeCounts: Map<number, number> | null = null
+): Comment[] => {
   const ordered = [...comments].sort(compareCommentAsc);
-  if (sort === "newest") ordered.reverse();
+  if (sort === "newest") {
+    ordered.reverse();
+  } else if (sort === "hottest") {
+    ordered.sort((a, b) => compareCommentHot(a, b, likeCounts));
+  }
   return ordered;
 };
 
@@ -149,11 +180,20 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
   // 头像开关：关闭时整页统一下发内置默认头像（不修改已保存的来源配置）
   const avatarEnabled = isAvatarEnabled(setting(AVATAR_ENABLED_KEY));
 
-  // 评论区功能设置：点赞开关 / 默认排序 / 是否允许访客切换排序（口径见 utils/comment/commentFeatures.ts）
+  // 评论区功能设置：点赞开关 / 默认排序 / 是否允许访客切换排序 / 前台显示哪些排序
+  // （口径见 utils/comment/commentFeatures.ts）
   const likesEnabled = resolveCommentLikesEnabled(setting(COMMENT_LIKES_ENABLED_KEY));
-  const defaultSortOrder = resolveCommentSortOrder(setting(COMMENT_SORT_ORDER_KEY));
+  // 前台生效的排序选项：点赞关闭时自动剔除 hottest；默认排序必须命中选项，否则回落第一项
+  const sortOptions = resolveCommentSortOptions(
+    setting(COMMENT_SORT_OPTIONS_KEY),
+    likesEnabled === "true"
+  );
+  const defaultSortOrder = resolveEffectiveCommentSortOrder(
+    setting(COMMENT_SORT_ORDER_KEY),
+    sortOptions
+  );
   const sortSwitchable = resolveCommentSortSwitchable(setting(COMMENT_SORT_SWITCHABLE_KEY));
-  // 请求里的 sort 缺省 / 非法时回落到设置默认值；meta 里的 comment_sort_order 始终是「设置值」
+  // 请求里的 sort 缺省 / 非法时回落到生效默认值；meta 里的 comment_sort_order 是「生效默认值」
   const effectiveSortOrder = parseCommentSortParam(options.sort) ?? defaultSortOrder;
 
   // 链接安全审查：按邮箱实时推导「休眠链接」（不落库、不加定时任务，见 doc/link_security.md 第 2 节）
@@ -223,10 +263,12 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
     emoji_enabled: emojiConfig.enabled,
     emoji_cdn_url: emojiConfig.url,
     emoji_cdn_urls: emojiConfig.urls,
-    // 评论区功能：点赞开关 / **设置里的默认排序**（不是本次请求的 sort）/ 是否允许切换
+    // 评论区功能：点赞开关 / 生效默认排序（不是本次请求的 sort）/ 是否允许切换 /
+    // 前台显示的排序方式（已剔除点赞关闭时的 hottest）
     comment_likes_enabled: likesEnabled,
     comment_sort_order: defaultSortOrder,
     comment_sort_switchable: sortSwitchable,
+    comment_sort_options: sortOptions,
   };
 
   if(comments === null) {
@@ -242,7 +284,7 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
   }
   if (nested) {
     // 构建嵌套结构：先按 pub_date ASC, id ASC 的确定性顺序初始化，保证**回复永远升序**
-    // （对话顺序），根评论再按所选排序（oldest/newest）排列。
+    // （对话顺序），根评论再按所选排序（oldest/newest/hottest）排列。
     const ascending = [...comments].sort(compareCommentAsc);
     const nestedComments = await buildNestedComments(
       ascending,
@@ -251,16 +293,33 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       avatarConfig,
       avatarEnabled
     );
-    if (effectiveSortOrder === "newest") nestedComments.reverse();
+    // 最热门：排序发生在分页之前，必须拿到**全量**评论的点赞数（一次聚合查询）；
+    // 点赞关闭时 hottest 没有意义，按全 0 处理（等价于 newest）。
+    let allLikeCounts: Map<number, number> | null = null;
+    if (effectiveSortOrder === "hottest") {
+      if (likesEnabled === "true") {
+        allLikeCounts = await CommentService.getLikeCounts(comments.map((comment) => comment.id));
+      }
+      const commentById = new Map(comments.map((comment) => [comment.id, comment]));
+      nestedComments.sort((a, b) => {
+        const left = commentById.get(a.id);
+        const right = commentById.get(b.id);
+        if (!left || !right) return 0;
+        return compareCommentHot(left, right, allLikeCounts);
+      });
+    } else if (effectiveSortOrder === "newest") {
+      nestedComments.reverse();
+    }
     // 对根评论进行分页（limit 防御性下限：limit=0 时 Math.ceil 会得到 Infinity）
     const safeLimit = Math.max(1, limit);
     const rootTotal = nestedComments.length;
     const start = (page - 1) * safeLimit;
     const paginatedRoots = nestedComments.slice(start, start + safeLimit);
-    // 点赞字段：分页切片**之后**才收集 id，一次聚合取计数 + 一次查询取本人已赞（禁止 N+1）
+    // 点赞字段：分页切片**之后**才收集 id，一次聚合取计数 + 一次查询取本人已赞（禁止 N+1）；
+    // 最热门排序已经拿过全量计数，直接复用同一份结果。
     if (likesEnabled === "true") {
       const ids = collectNestedCommentIds(paginatedRoots);
-      const counts = await CommentService.getLikeCounts(ids);
+      const counts = allLikeCounts ?? (await CommentService.getLikeCounts(ids));
       const likedIds = await CommentService.getLikedCommentIds(ids, options.visitorHash ?? "");
       applyNestedLikeFields(paginatedRoots, counts, likedIds);
     }
@@ -278,19 +337,25 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       }
     }
   } else {
-    // 扁平模式：整个列表按所选排序（oldest / newest），再按页截取
+    // 扁平模式：整个列表按所选排序（oldest / newest / hottest），再按页截取
     // （limit 防御性下限，避免负数页码截到最后一条）
-    const orderedComments = orderComments(comments, effectiveSortOrder);
+    // 最热门需要在排序前拿到**全量**点赞计数；点赞关闭时按全 0 处理（等价 newest）。
+    const allLikeCounts =
+      effectiveSortOrder === "hottest" && likesEnabled === "true"
+        ? await CommentService.getLikeCounts(comments.map((comment) => comment.id))
+        : null;
+    const orderedComments = orderComments(comments, effectiveSortOrder, allLikeCounts);
     const safeLimit = Math.max(1, limit);
     const total = orderedComments.length;
     const start = (page - 1) * safeLimit;
     const pageComments = orderedComments.slice(start, start + safeLimit);
-    // 点赞字段：只对当页评论 id 做一次聚合 + 一次本人已赞查询（禁止 N+1）
+    // 点赞字段：只对当页评论 id 做一次聚合 + 一次本人已赞查询（禁止 N+1）；
+    // 最热门排序已经拿过全量计数，直接复用同一份结果。
     let likeCounts = new Map<number, number>();
     let likedIds = new Set<number>();
     if (likesEnabled === "true") {
       const ids = pageComments.map((comment) => comment.id);
-      likeCounts = await CommentService.getLikeCounts(ids);
+      likeCounts = allLikeCounts ?? (await CommentService.getLikeCounts(ids));
       likedIds = await CommentService.getLikedCommentIds(ids, options.visitorHash ?? "");
     }
     const plainComments = pageComments.map((comment) => ({

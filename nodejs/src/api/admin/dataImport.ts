@@ -31,6 +31,7 @@ import {
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
   normalizeCommentFeatureSetting,
@@ -251,6 +252,7 @@ export async function importSettings(c: Context): Promise<Response> {
     COMMENT_LIKES_ENABLED_KEY,
     COMMENT_SORT_ORDER_KEY,
     COMMENT_SORT_SWITCHABLE_KEY,
+    COMMENT_SORT_OPTIONS_KEY,
   ]);
 
   if ("ip_blacklist" in body && !isValidIpBlacklistJson(String((body as any).ip_blacklist ?? ""))) {

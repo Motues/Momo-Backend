@@ -2,7 +2,7 @@
  * 系统设置导出（`GET /admin/data/export/settings`）的「完整快照」口径。
  *
  * 与 Node `utils/settings/settingsExport.ts`、Go `utils/settings/settings_export.go` 逐字一致：
- * 先铺一遍全部 54 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
+ * 先铺一遍全部 55 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
  * 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`。
  *
  * 表情是唯一的跨键回落：`emoji_cdn_urls` 为空时实际生效的是「旧单地址键
@@ -10,6 +10,7 @@
  * 直接写默认源会把旧的单地址覆盖掉（导入时列表优先）。
  */
 import { DEFAULT_EMOJI_CDN_URL, resolveEmojiSettings } from './emoji';
+import { DEFAULT_COMMENT_SORT_OPTIONS } from '../comment/commentFeatures';
 
 /** 导出时置空的敏感键（与向量文件的 sensitiveBlanked 一致） */
 export const SETTINGS_EXPORT_SENSITIVE_KEYS: readonly string[] = [
@@ -87,6 +88,7 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 	comment_likes_enabled: 'false',
 	comment_sort_order: 'oldest',
 	comment_sort_switchable: 'true',
+	comment_sort_options: DEFAULT_COMMENT_SORT_OPTIONS,
 	admin_token_ttl_minutes: '60',
 };
 

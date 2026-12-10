@@ -1678,6 +1678,102 @@ describe('Comments —— 排序', () => {
 		expect(oldest.className.split(/\s+/)).toContain('text-[var(--text-color-70)]');
 	});
 
+	it('后端 comment_sort_options 决定按钮与顺序：含 hottest 时渲染「最新 | 最早 | 最热门」', async () => {
+		fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], {
+					comment_sort_order: 'oldest',
+					comment_sort_switchable: 'true',
+					comment_sort_options: ['newest', 'oldest', 'hottest'],
+				})
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort"]')).toBeTruthy());
+
+		const group = container.querySelector('[data-test="comment-sort"]');
+		expect([...group.querySelectorAll('button')].map((b) => b.dataset.test)).toEqual([
+			'comment-sort-newest',
+			'comment-sort-oldest',
+			'comment-sort-hottest',
+		]);
+		expect(container.querySelector('[data-test="comment-sort-hottest"]').textContent.trim()).toBe('最热门');
+	});
+
+	it('选项少于 2 个时不渲染排序切换器（即使 switchable=true）', async () => {
+		fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], {
+					comment_sort_order: 'oldest',
+					comment_sort_switchable: 'true',
+					comment_sort_options: ['oldest'],
+				})
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+		expect(container.querySelector('[data-test="comment-sort"]')).toBeNull();
+	});
+
+	it('localStorage 记忆 hottest 且在选项内时，首屏即按 hottest 请求', async () => {
+		localStorage.setItem('momo_comment_sort', 'hottest');
+		const fetch = fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], {
+					comment_sort_order: 'oldest',
+					comment_sort_switchable: 'true',
+					comment_sort_options: ['newest', 'oldest', 'hottest'],
+				})
+			)
+		);
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort"]')).toBeTruthy());
+
+		expect(fetch.calls.length).toBe(1);
+		expect(new URL(fetch.calls[0].url).searchParams.get('sort')).toBe('hottest');
+		expect(container.querySelector('[data-test="comment-sort-hottest"]').getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('记忆的 hottest 不在后端选项内时回落到生效默认排序', async () => {
+		localStorage.setItem('momo_comment_sort', 'hottest');
+		const fetch = fetchMock(async (url) => {
+			const sort = new URL(url).searchParams.get('sort');
+			return jsonResponse(
+				listBody([makeComment({ id: sort === 'newest' ? 2 : 1 })], {
+					comment_sort_order: 'newest',
+					comment_sort_switchable: 'true',
+					comment_sort_options: ['newest', 'oldest'],
+				})
+			);
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort-newest"]').getAttribute('aria-pressed')).toBe('true'));
+		// 第一次用记忆值 hottest，拿到 meta 后静默改用选项内的默认 newest
+		expect(fetch.calls.map((c) => new URL(c.url).searchParams.get('sort'))).toEqual([
+			'hottest',
+			'newest',
+		]);
+	});
+
+	it('点击「最热门」：写 localStorage 并按 hottest 重新拉第 1 页', async () => {
+		const fetch = fetchMock(async (url) => {
+			const sort = new URL(url).searchParams.get('sort');
+			return jsonResponse(
+				listBody([makeComment({ id: sort === 'hottest' ? 2 : 1 })], {
+					comment_sort_order: 'oldest',
+					comment_sort_switchable: 'true',
+					comment_sort_options: ['newest', 'oldest', 'hottest'],
+				})
+			);
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comment-sort-hottest"]')).toBeTruthy());
+
+		await fireEvent.click(container.querySelector('[data-test="comment-sort-hottest"]'));
+		await waitFor(() => expect(localStorage.getItem('momo_comment_sort')).toBe('hottest'));
+		expect(new URL(fetch.calls.at(-1).url).searchParams.get('sort')).toBe('hottest');
+	});
+
 	it('点击当前已选中的排序按钮：不重复请求、不改 localStorage', async () => {
 		const fetch = fetchMock(async () =>
 			jsonResponse(listBody([makeComment()], { comment_sort_order: 'oldest', comment_sort_switchable: 'true' }))

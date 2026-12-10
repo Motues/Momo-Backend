@@ -6,9 +6,9 @@
 
 涉及的范围：
 
-1. 四个设置键（`admin_token_ttl_minutes` / `comment_likes_enabled` / `comment_sort_order` /
-   `comment_sort_switchable`）的默认值、语义与写入校验；
-2. `GET /api/comments` 新增 `sort` 参数、三端一致的排序规则、3 个 meta 字段与评论对象的
+1. 五个设置键（`admin_token_ttl_minutes` / `comment_likes_enabled` / `comment_sort_order` /
+   `comment_sort_switchable` / `comment_sort_options`）的默认值、语义与写入校验；
+2. `GET /api/comments` 新增 `sort` 参数、三端一致的排序规则、4 个 meta 字段与评论对象的
    `likeCount` / `liked`；
 3. 新增公开接口 `POST` / `DELETE /api/comments/:id/like`；
 4. 新增数据库表 `CommentLike`；
@@ -17,7 +17,7 @@
 7. 前端评论组件的输入校验、点赞 UI 与排序 UI；
 8. 管理面板的深色模式与新增设置项 / 点赞数列。
 
-设置项的**生效默认值**同时被 `doc/vectors/settings-export-v1.json` 钉住（系统设置导出共 **54** 个键），
+设置项的**生效默认值**同时被 `doc/vectors/settings-export-v1.json` 钉住（系统设置导出共 **55** 个键），
 本文件的默认值必须与向量文件、三端实现保持一致。
 
 ---
@@ -28,8 +28,9 @@
 |---|---|---|
 | `admin_token_ttl_minutes` | `"60"` | 管理员登录 token 有效期（分钟），整数 **1–43200**（最长 30 天） |
 | `comment_likes_enabled` | `"false"` | 评论点赞**总开关**，**fail-closed**：只有归一化后等于 `"true"` 才算开启 |
-| `comment_sort_order` | `"oldest"` | 评论**默认排序**：`oldest`（最早在前）/ `newest`（最新在前）；未知值回落 `oldest` |
+| `comment_sort_order` | `"oldest"` | 评论**默认排序**：`oldest`（最早在前）/ `newest`（最新在前）/ `hottest`（最热门）；未知值回落 `oldest` |
 | `comment_sort_switchable` | `"true"` | 访客能否自行切换排序，**fail-open**：只有明确 `"false"` 才关闭 |
+| `comment_sort_options` | `"newest,oldest"` | 前台**显示哪些排序方式**，逗号分隔、顺序即按钮顺序；允许 `newest` / `oldest` / `hottest` 的组合；未知值回落默认 |
 
 两个开关的**默认语义刻意相反**，不要“统一”：
 
@@ -38,20 +39,31 @@
 - `comment_sort_switchable` 是既有行为的放宽，默认**开启**（fail-open）——只有明确写入 `"false"` 才隐藏
   前台的排序选择器，否则老库升级上来不会突然少一个功能。
 
+补充口径：
+
+- `comment_sort_options` **只控制前台按钮展示**（以及默认排序的可用性），不限制公开接口的 `sort`
+  参数——与 `comment_sort_switchable` 只控制 UI 的既有口径一致。隐藏的排序仍可被直接请求。
+- `hottest` 依赖点赞计数：`comment_likes_enabled != "true"` 时，读取路径**始终**把它从生效选项中移除，
+  即使设置里写了它；此时默认排序若为 `hottest`，会回落到生效选项的第一个。
+- `comment_sort_options` 的存储与下发顺序固定为 `newest → oldest → hottest`（与历史「最新在左、
+  最早在右」的 UI 一致），与面板勾选顺序无关。
+- 默认排序不要求写入时就命中选项（跨键校验会增加 API 复杂度）；读取时若不命中，回落第一个生效选项。
+
 ### 1.1 写入校验（`PUT /admin/settings` 与 `POST /admin/data/import/settings` 同一套）
 
 | 键 | 规则 | 不满足时 |
 |---|---|---|
 | `comment_likes_enabled` | `trim` + 转小写后只能是 `""` / `"true"` / `"false"` | `400`，`comment_likes_enabled 只能是 true 或 false` |
 | `comment_sort_switchable` | 同上 | `400`，`comment_sort_switchable 只能是 true 或 false` |
-| `comment_sort_order` | `trim` + 转小写后只能是 `""` / `"oldest"` / `"newest"` | `400`，`comment_sort_order 只能是 oldest 或 newest` |
+| `comment_sort_order` | `trim` + 转小写后只能是 `""` / `"oldest"` / `"newest"` / `"hottest"` | `400`，`comment_sort_order 只能是 newest、oldest 或 hottest` |
+| `comment_sort_options` | `trim` + 转小写后按逗号拆分（忽略空 token）；每个 token 只能是 `newest` / `oldest` / `hottest`；允许空串 | `400`，`comment_sort_options 只能是 newest、oldest 或 hottest 的组合` |
 | `admin_token_ttl_minutes` | **十进制整数**（`^\d+$`，无符号、无小数、无单位），且 **1–43200** | `400`，`admin_token_ttl_minutes 必须是 1-43200 之间的整数` |
 
 - 任一键非法 → **整批拒绝、不落库**，`message` 为上面逐字文案（三端一致）；
-- 两个开关与排序**允许空串**（`""` 等价于「清空/未设置」，读取时按默认值回落）；
+- 两个开关、排序与排序选项**允许空串**（`""` 等价于「清空/未设置」，读取时按默认值回落）；
   `admin_token_ttl_minutes` **不接受空串**（`""` 返回 `400`，因为 0 分钟没有意义）；
 - `null` / `undefined`（导入文件里缺键）视为「未提供」，不参与校验；
-- 校验顺序固定（点赞开关 → 切换开关 → 排序 → TTL），同一次请求里多个键非法时错误信息稳定，
+- 校验顺序固定（点赞开关 → 切换开关 → 排序 → 排序选项 → TTL），同一次请求里多个键非法时错误信息稳定，
   不依赖 JSON / map 的迭代顺序。
 
 ### 1.2 写入归一化（落库值）
@@ -59,7 +71,8 @@
 | 键 | 落库值 |
 |---|---|
 | `comment_likes_enabled` / `comment_sort_switchable` | `trim` + 小写后的值（`""` / `"true"` / `"false"`） |
-| `comment_sort_order` | `trim` + 小写后的值（`""` / `"oldest"` / `"newest"`） |
+| `comment_sort_order` | `trim` + 小写后的值（`""` / `"oldest"` / `"newest"` / `"hottest"`） |
+| `comment_sort_options` | 只保留合法值、去重后按固定显示顺序拼接（`"oldest, newest"` → `"newest,oldest"`；空串保持空串） |
 | `admin_token_ttl_minutes` | 规范化十进制字符串（`"060"` / `" 60 "` → `"60"`），与 JS 的 `String(Number(...))` 一致 |
 
 > 写入前一定先过 1.1 的校验，因此合法值归一化后不会改变语义；非法值根本到不了落库这一步。
@@ -69,7 +82,10 @@
 ```
 likes_enabled     = (trim+小写(stored) === "true")  ? "true"  : "false"   # fail-closed
 sort_switchable   = (trim+小写(stored) === "false") ? "false" : "true"    # fail-open
-sort_order        = (trim+小写(stored) === "newest") ? "newest" : "oldest"
+sort_order        = trim+小写 是 "newest" / "hottest" ? 该值 : "oldest"
+sort_options      = 拆逗号 → 只留 newest/oldest/hottest → 去重 → 按 newest,oldest,hottest 排序
+                    空串 → "newest,oldest"；点赞关闭时移除 hottest；过滤后为空 → "oldest"
+effective_order   = sort_order 命中 sort_options ? sort_order : sort_options 的第一个
 token_ttl_minutes = 纯十进制整数（允许一个负号）? 夹取到 1..43200 : 60    # 脏值回落 60，越界夹取
 ```
 
@@ -81,7 +97,7 @@ token_ttl_minutes = 纯十进制整数（允许一个负号）? 夹取到 1..432
 
 | 分组（`type=`） | 新增键 |
 |---|---|
-| `basic` | `comment_likes_enabled`、`comment_sort_order`、`comment_sort_switchable` |
+| `basic` | `comment_likes_enabled`、`comment_sort_order`、`comment_sort_switchable`、`comment_sort_options` |
 | `account` | `admin_token_ttl_minutes` |
 
 **不新增分组**（避免面板路由与旧面板兼容成本）。每个后端必须同步以下注册点，缺一不可：
@@ -95,7 +111,7 @@ token_ttl_minutes = 纯十进制整数（允许一个负号）? 夹取到 1..432
 | 导出默认值 | `utils/settings/settingsExport.ts` | `pkg/utils/settings/settings_export.go` | `utils/settings/settingsExport.ts` |
 
 此外 Go 侧的 `settings_whitelist_test.go` 维护一份「可写设置键」规范清单，新增键必须同时进清单；
-`doc/vectors/settings-export-v1.json` 的 `defaults` 同步加入这 4 个键后，导出快照共 **54** 个键。
+`doc/vectors/settings-export-v1.json` 的 `defaults` 同步加入这 5 个键后，导出快照共 **55** 个键。
 
 ---
 
@@ -103,29 +119,35 @@ token_ttl_minutes = 纯十进制整数（允许一个负号）? 夹取到 1..432
 
 ### 2.1 查询参数 `sort`
 
-- `sort` ∈ `oldest` | `newest`（`trim` + 转小写后比较）；
-- **缺省或非法值不报错**，回落为设置 `comment_sort_order` 的生效值；
+- `sort` ∈ `oldest` | `newest` | `hottest`（`trim` + 转小写后比较）；
+- **缺省或非法值不报错**，回落为生效默认排序（见 2.3）；
+- `comment_sort_options` 只控制前台展示，**不限制**这个参数：未展示的排序仍可直接请求；
+- 点赞关闭时 `hottest` 没有计数可用，等价于 `newest`（不影响其他排序）；
 - 该接口仍然是公开、无鉴权，且仍受既有 **120 次 / 分钟 / IP** 限流（超出 `429`）。
 
 ### 2.2 排序规则（三端完全一致）
 
 - **根评论**（`nested=true`）：
   - `oldest` → `pub_date ASC, id ASC`；
-  - `newest` → `pub_date DESC, id DESC`。
+  - `newest` → `pub_date DESC, id DESC`；
+  - `hottest` → `likeCount DESC, pub_date DESC, id DESC`（点赞数相同时新在前）。
 - **回复**（`nested=true`，逐层递归）：**永远** `pub_date ASC, id ASC`，不受根排序影响
-  —— 楼中楼必须保持对话顺序；「最新在前」只作用于根评论。
-- **扁平模式**（`nested=false`）：整个列表按所选排序（`oldest` / `newest`）。
+  —— 楼中楼必须保持对话顺序；排序只作用于根评论。
+- **扁平模式**（`nested=false`）：整个列表按所选排序（`oldest` / `newest` / `hottest`）。
 - **分页**作用于**已排序**结果的根评论（`nested`）或整表（`flat`），不会先分页再排序。
-- 实现上三端都先按 `pub_date ASC, id ASC` 得到确定顺序，`newest` 等价于该顺序的完全反转
-  （升序反转即 `DESC, id DESC`），因此同毫秒评论的顺序也是确定的，不会在两次请求间漂移。
+- 实现上三端都先按 `pub_date ASC, id ASC` 得到确定顺序，`newest` 等价于该顺序的完全反转；
+  `hottest` 在分页前对全量评论做一次点赞聚合，因此同赞评论的顺序也是确定的（`pub_date DESC, id DESC`）。
+- **性能**：`hottest` 只在点赞开启且本次请求确实用到时额外做一次全量点赞聚合
+  （Worker 受 D1 参数上限影响按 50 个 id 分批，仍是聚合查询而不是 N+1）；普通排序路径不变。
 
-### 2.3 meta 三字段（`data` 顶层，始终存在，均为字符串）
+### 2.3 meta 四字段（`data` 顶层，始终存在）
 
 | 字段 | 取值 | 说明 |
 |---|---|---|
 | `comment_likes_enabled` | `"true"` / `"false"` | 点赞**生效值**（fail-closed 归一化后） |
-| `comment_sort_order` | `"oldest"` / `"newest"` | **设置里的默认排序**，注意**不是**本次请求的 `sort`；前端用它初始化排序选择器 |
+| `comment_sort_order` | `"oldest"` / `"newest"` / `"hottest"` | **生效默认排序**（设置值不在前台选项内时回落第一项），注意**不是**本次请求的 `sort` |
 | `comment_sort_switchable` | `"true"` / `"false"` | 访客能否自行切换排序（fail-open 归一化后） |
+| `comment_sort_options` | `string[]` | 前台显示的排序方式，按显示顺序（默认 `["newest","oldest"]`；点赞关闭时不包含 `hottest`） |
 
 ### 2.4 `likeCount` / `liked` 下发条件
 
@@ -355,14 +377,16 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 
 ### 7.3 排序 UI
 
-- meta 解析 `comment_sort_order`（默认 `oldest`）与 `comment_sort_switchable`；
-- `sortOrder` 初始取 localStorage 记忆（key `momo_comment_sort`，值 `oldest` / `newest`），
-  无记忆时用设置默认值；
+- meta 解析 `comment_sort_options`（数组，前台显示的排序方式，默认 `['newest','oldest']`）、
+  `comment_sort_order`（生效默认排序）与 `comment_sort_switchable`；
+- `sortOrder` 初始取 localStorage 记忆（key `momo_comment_sort`，值只能是当前选项之一），
+  无记忆或记忆已不在选项中时用设置默认值；
 - 请求 URL 追加 `&sort=${sortOrder}`；
-- 仅在 `comment_sort_switchable === 'true'` 时，在评论计数标题行右侧渲染排序切换器：
-  `role="group"` 容器（`data-test="comment-sort"`，`aria-label={t('comments.sortLabel')}`）内是
-  「最新」|「最早」两个文本按钮（顺序固定为最新在左，按钮文案不带「在前」），中间用 `|` 竖线分隔
-  （颜色取 `--button-border-color` token，不写死）；
+- 仅在 `comment_sort_switchable === 'true'` **且**选项数量 ≥ 2 时，在评论计数标题行右侧渲染排序切换器：
+  `role="group"` 容器（`data-test="comment-sort"`，`aria-label={t('comments.sortLabel')}`）内按
+  meta 数组顺序渲染文本按钮（默认「最新」|「最早」，加入最热门后为「最新」|「最早」|「最热门」），
+  中间用 `|` 竖线分隔（颜色取 `--button-border-color` token，不写死）；
+- 按钮文案：`sortNewest` / `sortOldest` / `sortHottest`（最热门），i18n 中英各一份；
 - 选中项的按钮用 `--link-color` + `font-semibold` 突出显示，未选中用 `--text-color-70`（灰色）；
   两者都有 `transition-colors` 且 hover 变为 `--link-color`；按钮用 `aria-pressed` 标记当前选中项；
 - 点击切换时重置 `page = 1`、`hasMore` 并重新加载首页，同时写入 localStorage；
@@ -420,9 +444,11 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 ### 8.2 设置项与评论列表
 
 - `views/BasicSettings.vue` 新增两个独立区块：「评论点赞」（点赞开关 `comment_likes_enabled`）与
-  「评论排序」（默认排序 `comment_sort_order`：`oldest` = 最早在前 / `newest` = 最新在前；允许访客
-  切换排序 `comment_sort_switchable`）；读取走 `GET /admin/settings?type=basic`，保存走
-  `PUT /admin/settings`；
+  「评论排序」（默认排序 `comment_sort_order`：`oldest` = 最早在前 / `newest` = 最新在前 /
+  `hottest` = 最热门；允许访客切换排序 `comment_sort_switchable`；前台显示哪些排序方式
+  `comment_sort_options` 用三个复选项配置，顺序固定为最新 → 最早 → 最热门，至少保留一项；
+  点赞关闭时「最热门」不可选且自动取消，默认排序下拉只列已选项）；读取走
+  `GET /admin/settings?type=basic`，保存走 `PUT /admin/settings`；
 - `views/AccountSettings.vue` 新增「登录有效期（分钟）」数字输入（1–43200，默认 60，说明
   「默认 60 分钟，范围 1–43200」），读取 `type=account`，保存时只提交 `admin_token_ttl_minutes`
   这一个键；
@@ -437,17 +463,19 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 ```text
 # 后台保存
 PUT /admin/settings
-{ "comment_likes_enabled": "TRUE", "comment_sort_order": "newest", "comment_sort_switchable": "false" }
+{ "comment_likes_enabled": "TRUE", "comment_sort_order": "newest", "comment_sort_switchable": "false",
+  "comment_sort_options": "hottest, newest" }
 
 # 落库值（归一化后）
-comment_likes_enabled = "true"
-comment_sort_order    = "newest"
+comment_likes_enabled   = "true"
+comment_sort_order      = "newest"
 comment_sort_switchable = "false"
+comment_sort_options    = "newest,hottest"
 
 # 访客请求
 GET /api/comments?post_slug=/posts/hello&nested=true&sort=oldest
 
-# 实际生效排序：本次请求的 sort=oldest；但 meta 里的 comment_sort_order 仍是设置值 "newest"
+# 实际生效排序：本次请求的 sort=oldest；但 meta 里的 comment_sort_order 仍是生效默认值 "newest"
 # 响应（节选）
 {
   "code": 200,
@@ -465,7 +493,8 @@ GET /api/comments?post_slug=/posts/hello&nested=true&sort=oldest
     "pagination": { "page": 1, "limit": 20, "totalPage": 1 },
     "comment_likes_enabled": "true",
     "comment_sort_order": "newest",
-    "comment_sort_switchable": "false"
+    "comment_sort_switchable": "false",
+    "comment_sort_options": ["newest", "hottest"]
   }
 }
 
@@ -479,7 +508,8 @@ POST /api/comments/12/like
 ## 10. 验收口径
 
 - 三端字段名、默认值、错误文案（含中文校验文案）、错误优先级逐字一致；
-- `settings-export-v1.json` 的 `defaults` 含全部 54 个键，其中 4 个新键的默认值与第 1 节一致；
+- `settings-export-v1.json` 的 `defaults` 含全部 55 个键，其中 5 个新键的默认值与第 1 节一致；
+- `comment_sort_options` 三端归一化结果与错误文案逐字一致；`hottest` 排序在点赞关闭时等价于 `newest`；
 - `nodejs && pnpm test`、`worker && pnpm test`、`go test ./...`、`dashboard && pnpm test`、
   `frontend && pnpm test` 全绿；
 - 点赞、排序、管理端 `likeCount`、登录 TTL 在三端均有测试覆盖；

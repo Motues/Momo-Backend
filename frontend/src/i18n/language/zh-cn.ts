@@ -79,6 +79,7 @@ const translation: Translation = {
         sortLabel: "排序",
         sortNewest: "最新",
         sortOldest: "最早",
+        sortHottest: "最热门",
     },
 }
 

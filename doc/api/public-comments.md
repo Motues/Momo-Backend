@@ -150,12 +150,15 @@
 - `page`：查询页数（默认 1）
 - `limit`：每页的评论数量（默认 20，最大 50）
 - `nested`：评论是否使用嵌套结果返回（默认 true）
-- `sort`：排序方式，`oldest`（最早在前）/ `newest`（最新在前）。**缺省或非法值不报错**，
-  自动回落为后台设置 `comment_sort_order` 的生效值。排序规则三端一致：
+- `sort`：排序方式，`oldest`（最早在前）/ `newest`（最新在前）/ `hottest`（最热门）。
+  **缺省或非法值不报错**，自动回落为后台设置的生效默认排序。排序规则三端一致：
   - **根评论**：`oldest` → `pub_date ASC, id ASC`；`newest` → `pub_date DESC, id DESC`；
+    `hottest` → `likeCount DESC, pub_date DESC, id DESC`（同赞新在前）；
   - **回复**（`nested=true`，逐层递归）：**永远** `pub_date ASC, id ASC`，保持对话顺序，不受根排序影响；
   - **扁平模式**（`nested=false`）：整个列表按所选排序；
   - **分页**作用于已排序结果的根评论（`nested`）/ 整表（`flat`）。
+  `comment_sort_options` 只控制前台展示哪些按钮，**不限制** `sort` 参数；点赞关闭时 `hottest`
+  等价于 `newest`。
   详细口径（含点赞 meta 与 `likeCount` / `liked` 下发条件）见 [comment_features.md](../comment_features.md) 第 2 节。
 
 > **限流**：同一 IP 每分钟最多请求 120 次，超出返回 `429`。
@@ -168,8 +171,8 @@
 `GET /api/comments?post_slug=...&nested=false`
 
 > 下面两份示例均按 `comment_likes_enabled = "true"` 展示：此时每条评论对象才带
-> `likeCount` / `liked`。点赞关闭时这两个字段**完全不下发**；`data` 顶层的三个
-> `comment_*` 字段无论开关如何都始终存在（均为字符串）。
+> `likeCount` / `liked`。点赞关闭时这两个字段**完全不下发**；`data` 顶层的四个
+> `comment_*` 字段无论开关如何都始终存在（其中 `comment_sort_options` 是数组）。
 
 ```json
 {
@@ -214,7 +217,8 @@
     "emoji_cdn_urls": ["https://open.motues.top/emoji/owo.json"],
     "comment_likes_enabled": "true",
     "comment_sort_order": "oldest",
-    "comment_sort_switchable": "true"
+    "comment_sort_switchable": "true",
+    "comment_sort_options": ["newest", "oldest"]
   }
 }
 ```
@@ -279,7 +283,8 @@
     "emoji_cdn_urls": ["https://open.motues.top/emoji/owo.json"],
     "comment_likes_enabled": "true",
     "comment_sort_order": "oldest",
-    "comment_sort_switchable": "true"
+    "comment_sort_switchable": "true",
+    "comment_sort_options": ["newest", "oldest"]
   }
 }
 ```
@@ -319,7 +324,9 @@
 - `emoji_cdn_urls`（数组）/ `emoji_cdn_url`（= 第一个地址，兼容旧前端）；
 - `admin_email_hashes`（数组，仅管理员密钥开启时下发）/ `admin_email_hash`（= 通知邮箱的哈希，兼容旧前端）；
 - `comment_likes_enabled` / `comment_sort_order` / `comment_sort_switchable`（**始终存在、均为字符串**）：
-  点赞开关生效值、**设置里的默认排序**（不是本次请求的 `sort`）、访客能否切换排序。
+  点赞开关生效值、**生效默认排序**（不是本次请求的 `sort`）、访客能否切换排序；
+- `comment_sort_options`（**始终存在、数组**）：前台显示的排序方式，按显示顺序
+  （默认 `["newest","oldest"]`；点赞关闭时不包含 `hottest`）。
   见 [comment_features.md](../comment_features.md) 第 2.3 节。
 
 ---

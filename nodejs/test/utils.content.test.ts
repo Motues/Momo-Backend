@@ -322,11 +322,12 @@ describe("utils/content — 排序 / 评论区 meta / 点赞字段", () => {
     );
   }
 
-  it("meta 三个字段始终存在，缺省为 false / oldest / true", async () => {
+  it("meta 四个字段始终存在，缺省为 false / oldest / true / [newest,oldest]", async () => {
     const res = await getResponseComment([], 1, 20, false, SLUG);
     expect(res.data.comment_likes_enabled).toBe("false");
     expect(res.data.comment_sort_order).toBe("oldest");
     expect(res.data.comment_sort_switchable).toBe("true");
+    expect(res.data.comment_sort_options).toEqual(["newest", "oldest"]);
   });
 
   it("meta 跟随设置归一化（未知排序回落 oldest、切换 fail-open、点赞 fail-closed）", async () => {
@@ -345,6 +346,22 @@ describe("utils/content — 排序 / 评论区 meta / 点赞字段", () => {
     await setSetting("comment_sort_order", "oldest");
     await setSetting("comment_sort_switchable", "true");
     await setSetting("comment_likes_enabled", "false");
+  });
+
+  it("meta.comment_sort_options 随点赞开关剔除 hottest，默认排序不命中时回落第一项", async () => {
+    await setSetting("comment_sort_options", "hottest,newest");
+    await setSetting("comment_sort_order", "hottest");
+    const disabled = await getResponseComment([], 1, 20, false, SLUG);
+    expect(disabled.data.comment_sort_options).toEqual(["newest"]);
+    expect(disabled.data.comment_sort_order).toBe("newest");
+
+    await setSetting("comment_likes_enabled", "true");
+    const enabled = await getResponseComment([], 1, 20, false, SLUG);
+    expect(enabled.data.comment_sort_options).toEqual(["newest", "hottest"]);
+    expect(enabled.data.comment_sort_order).toBe("hottest");
+    await setSetting("comment_likes_enabled", "false");
+    await setSetting("comment_sort_options", "");
+    await setSetting("comment_sort_order", "oldest");
   });
 
   it("flat：sort=newest 整表倒序；sort=oldest 升序", async () => {

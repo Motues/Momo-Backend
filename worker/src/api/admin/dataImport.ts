@@ -46,10 +46,12 @@ import {
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
   COMMENT_SWITCH_KEYS,
   normalizeAdminTokenTtl,
+  normalizeCommentSortOptions,
   normalizeCommentSortOrder,
   normalizeCommentSwitch,
   validateCommentFeatureSettings,
@@ -172,10 +174,11 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     "link_dormant_days",
     "link_sync_enabled",
     "link_dormant_notice_enabled",
-    // 评论功能：点赞开关 / 默认排序 / 访客切换排序 / 登录 token 有效期
+    // 评论功能：点赞开关 / 默认排序 / 访客切换排序 / 前台显示的排序方式 / 登录 token 有效期
     COMMENT_LIKES_ENABLED_KEY,
     COMMENT_SORT_ORDER_KEY,
     COMMENT_SORT_SWITCHABLE_KEY,
+    COMMENT_SORT_OPTIONS_KEY,
     ADMIN_TOKEN_TTL_MINUTES_KEY,
   ]);
 
@@ -301,6 +304,8 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
       await setSetting(c.env, key, normalizeCommentSwitch(value));
     } else if (key === COMMENT_SORT_ORDER_KEY) {
       await setSetting(c.env, key, normalizeCommentSortOrder(value));
+    } else if (key === COMMENT_SORT_OPTIONS_KEY) {
+      await setSetting(c.env, key, normalizeCommentSortOptions(value));
     } else if (key === ADMIN_TOKEN_TTL_MINUTES_KEY) {
       await setSetting(c.env, key, normalizeAdminTokenTtl(value));
     } else if (key === "admin_email") await setSetting(c.env, key, String(value));

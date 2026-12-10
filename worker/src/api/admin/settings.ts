@@ -50,10 +50,12 @@ import {
 import {
   ADMIN_TOKEN_TTL_MINUTES_KEY,
   COMMENT_LIKES_ENABLED_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
   COMMENT_SWITCH_KEYS,
   normalizeAdminTokenTtl,
+  normalizeCommentSortOptions,
   normalizeCommentSortOrder,
   normalizeCommentSwitch,
   validateCommentFeatureSettings,
@@ -116,12 +118,13 @@ const ALLOWED_SETTINGS = new Set([
   COMMENT_LIKES_ENABLED_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_SORT_OPTIONS_KEY,
   // 管理员登录 token 有效期（分钟，1–43200，默认 60）
   ADMIN_TOKEN_TTL_MINUTES_KEY,
 ]);
 
 const SETTINGS_GROUPS: Record<string, string[]> = {
-  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", COMMENT_LIKES_ENABLED_KEY, COMMENT_SORT_ORDER_KEY, COMMENT_SORT_SWITCHABLE_KEY],
+  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", COMMENT_LIKES_ENABLED_KEY, COMMENT_SORT_ORDER_KEY, COMMENT_SORT_SWITCHABLE_KEY, COMMENT_SORT_OPTIONS_KEY],
   email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"],
   security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"],
   // 账号安全：登录有效期（token TTL，分钟）
@@ -348,6 +351,10 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
       }
       if (key === COMMENT_SORT_ORDER_KEY) {
         await setSetting(c.env, key, normalizeCommentSortOrder(value));
+        continue;
+      }
+      if (key === COMMENT_SORT_OPTIONS_KEY) {
+        await setSetting(c.env, key, normalizeCommentSortOptions(value));
         continue;
       }
       if (key === ADMIN_TOKEN_TTL_MINUTES_KEY) {

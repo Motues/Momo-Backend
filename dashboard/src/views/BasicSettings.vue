@@ -247,7 +247,7 @@
           <div class="flex items-center justify-between">
             <div>
               <p class="text-sm font-medium text-gray-700">允许访客切换排序</p>
-              <p class="text-xs text-gray-400 mt-1">关闭后前台只按默认排序展示，不显示「最新 | 最早」切换按钮</p>
+              <p class="text-xs text-gray-400 mt-1">关闭后前台只按默认排序展示，不显示排序切换按钮</p>
             </div>
             <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
               <input type="checkbox" v-model="form.comment_sort_switchable" class="sr-only peer"
@@ -257,6 +257,29 @@
                 {{ form.comment_sort_switchable === 'false' ? '已关闭' : '已开启' }}
               </span>
             </label>
+          </div>
+          <div>
+            <p class="text-sm font-medium text-gray-700">前台显示的排序方式</p>
+            <p class="text-xs text-gray-400 mt-1">
+              勾选后前台按「最新 → 最早 → 最热门」的顺序显示；至少保留一项。
+              「最热门」按点赞数排序，仅在「评论点赞」开启时可用。
+            </p>
+            <div class="flex flex-wrap items-center gap-5 mt-3">
+              <label v-for="option in SORT_OPTION_CHOICES" :key="option.value"
+                class="inline-flex items-center gap-2 text-sm"
+                :class="option.value === 'hottest' && form.comment_likes_enabled !== 'true'
+                  ? 'text-gray-400 cursor-not-allowed'
+                  : 'text-gray-700 cursor-pointer'">
+                <input type="checkbox" :value="option.value" v-model="enabledSorts"
+                  :disabled="option.value === 'hottest' && form.comment_likes_enabled !== 'true'"
+                  :data-test="`comment-sort-option-${option.value}`"
+                  class="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-50" />
+                {{ option.label }}
+              </label>
+            </div>
+            <p v-if="form.comment_likes_enabled !== 'true'" class="text-xs text-gray-400 mt-2" data-test="comment-sort-hottest-hint">
+              开启「评论点赞」后才能选择「最热门」。
+            </p>
           </div>
         </div>
       </section>
@@ -406,13 +429,48 @@ const form = reactive({
   comment_likes_enabled: 'false',
   comment_sort_order: 'oldest',
   comment_sort_switchable: 'true',
+  // 前台显示的排序方式：逗号分隔、固定显示顺序（与后端归一化口径一致）
+  comment_sort_options: 'newest,oldest',
 })
 
-/** 评论默认排序选项（与后端 comment_sort_order 的取值/文案一一对应） */
-const commentSortOptions = [
-  { label: '最早在前', value: 'oldest' },
+/** 前台可选排序方式（顺序固定；最热门依赖点赞开启） */
+const SORT_OPTION_CHOICES = [
   { label: '最新在前', value: 'newest' },
+  { label: '最早在前', value: 'oldest' },
+  { label: '最热门（按点赞数）', value: 'hottest' },
 ]
+const SORT_OPTION_VALUES = SORT_OPTION_CHOICES.map((option) => option.value)
+const DEFAULT_SORT_OPTIONS = 'newest,oldest'
+
+/** 把后端/表单里的排序选项归一化为固定顺序的数组；空值回落默认两项 */
+const parseSortOptions = (raw) => {
+  const tokens = String(raw || '')
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean)
+  const options = SORT_OPTION_VALUES.filter((value) => tokens.includes(value))
+  return options.length > 0 ? options : DEFAULT_SORT_OPTIONS.split(',')
+}
+
+/** 勾选框绑定的可写计算属性：始终按固定顺序输出逗号字符串 */
+const enabledSorts = computed({
+  get: () => parseSortOptions(form.comment_sort_options),
+  set: (list) => {
+    const values = SORT_OPTION_VALUES.filter((value) =>
+      Array.isArray(list) ? list.includes(value) : false,
+    )
+    // 至少保留一项：全部取消时回到默认的「最新 | 最早」
+    form.comment_sort_options = values.length > 0 ? values.join(',') : DEFAULT_SORT_OPTIONS
+  },
+})
+
+/** 默认排序下拉：只列出已勾选的前台排序方式（未勾选的值回落到第一个） */
+const commentSortOptions = computed(() =>
+  SORT_OPTION_CHOICES.filter((option) => enabledSorts.value.includes(option.value)).map((option) => ({
+    label: option.label,
+    value: option.value,
+  })),
+)
 
 // 敏感关键词单独用数组维护，保存时序列化为 JSON 字符串（与 ip_blacklist 的处理一致）
 const spamKeywords = ref([])
@@ -480,6 +538,25 @@ watch(newEmail, () => {
   emailInputError.value = ''
 })
 
+// 点赞关闭时「最热门」不可用：自动从已选项中移除
+watch(
+  () => form.comment_likes_enabled,
+  (value) => {
+    if (value === 'true') return
+    const options = parseSortOptions(form.comment_sort_options).filter((option) => option !== 'hottest')
+    form.comment_sort_options = (options.length > 0 ? options : DEFAULT_SORT_OPTIONS.split(',')).join(',')
+  },
+)
+
+// 选项变化后默认排序必须仍然合法：不在已选项里就落到第一项
+watch(
+  enabledSorts,
+  (options) => {
+    if (!options.includes(form.comment_sort_order)) form.comment_sort_order = options[0]
+  },
+  { deep: true },
+)
+
 /** 数值归一化：非法输入退回默认值，超出后端上限按上限夹取（后端也会校验） */
 const normalizeNumber = (value, fallback, max) => {
   const parsed = parseInt(value, 10)
@@ -526,10 +603,22 @@ const loadSettings = async () => {
       Object.assign(form, rest)
       // 开关只接受 true/false；空串/脏值一律按关闭展示（与后端 fail-closed 一致）
       if (form.email_verify_enabled !== 'true') form.email_verify_enabled = 'false'
-      // 评论区口径与后端一致：点赞 fail-closed；排序未知值回落 oldest；访客切换 fail-open
+      // 评论区口径与后端一致：点赞 fail-closed；排序未知值回落 oldest；访客切换 fail-open；
+      // 排序选项按固定顺序归一化，点赞关闭时自动移除 hottest，默认排序必须命中已选项
       if (form.comment_likes_enabled !== 'true') form.comment_likes_enabled = 'false'
-      if (form.comment_sort_order !== 'newest') form.comment_sort_order = 'oldest'
       if (form.comment_sort_switchable !== 'false') form.comment_sort_switchable = 'true'
+      let sortOptionList = parseSortOptions(form.comment_sort_options)
+      if (form.comment_likes_enabled !== 'true') {
+        const withoutHottest = sortOptionList.filter((option) => option !== 'hottest')
+        sortOptionList = withoutHottest.length > 0 ? withoutHottest : DEFAULT_SORT_OPTIONS.split(',')
+      }
+      form.comment_sort_options = sortOptionList.join(',')
+      if (form.comment_sort_order !== 'newest' && form.comment_sort_order !== 'hottest') {
+        form.comment_sort_order = 'oldest'
+      }
+      if (!sortOptionList.includes(form.comment_sort_order)) {
+        form.comment_sort_order = sortOptionList[0]
+      }
       // 规则阈值：未配置时显示后端默认值（全部为 0 = 不启用），避免「页面显示空」而实际仍在按默认值拦截
       if (res.data.comment_spam_max_links === undefined) form.comment_spam_max_links = '0'
       if (res.data.comment_spam_min_length === undefined) form.comment_spam_min_length = '0'
@@ -610,8 +699,12 @@ const saveSettings = async () => {
       email_verify_enabled: form.email_verify_enabled === 'true' ? 'true' : 'false',
       // 评论区三项同样只提交归一化后的取值（后端会再校验一次）
       comment_likes_enabled: form.comment_likes_enabled === 'true' ? 'true' : 'false',
-      comment_sort_order: form.comment_sort_order === 'newest' ? 'newest' : 'oldest',
+      comment_sort_order: parseSortOptions(form.comment_sort_options).includes(form.comment_sort_order)
+        ? form.comment_sort_order
+        : parseSortOptions(form.comment_sort_options)[0],
       comment_sort_switchable: form.comment_sort_switchable === 'false' ? 'false' : 'true',
+      // 前台显示的排序方式：只提交已勾选项，按固定显示顺序排列（后端会再归一化一次）
+      comment_sort_options: enabledSorts.value.join(','),
       // 阈值归一化：后端也会校验，这里先夹取并转成字符串
       comment_spam_max_links: normalizeNumber(form.comment_spam_max_links, 0, 50),
       comment_spam_min_length: normalizeNumber(form.comment_spam_min_length, 0, 2000),

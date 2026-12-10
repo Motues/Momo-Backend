@@ -34,8 +34,10 @@ var canonicalSettingKeys = []string{
 	"blogger_badge_enabled",
 	"blogger_badge_text",
 	"comment_auto_approve",
-	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序（见 doc/comment_features.md 第 1 节）
+	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序 / 前台显示哪些排序方式
+	// （见 doc/comment_features.md 第 1 节）
 	"comment_likes_enabled",
+	"comment_sort_options",
 	"comment_sort_order",
 	"comment_sort_switchable",
 	"comment_spam_duplicate_window",

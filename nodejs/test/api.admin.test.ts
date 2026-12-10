@@ -41,6 +41,7 @@ const RESET_KEYS = [
   "comment_likes_enabled",
   "comment_sort_order",
   "comment_sort_switchable",
+  "comment_sort_options",
 ];
 
 beforeEach(() => {
@@ -467,6 +468,7 @@ describe("GET /admin/settings", () => {
       "comment_likes_enabled",
       "comment_sort_order",
       "comment_sort_switchable",
+      "comment_sort_options",
     ];
     for (const key of basicKeys) await setSetting(key, "1");
     // 混入一个非基础分组的键，确认不会被返回
@@ -764,15 +766,17 @@ describe("PUT /admin/settings", () => {
 });
 
 describe("PUT /admin/settings — 评论区功能设置与登录有效期", () => {
-  it("4 个新键的校验文案逐字一致，且整批不落库", async () => {
+  it("5 个新键的校验文案逐字一致，且整批不落库", async () => {
     const token = await loginToken();
     const cases: [string, string, string][] = [
       ["comment_likes_enabled", "yes", "comment_likes_enabled 只能是 true 或 false"],
       ["comment_likes_enabled", "1", "comment_likes_enabled 只能是 true 或 false"],
       ["comment_sort_switchable", "on", "comment_sort_switchable 只能是 true 或 false"],
       ["comment_sort_switchable", "0", "comment_sort_switchable 只能是 true 或 false"],
-      ["comment_sort_order", "new", "comment_sort_order 只能是 oldest 或 newest"],
-      ["comment_sort_order", "OLDEST2", "comment_sort_order 只能是 oldest 或 newest"],
+      ["comment_sort_order", "new", "comment_sort_order 只能是 newest、oldest 或 hottest"],
+      ["comment_sort_order", "OLDEST2", "comment_sort_order 只能是 newest、oldest 或 hottest"],
+      ["comment_sort_options", "newest,sideways", "comment_sort_options 只能是 newest、oldest 或 hottest 的组合"],
+      ["comment_sort_options", "oldest;newest", "comment_sort_options 只能是 newest、oldest 或 hottest 的组合"],
       ["admin_token_ttl_minutes", "", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
       ["admin_token_ttl_minutes", "0", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
       ["admin_token_ttl_minutes", "43201", "admin_token_ttl_minutes 必须是 1-43200 之间的整数"],
@@ -801,6 +805,7 @@ describe("PUT /admin/settings — 评论区功能设置与登录有效期", () =
         comment_likes_enabled: " TRUE ",
         comment_sort_switchable: " False ",
         comment_sort_order: " NEWEST ",
+        comment_sort_options: " HOTTEST, newest ",
         admin_token_ttl_minutes: " 0060 ",
       },
     });
@@ -808,6 +813,7 @@ describe("PUT /admin/settings — 评论区功能设置与登录有效期", () =
     expect(await getSetting("comment_likes_enabled")).toBe("true");
     expect(await getSetting("comment_sort_switchable")).toBe("false");
     expect(await getSetting("comment_sort_order")).toBe("newest");
+    expect(await getSetting("comment_sort_options")).toBe("newest,hottest");
     expect(await getSetting("admin_token_ttl_minutes")).toBe("60");
   });
 
@@ -820,25 +826,29 @@ describe("PUT /admin/settings — 评论区功能设置与登录有效期", () =
         comment_likes_enabled: "",
         comment_sort_switchable: "",
         comment_sort_order: "",
+        comment_sort_options: "",
       },
     });
     expect(res.status).toBe(200);
     expect(await getSetting("comment_likes_enabled")).toBe("");
     expect(await getSetting("comment_sort_switchable")).toBe("");
     expect(await getSetting("comment_sort_order")).toBe("");
+    expect(await getSetting("comment_sort_options")).toBe("");
   });
 
-  it("GET 分组：basic 下发三个评论键、account 下发 TTL", async () => {
+  it("GET 分组：basic 下发四个评论键、account 下发 TTL", async () => {
     const token = await loginToken();
     await setSetting("comment_likes_enabled", "true");
     await setSetting("comment_sort_order", "newest");
     await setSetting("comment_sort_switchable", "false");
+    await setSetting("comment_sort_options", "newest,hottest");
     await setSetting("admin_token_ttl_minutes", "120");
 
     const basic = await json(await api("/admin/settings?type=basic", { token }));
     expect(basic.data.comment_likes_enabled).toBe("true");
     expect(basic.data.comment_sort_order).toBe("newest");
     expect(basic.data.comment_sort_switchable).toBe("false");
+    expect(basic.data.comment_sort_options).toBe("newest,hottest");
 
     const account = await json(await api("/admin/settings?type=account", { token }));
     expect(account.data.admin_token_ttl_minutes).toBe("120");

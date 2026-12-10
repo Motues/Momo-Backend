@@ -7,7 +7,7 @@
  * 再用库里的值覆盖，最后把敏感键置空。
  *
  * 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`（三端读同一份）：
- *  - `defaults`：54 个键各自的生效默认值（= 各端读取该键时的实际默认行为，
+ *  - `defaults`：55 个键各自的生效默认值（= 各端读取该键时的实际默认行为，
  *    **不是**面板输入框的初值，例如 `email_secure` 缺省时后端视为 `"false"`）；
  *  - `sensitiveBlanked`：导出时统一置空、并登记进 `sensitiveOmitted` 的键。
  *
@@ -18,6 +18,7 @@
  * 导入端不变：仍只写文件里出现的键（`doc/api/admin-data.md`「导入系统设置」）。
  */
 import { DEFAULT_EMOJI_CDN_URL, resolveEmojiConfigs } from "./emoji";
+import { DEFAULT_COMMENT_SORT_OPTIONS } from "../comment/commentFeatures";
 
 /** 导出时置空的敏感键（与向量文件的 sensitiveBlanked 一致） */
 export const SETTINGS_EXPORT_SENSITIVE_KEYS: readonly string[] = [
@@ -52,10 +53,12 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   reply_template: "",
   notification_template: "",
   comment_auto_approve: "true",
-  // 评论区功能（见 utils/comment/commentFeatures.ts）：点赞默认关闭、默认最早在前、允许访客切换
+  // 评论区功能（见 utils/comment/commentFeatures.ts）：点赞默认关闭、默认最早在前、允许访客切换、
+  // 前台默认显示「最新 | 最早」（顺序即显示顺序，最热门需点赞开启后由设置显式加入）
   comment_likes_enabled: "false",
   comment_sort_order: "oldest",
   comment_sort_switchable: "true",
+  comment_sort_options: DEFAULT_COMMENT_SORT_OPTIONS,
   comment_spam_keywords: "[]",
   comment_spam_max_links: "0",
   comment_spam_min_length: "0",
@@ -99,7 +102,7 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 };
 
 export interface ExportedSettings {
-  /** 完整快照：全部 54 个键，敏感键为空串 */
+  /** 完整快照：全部 55 个键，敏感键为空串 */
   settings: Record<string, string>;
   /** 库里确实存过、且会被置空的敏感键 */
   sensitiveOmitted: string[];

@@ -76,6 +76,7 @@
     "comment_likes_enabled": "false",
     "comment_sort_order": "oldest",
     "comment_sort_switchable": "true",
+    "comment_sort_options": "newest,oldest",
     "admin_token_ttl_minutes": "60"
   }
 }
@@ -116,7 +117,8 @@
     "placeholder_url": "",
     "comment_likes_enabled": "false",
     "comment_sort_order": "oldest",
-    "comment_sort_switchable": "true"
+    "comment_sort_switchable": "true",
+    "comment_sort_options": "newest,oldest"
   }
 }
 ```
@@ -239,11 +241,12 @@
   `{hash}` / `{email}` / `{author}` / `{qq}` 四个占位符；必须是 `http` / `https` 地址、不超过 500 码点、
   不含控制字符与未知占位符。选择 `custom` 时模板不能为空。读取路径对未知来源 / 空或非法模板
   **fail-open** 回落到内置默认源。完整口径见 [avatar.md](../avatar.md)。
-* `comment_likes_enabled` / `comment_sort_order` / `comment_sort_switchable`（`basic` 组）：
-  评论点赞总开关（默认 `"false"`，**fail-closed**：仅归一化后 `"true"` 开启）、
-  默认排序（默认 `"oldest"`，只接受 `"oldest"` / `"newest"`，未知值回落 `oldest`）、
-  是否允许访客自行切换排序（默认 `"true"`，**fail-open**：仅明确 `"false"` 关闭）。
-  口径见 [comment_features.md](../comment_features.md) 第 1 节。
+* `comment_likes_enabled` / `comment_sort_order` / `comment_sort_switchable` / `comment_sort_options`
+  （`basic` 组）：评论点赞总开关（默认 `"false"`，**fail-closed**：仅归一化后 `"true"` 开启）、
+  默认排序（默认 `"oldest"`，只接受 `"oldest"` / `"newest"` / `"hottest"`，未知值回落 `oldest`）、
+  是否允许访客自行切换排序（默认 `"true"`，**fail-open**：仅明确 `"false"` 关闭）、
+  前台显示哪些排序方式（默认 `"newest,oldest"`，逗号分隔、顺序即按钮顺序；点赞关闭时
+  `hottest` 自动移除）。口径见 [comment_features.md](../comment_features.md) 第 1 节。
 * `admin_token_ttl_minutes`（`account` 组）：管理员登录 token 有效期（分钟），默认 `"60"`，
   只接受 **1–43200** 的十进制整数；读取时脏值回落 60、越界夹取到区间内。
   口径见 [comment_features.md](../comment_features.md) 第 6 节。
@@ -307,6 +310,7 @@
   "comment_likes_enabled": "true",
   "comment_sort_order": "newest",
   "comment_sort_switchable": "true",
+  "comment_sort_options": "newest,oldest,hottest",
   "admin_token_ttl_minutes": "60"
 }
 ```
@@ -356,11 +360,16 @@
 >   归一化（`trim` + 转小写）后只接受 `""` / `"true"` / `"false"`，否则整批 `400`，
 >   文案为 `<key> 只能是 true 或 false`；写入时存归一化后的值。
 >   `comment_likes_enabled` 默认 `"false"`（**fail-closed**），`comment_sort_switchable` 默认 `"true"`（**fail-open**）。
-> - `comment_sort_order`：评论默认排序，归一化后只接受 `""` / `"oldest"` / `"newest"`，
->   否则 `400 comment_sort_order 只能是 oldest 或 newest`；未知值读取时回落 `oldest`。
+> - `comment_sort_order`：评论默认排序，归一化后只接受 `""` / `"oldest"` / `"newest"` / `"hottest"`，
+>   否则 `400 comment_sort_order 只能是 newest、oldest 或 hottest`；未知值读取时回落 `oldest`。
+> - `comment_sort_options`：前台显示的排序方式，逗号分隔；每个 token 只能是
+>   `newest` / `oldest` / `hottest`（忽略大小写与空 token），否则整批
+>   `400 comment_sort_options 只能是 newest、oldest 或 hottest 的组合`；空串等价于默认
+>   `"newest,oldest"`，写入时按固定显示顺序归一化（`"oldest, newest"` → `"newest,oldest"`）。
+>   该配置只控制前台按钮展示，不限制公开接口的 `sort` 参数；点赞关闭时读取路径会移除 `hottest`。
 > - `admin_token_ttl_minutes`：管理员登录 token 有效期（分钟），只接受 **1–43200** 的十进制整数，
 >   否则 `400 admin_token_ttl_minutes 必须是 1-43200 之间的整数`；写入时存规范化十进制（`"060"` → `"60"`）。
->   以上四个键的完整口径（含读取归一化与错误优先级）见 [comment_features.md](../comment_features.md) 第 1 节。
+>   以上五个键的完整口径（含读取归一化与错误优先级）见 [comment_features.md](../comment_features.md) 第 1 节。
 
 > **邮件模板可用占位符**（三端一致：替换为 **HTML 转义后**的值，未匹配的 `{{...}}` 保持原样）：
 > - 回复模板：`{{toName}}` `{{replyAuthor}}` `{{postTitle}}` `{{parentComment}}` `{{replyContent}}` `{{postUrl}}`

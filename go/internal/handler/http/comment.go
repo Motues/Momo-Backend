@@ -396,11 +396,14 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	// 点赞 / 排序设置（见 doc/comment_features.md 第 2 节）：
 	// ?sort= 缺省或非法值时**不报错**，回落到设置里的默认排序；meta 始终下发这三项的生效值。
 	likesEnabled := utils.ResolveCommentLikesEnabled(setting(utils.CommentLikesEnabledKey))
-	sortDefault := utils.ResolveCommentSortOrder(setting(utils.CommentSortOrderKey))
+	// 前台生效的排序选项：点赞关闭时自动剔除 hottest；默认排序必须命中选项，否则回落第一项
+	sortOptions := utils.ResolveCommentSortOptions(setting(utils.CommentSortOptionsKey), likesEnabled)
+	sortDefault := utils.ResolveEffectiveCommentSortOrder(setting(utils.CommentSortOrderKey), sortOptions)
 	sortSwitchable := utils.ResolveCommentSortSwitchable(setting(utils.CommentSortSwitchableKey))
+	// sort 参数接受 oldest/newest/hottest；comment_sort_options 只控前台展示，不限制这里
 	requestedSort := strings.ToLower(strings.TrimSpace(c.Query("sort")))
 	sortOrder := sortDefault
-	if requestedSort == utils.CommentSortOldest || requestedSort == utils.CommentSortNewest {
+	if utils.IsCommentSortValue(requestedSort) {
 		sortOrder = requestedSort
 	}
 
@@ -465,6 +468,23 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		}
 		return allComments[i].ID < allComments[j].ID
 	})
+
+	// 最热门排序：排序发生在分页之前，需要**全量**评论的点赞计数（一次聚合查询）。
+	// 点赞关闭时 hottest 没有计数可用，按全 0 处理（等价 newest）；查询失败只记日志、
+	// 按 0 处理，不能因为一个展示性排序让公开列表整体 500。
+	var hotLikeCounts map[int64]int64
+	if sortOrder == utils.CommentSortHottest && likesEnabled {
+		allIDs := make([]int64, 0, len(allComments))
+		for _, comm := range allComments {
+			allIDs = append(allIDs, comm.ID)
+		}
+		counts, err := h.Repo.GetLikeCounts(c.Request.Context(), allIDs)
+		if err != nil {
+			log.Printf("[WARN] 最热门排序的点赞数查询失败，本次按全 0 处理: %v", err)
+			counts = map[int64]int64{}
+		}
+		hotLikeCounts = counts
+	}
 
 	// 2. 转换为 Response 格式并处理头像
 	//    休眠链接（doc/link_security.md 第 2 节）：功能开启时，对本页评论涉及的邮箱集合
@@ -550,7 +570,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	if nested {
 		tree := buildCommentTree(allResponses)
 		// 根评论按所选顺序排序；回复已在建树时按升序挂好，不参与根排序（对话顺序不受根排序影响）
-		sortCommentResponses(tree, pubDateByID, sortOrder)
+		sortCommentResponses(tree, pubDateByID, sortOrder, hotLikeCounts)
 		total = len(tree)
 
 		start, end := slicePagination(total, page, limit)
@@ -558,7 +578,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	} else {
 		// 扁平模式：整个列表按所选排序，再对已排序结果切片分页
 		flat := append([]*model.CommentResponse(nil), allResponses...)
-		sortCommentResponses(flat, pubDateByID, sortOrder)
+		sortCommentResponses(flat, pubDateByID, sortOrder, hotLikeCounts)
 		total = len(flat)
 		start, end := slicePagination(total, page, limit)
 		result = flat[start:end]
@@ -574,10 +594,14 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	if likesEnabled {
 		ids := collectCommentResponseIDs(result)
 		visitorHash := commentVisitorHash(clientIP)
-		counts, err := h.Repo.GetLikeCounts(c.Request.Context(), ids)
-		if err != nil {
-			log.Printf("[WARN] 评论点赞数查询失败，本次一律按 0 处理: %v", err)
-			counts = map[int64]int64{}
+		// 最热门排序已经拿过全量计数，直接复用；普通排序只查当页 id
+		counts := hotLikeCounts
+		if counts == nil {
+			counts, err = h.Repo.GetLikeCounts(c.Request.Context(), ids)
+			if err != nil {
+				log.Printf("[WARN] 评论点赞数查询失败，本次一律按 0 处理: %v", err)
+				counts = map[int64]int64{}
+			}
 		}
 		likedIDs, err := h.Repo.GetLikedCommentIDs(c.Request.Context(), ids, visitorHash)
 		if err != nil {
@@ -623,6 +647,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 			"comment_likes_enabled":   settingBoolString(likesEnabled),
 			"comment_sort_order":      sortDefault,
 			"comment_sort_switchable": settingBoolString(sortSwitchable),
+			"comment_sort_options":    sortOptions,
 		},
 	})
 }
@@ -670,25 +695,42 @@ func settingBoolString(value bool) string {
 	return "false"
 }
 
-// sortCommentResponses 按 pub_date + id 排序响应列表（见 doc/comment_features.md 第 2.2 节）：
-// oldest → pub_date ASC, id ASC；newest → pub_date DESC, id DESC。
+// sortCommentResponses 按所选排序重排响应列表（见 doc/comment_features.md 第 2.2 节）：
+//   - oldest → pub_date ASC, id ASC；
+//   - newest → pub_date DESC, id DESC；
+//   - hottest → 点赞数 DESC, pub_date DESC, id DESC（同赞新在前；计数缺失按 0）。
 //
 // 只对**根评论（nested）/ 整表（flat）**调用；回复在 buildCommentTree 前已按升序排好，
 // 建树时逐层 append，因此 nested 模式下回复永远保持升序（对话顺序）。
-func sortCommentResponses(list []*model.CommentResponse, pubDateByID map[int64]int64, order string) {
-	newest := order == utils.CommentSortNewest
+func sortCommentResponses(
+	list []*model.CommentResponse,
+	pubDateByID map[int64]int64,
+	order string,
+	likeCounts map[int64]int64,
+) {
 	sort.SliceStable(list, func(i, j int) bool {
 		pi, pj := pubDateByID[list[i].ID], pubDateByID[list[j].ID]
-		if pi != pj {
-			if newest {
+		switch order {
+		case utils.CommentSortNewest:
+			if pi != pj {
 				return pi > pj
 			}
-			return pi < pj
-		}
-		if newest {
 			return list[i].ID > list[j].ID
+		case utils.CommentSortHottest:
+			ci, cj := likeCounts[list[i].ID], likeCounts[list[j].ID]
+			if ci != cj {
+				return ci > cj
+			}
+			if pi != pj {
+				return pi > pj
+			}
+			return list[i].ID > list[j].ID
+		default:
+			if pi != pj {
+				return pi < pj
+			}
+			return list[i].ID < list[j].ID
 		}
-		return list[i].ID < list[j].ID
 	})
 }
 

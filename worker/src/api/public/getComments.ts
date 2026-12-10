@@ -25,7 +25,7 @@ import { toIsoString } from '../../utils/core/time'
 import { allowRequest } from '../../utils/security/rateLimit'
 import {
   CommentSortOrder,
-  normalizeCommentSortOrder,
+  parseCommentSortParam,
   resolveCommentFeatureConfig,
 } from '../../utils/comment/commentFeatures'
 import {
@@ -100,12 +100,10 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   // 评论功能设置（点赞开关 / 默认排序 / 是否允许访客切换排序，见 utils/comment/commentFeatures.ts）
   // meta 里的 comment_sort_order 是**设置默认值**，不是本次请求的 sort 参数。
   const commentFeatures = resolveCommentFeatureConfig(settings)
-  // sort 参数：只认 oldest / newest（trim + 小写，与 Node/Go 一致）；缺省或非法值静默回落到设置默认值
-  const requestedSort = normalizeCommentSortOrder(c.req.query('sort'))
-  const sortOrder: CommentSortOrder =
-    requestedSort === 'oldest' || requestedSort === 'newest'
-      ? (requestedSort as CommentSortOrder)
-      : commentFeatures.sortOrder
+  // sort 参数：只认 oldest / newest / hottest（trim + 小写，与 Node/Go 一致）；
+  // 缺省或非法值静默回落到生效默认排序（comment_sort_options 只控前台展示，不限制这里）
+  const requestedSort = parseCommentSortParam(c.req.query('sort'))
+  const sortOrder: CommentSortOrder = requestedSort ?? commentFeatures.sortOrder
 
   try {
     // 1. 查询审核通过的评论
@@ -205,6 +203,27 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       }
     }))
 
+    // 3.4 最热门排序：排序发生在分页之前，需要**全量**评论的点赞计数（一次批量聚合查询）。
+    //     点赞关闭时 hottest 没有计数可用，按全 0 处理（等价于 newest）。
+    //     同一份计数在下面的 attachLikes 里复用，避免对当页再查一次。
+    let allLikeCounts: Map<number, number> | null = null
+    if (sortOrder === 'hottest' && commentFeatures.likesEnabled) {
+      allLikeCounts = await getCommentLikeCounts(
+        c.env,
+        allComments.map((comment: any) => Number(comment.id))
+      )
+    }
+    /** 最热门比较器：点赞数 DESC → pubDate DESC → id DESC（同赞新在前） */
+    const compareHot = (a: any, b: any): number => {
+      const ca = allLikeCounts?.get(a.id) ?? 0
+      const cb = allLikeCounts?.get(b.id) ?? 0
+      if (ca !== cb) return cb - ca
+      const at = Date.parse(a.pubDate)
+      const bt = Date.parse(b.pubDate)
+      if (at !== bt) return bt - at
+      return b.id - a.id
+    }
+
     // 3.5 休眠提醒的惰性检测（任务规范 §8.1，本仓库三端都没有定时任务）：
     //     只在功能开启时执行；同一 (email, url) 只处理一次；「发提醒邮件 → 成功才落记录」
     //     全部异步（waitUntil），任何异常都不影响评论列表响应。
@@ -246,7 +265,7 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       if (idsOfPage.length === 0) return
       const visitorHash = await hashVisitorIp(ip)
       const [counts, likedIds] = await Promise.all([
-        getCommentLikeCounts(c.env, idsOfPage),
+        allLikeCounts ?? getCommentLikeCounts(c.env, idsOfPage),
         getLikedCommentIds(c.env, idsOfPage, visitorHash),
       ])
       const decorate = (items: any[]): void => {
@@ -276,10 +295,12 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       emoji_enabled: emoji.enabled,
       emoji_cdn_urls: emoji.urls,
       emoji_cdn_url: emoji.url,
-      // 评论功能 meta（始终存在，字符串）：排序是设置默认值，不是本次请求的 sort
+      // 评论功能 meta（始终存在）：排序是生效默认值，不是本次请求的 sort；
+      // comment_sort_options 是前台显示的排序方式（点赞关闭时不包含 hottest）
       comment_likes_enabled: commentFeatures.likesEnabled ? 'true' : 'false',
       comment_sort_order: commentFeatures.sortOrder,
       comment_sort_switchable: commentFeatures.sortSwitchable ? 'true' : 'false',
+      comment_sort_options: commentFeatures.sortOptions,
     }
 
     if (nested) {
@@ -296,8 +317,10 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
         }
       })
 
-      // 根评论 newest：反转升序根列表即可（只反转根，回复顺序保持 ASC）
+      // 根评论排序：oldest 保持升序；newest 反转升序根列表（只反转根，回复保持 ASC）；
+      // hottest 按全量点赞计数重排根评论（回复顺序同样保持 ASC）
       if (sortOrder === 'newest') rootComments.reverse()
+      else if (sortOrder === 'hottest') rootComments.sort(compareHot)
 
       // 对根评论进行分页
       const rootTotal = rootComments.length
@@ -317,8 +340,13 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
         }
       })
     } else {
-      // 扁平模式：整表按所选排序后分页（allComments 已是 ASC，newest 反转）
-      const orderedData = sortOrder === 'newest' ? allComments.slice().reverse() : allComments
+      // 扁平模式：整表按所选排序后分页（allComments 已是 ASC；newest 反转，hottest 按计数重排）
+      const orderedData =
+        sortOrder === 'newest'
+          ? allComments.slice().reverse()
+          : sortOrder === 'hottest'
+            ? allComments.slice().sort(compareHot)
+            : allComments
       const paginatedData = orderedData.slice(offset, offset + limit)
       await attachLikes(paginatedData)
       return c.json({

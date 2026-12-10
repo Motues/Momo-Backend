@@ -49,10 +49,12 @@ interface CommentsResponse {
     emoji_cdn_urls?: string[];
     /** 生效的点赞总开关："true" / "false"（fail-closed） */
     comment_likes_enabled?: string;
-    /** 设置里的**默认排序**："oldest" / "newest"（不是本次请求的 sort） */
+    /** 设置里的**默认排序**（生效值）："oldest" / "newest" / "hottest"（不是本次请求的 sort） */
     comment_sort_order?: string;
     /** 访客能否自行切换排序："true" / "false"（fail-open） */
     comment_sort_switchable?: string;
+    /** 前台显示的排序方式（按显示顺序；点赞关闭时不包含 hottest） */
+    comment_sort_options?: string[];
   }
 }
 
@@ -100,10 +102,12 @@ interface NestedCommentsResponse {
     emoji_cdn_urls?: string[];
     /** 生效的点赞总开关："true" / "false"（fail-closed） */
     comment_likes_enabled?: string;
-    /** 设置里的**默认排序**："oldest" / "newest"（不是本次请求的 sort） */
+    /** 设置里的**默认排序**（生效值）："oldest" / "newest" / "hottest"（不是本次请求的 sort） */
     comment_sort_order?: string;
     /** 访客能否自行切换排序："true" / "false"（fail-open） */
     comment_sort_switchable?: string;
+    /** 前台显示的排序方式（按显示顺序；点赞关闭时不包含 hottest） */
+    comment_sort_options?: string[];
   }
 }
 

@@ -77,5 +77,6 @@ export interface Translation {
         sortLabel: string;
         sortNewest: string;
         sortOldest: string;
+        sortHottest: string;
     },
 }
