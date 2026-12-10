@@ -64,6 +64,11 @@
   --login-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.1);
   --login-title: #3b82f6;
   --login-input-bg: #f0f5ff;
+  --login-input-border: #c7d2fe;
+  --login-toggle-bg: rgba(255, 255, 255, 0.72);
+  --login-toggle-border: #c7d2fe;
+  --login-toggle-text: #2563eb;
+  --login-toggle-hover: #ffffff;
   --login-clear-bg: #d5eff2;
   --login-clear-text: #1da1b1;
   --login-clear-hover: #c4e8ed;
@@ -106,6 +111,11 @@ html {
   --login-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
   --login-title: #60a5fa;
   --login-input-bg: #1c1c1c;
+  --login-input-border: #52525b;
+  --login-toggle-bg: rgba(28, 28, 28, 0.8);
+  --login-toggle-border: #3f3f46;
+  --login-toggle-text: #93c5fd;
+  --login-toggle-hover: #262626;
   --login-clear-bg: #134e4a;
   --login-clear-text: #5eead4;
   --login-clear-hover: #115e59;

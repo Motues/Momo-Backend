@@ -435,7 +435,9 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
   tooltip 背景/文字、`--chart-series-1..5`），`components/charts/*.vue`、`views/Stats.vue`、
   `views/VerifyRecords.vue` 把写死颜色改为 `var(--...)`；
 - `utils/toast.js` 的内联 hex 改为样式类（`style.css` 增加 `.momo-toast` 及成功/失败/信息变体与深色覆盖），
-  对外 API 与文案不变；`views/Login.vue` 的 hex/任意值改为 `--login-*` 变量（浅/深两套）；
+  对外 API 与文案不变；`views/Login.vue` 的 hex/任意值改为 `--login-*` 变量（浅/深两套），
+  并新增右上角深浅模式切换按钮（与顶栏同一套 `theme.js`，二态切换）、输入框
+  `--login-input-border` 边框变量（深色下输入框轮廓清晰可见）；
   `CommentDetailModal.vue` 滚动条、`App.vue` body 背景同样改用变量；
 - **邮件预览 iframe（`MailPreviewModal.vue`）内容保持浅色**，不跟随主题（邮件产物）；
 - `dashboard/test/**` 断言了具体浅色类名：**只允许追加/覆盖，不得删除或替换现有类名**；

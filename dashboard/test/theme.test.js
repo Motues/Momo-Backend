@@ -291,6 +291,11 @@ describe('style.css - 深色调色板覆盖', () => {
 			'--login-page-bg',
 			'--login-title',
 			'--login-input-bg',
+			'--login-input-border',
+			'--login-toggle-bg',
+			'--login-toggle-border',
+			'--login-toggle-text',
+			'--login-toggle-hover',
 			'--login-submit-bg',
 			'.momo-toast-success',
 			'.momo-toast-error',
@@ -338,6 +343,7 @@ describe('style.css - 深色中性黑（去蓝）', () => {
 		expect(DARK_VAR_BLOCK).toContain('--momo-scrollbar-thumb-hover: #4d4d4d;');
 		expect(DARK_VAR_BLOCK).toContain('--login-page-bg: #0a0a0a;');
 		expect(DARK_VAR_BLOCK).toContain('--login-input-bg: #1c1c1c;');
+		expect(DARK_VAR_BLOCK).toContain('--login-input-border: #52525b;');
 	});
 
 	it('强调色保持原值（只换灰阶，不去掉蓝/绿/红等强调色）', () => {

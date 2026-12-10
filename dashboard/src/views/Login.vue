@@ -1,5 +1,17 @@
 <template>
   <div class="min-h-screen flex items-center justify-center bg-[var(--login-page-bg)] relative overflow-hidden font-sans">
+    <!-- 深浅模式切换：登录页独立于 AdminLayout，这里单独放一个二态按钮 -->
+    <button
+      type="button"
+      data-test="login-theme-toggle"
+      :title="themeToggleTitle"
+      :aria-label="themeToggleTitle"
+      @click="toggleTheme"
+      class="absolute top-5 right-5 z-20 w-10 h-10 flex items-center justify-center rounded-full border border-[var(--login-toggle-border)] bg-[var(--login-toggle-bg)] text-[var(--login-toggle-text)] hover:bg-[var(--login-toggle-hover)] transition-colors"
+    >
+      <i :class="['fa-solid', isDark ? 'fa-sun' : 'fa-moon', 'text-base']"></i>
+    </button>
+
     <div class="absolute top-[-10%] left-[-5%] w-[60%] h-[70%] bg-blue-600 rounded-full mix-blend-soft-light filter blur-[80px] opacity-60 animate-pulse"></div>
     <div class="absolute bottom-[-20%] right-[-10%] w-[50%] h-[60%] bg-[var(--login-blob)] rounded-full mix-blend-multiply filter blur-[100px] opacity-40"></div>
     
@@ -19,7 +31,7 @@
               v-model="form.apiUrl" 
               type="text" 
               required 
-              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-600 placeholder-gray-400"
+              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border border-[var(--login-input-border)] rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-600 placeholder-gray-400"
               placeholder="后端 API 地址"
             />
             <p v-if="apiUrlWarning" class="text-xs text-red-400 px-1">{{ apiUrlWarning }}</p>
@@ -30,7 +42,7 @@
               v-model="form.name" 
               type="text" 
               required 
-              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
+              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border border-[var(--login-input-border)] rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
               placeholder="用户名"
             />
           </div>
@@ -40,7 +52,7 @@
               v-model="form.password" 
               type="password" 
               required 
-              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border-none rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
+              class="w-full px-4 py-3 bg-[var(--login-input-bg)] border border-[var(--login-input-border)] rounded-lg focus:ring-2 focus:ring-blue-300 transition-all outline-none text-gray-700"
               placeholder="密码"
             />
           </div>
@@ -75,12 +87,12 @@
           <div>
             <input v-model="passwordForm.new_name" type="text" placeholder="新用户名" required @input="validatePwForm"
               :class="['w-full px-4 py-3 rounded-lg outline-none focus:ring-2 focus:ring-blue-300 transition-all text-sm',
-                pv.newName === 'valid' ? 'bg-green-50 border border-green-300' : 'bg-[var(--login-input-bg)] border-none']" />
+                pv.newName === 'valid' ? 'bg-green-50 border border-green-300' : 'bg-[var(--login-input-bg)] border border-[var(--login-input-border)]']" />
           </div>
           <div>
             <input v-model="passwordForm.new_password" type="password" placeholder="新密码" required minlength="4" @input="validatePwForm"
               :class="['w-full px-4 py-3 rounded-lg outline-none focus:ring-2 focus:ring-blue-300 transition-all text-sm',
-                pv.newPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.newPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[var(--login-input-bg)] border-none']" />
+                pv.newPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.newPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[var(--login-input-bg)] border border-[var(--login-input-border)]']" />
             <p v-if="pv.newPassword === 'invalid'" class="mt-1 text-xs text-red-500 flex items-center gap-1 px-1">
               <i class="fa-solid fa-circle-exclamation"></i> 密码长度不能少于 4 位
             </p>
@@ -88,7 +100,7 @@
           <div>
             <input v-model="passwordForm.confirm_password" type="password" placeholder="确认新密码" required minlength="4" @input="validatePwForm"
               :class="['w-full px-4 py-3 rounded-lg outline-none focus:ring-2 focus:ring-blue-300 transition-all text-sm',
-                pv.confirmPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.confirmPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[var(--login-input-bg)] border-none']" />
+                pv.confirmPassword === 'valid' ? 'bg-green-50 border border-green-300' : pv.confirmPassword === 'invalid' ? 'bg-red-50 border border-red-300' : 'bg-[var(--login-input-bg)] border border-[var(--login-input-border)]']" />
             <p v-if="pv.confirmPassword === 'invalid'" class="mt-1 text-xs text-red-500 flex items-center gap-1 px-1">
               <i class="fa-solid fa-circle-exclamation"></i> 两次输入的密码不一致
             </p>
@@ -104,16 +116,49 @@
 
 <script setup>
 /* 此处代码逻辑完全保持不变，确保您的功能正常运作 */
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '../utils/request'
 import toast from '../utils/toast'
 import { normalizeApiUrl, isAllowedApiUrl, API_URL_REQUIREMENT } from '../utils/apiUrl'
+import {
+  getResolvedTheme,
+  getThemePreference,
+  resolveTheme,
+  setThemePreference,
+} from '../utils/theme'
 
 const router = useRouter()
 const loading = ref(false)
 const showPasswordModal = ref(false)
 const changingPassword = ref(false)
+
+/* ---------- 深浅模式切换（登录页也要能切，和顶栏同一套 theme.js） ---------- */
+const currentTheme = ref(
+  typeof document !== 'undefined' && document.documentElement?.dataset?.theme
+    ? document.documentElement.dataset.theme
+    : resolveTheme(getThemePreference()),
+)
+const isDark = computed(() => currentTheme.value === 'dark')
+const themeToggleTitle = computed(() => (isDark.value ? '切换到浅色模式' : '切换到深色模式'))
+
+const toggleTheme = () => {
+  currentTheme.value = setThemePreference(isDark.value ? 'light' : 'dark')
+}
+
+const onThemeChange = (event) => {
+  const theme = event?.detail?.theme
+  if (theme === 'light' || theme === 'dark') currentTheme.value = theme
+}
+
+onMounted(() => {
+  currentTheme.value = document.documentElement?.dataset?.theme || getResolvedTheme()
+  window.addEventListener('momo-theme-change', onThemeChange)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('momo-theme-change', onThemeChange)
+})
 
 const form = reactive({
   apiUrl: localStorage.getItem('apiUrl') || window.location.origin,

@@ -283,6 +283,51 @@ describe('Login - 清除按钮', () => {
 	});
 });
 
+describe('Login - 深浅模式切换', () => {
+	const toggle = () => wrapper.find('[data-test="login-theme-toggle"]');
+
+	it('右上角渲染主题切换按钮，浅色下显示月亮图标', async () => {
+		localStorage.setItem('momo_dashboard_theme', 'light');
+		document.documentElement.dataset.theme = 'light';
+		await mountLogin();
+		expect(toggle().exists()).toBe(true);
+		expect(toggle().find('i').classes()).toContain('fa-moon');
+		expect(toggle().attributes('title')).toBe('切换到深色模式');
+		expect(toggle().attributes('aria-label')).toBe('切换到深色模式');
+	});
+
+	it('点击切换为深色：写入偏好、更新 data-theme 与图标', async () => {
+		localStorage.setItem('momo_dashboard_theme', 'light');
+		document.documentElement.dataset.theme = 'light';
+		await mountLogin();
+		await toggle().trigger('click');
+		expect(localStorage.getItem('momo_dashboard_theme')).toBe('dark');
+		expect(document.documentElement.dataset.theme).toBe('dark');
+		expect(toggle().find('i').classes()).toContain('fa-sun');
+		expect(toggle().attributes('title')).toBe('切换到浅色模式');
+	});
+
+	it('再点一次切回浅色', async () => {
+		localStorage.setItem('momo_dashboard_theme', 'dark');
+		document.documentElement.dataset.theme = 'dark';
+		await mountLogin();
+		await toggle().trigger('click');
+		expect(localStorage.getItem('momo_dashboard_theme')).toBe('light');
+		expect(document.documentElement.dataset.theme).toBe('light');
+		expect(toggle().find('i').classes()).toContain('fa-moon');
+	});
+
+	it('登录输入框使用可见边框变量（深色下不再是 border-none）', async () => {
+		await mountLogin();
+		for (const selector of [API_INPUT, NAME_INPUT, PASSWORD_INPUT]) {
+			const classes = wrapper.find(selector).classes();
+			expect(classes, selector).toContain('border');
+			expect(classes.join(' '), selector).toContain('border-[var(--login-input-border)]');
+			expect(classes, selector).not.toContain('border-none');
+		}
+	});
+});
+
 describe('Login - 首次登录改密弹窗', () => {
 	const openPasswordModal = async () => {
 		requestMock.post.mockResolvedValue({ code: 200, token: 't', needChangePassword: true });
