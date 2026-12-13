@@ -106,7 +106,8 @@ docker run -d \
 
 ## 版本更新
 
-项目仍处于维护状态，不定期更新。更新前请参考[更新文档](./doc/update.md)。
+项目仍处于维护状态，不定期更新。升级步骤见[更新指南](./doc/update.md)，
+各版本的数据库与设置键变化见[更新记录](./doc/changelog.md)。
 
 ## 界面展示
 
@@ -134,7 +135,9 @@ docker run -d \
 
 * [API 文档](./doc/api.md) — 完整的接口定义和调用示例
 * [数据库表结构](./doc/data_table.md) — 数据表字段说明
-* [更新文档](./doc/update.md) — 版本升级指南
+* [更新指南](./doc/update.md) — 各部署方式的升级步骤
+* [更新记录](./doc/changelog.md) — 各版本数据库与设置键变化
+* [一键更新脚本](./doc/update-script.md) — 自动识别部署方式并升级
 * [表情来源格式](./doc/emoji.md) — owo.json 形状与多来源拼接合并口径
 * [多管理员邮箱](./doc/admin_emails.md) — 管理员列表与通知收件邮箱
 * [邮件内容渲染](./doc/mail.md) — 通知邮件里的 HTML 与表情水合

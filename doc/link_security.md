@@ -239,8 +239,6 @@ Worker `worker/schemas/comment.sql` + `worker/src/db/migrations.ts` 一条版本
 
 ## 3. 历史链接批量更新
 
-## 3. 历史链接批量更新
-
 ### 3.1 开启条件（全部满足才会发确认邮件）
 
 1. `link_sync_enabled = "true"`（fail-closed）；

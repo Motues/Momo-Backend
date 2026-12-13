@@ -5,8 +5,8 @@ import { compareVersions, normalizeVersion } from './version';
  *
  * 面板只能拿到版本号，无法知道后端实际部署方式，也不解析 Release notes，
  * 所以这里只内置「会产生数据库变更 / 需要额外迁移」的版本节点，用来告诉
- * 用户从当前版本跨到最新版本时需要留意什么。版本阈值与 doc/update.md
- * 的「数据库更新记录」保持一致，更新该文档时请同步这里。
+ * 用户从当前版本跨到最新版本时需要留意什么。版本阈值与 doc/changelog.md
+ * 的「版本速查」保持一致，更新该文档时请同步这里。
  */
 
 export const UPDATE_DOC_URL =

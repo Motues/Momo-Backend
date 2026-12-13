@@ -33,6 +33,10 @@ frontend/  Svelte 5 widget: src/comment, src/emoji, src/verify, src/i18n, src/ut
 doc/       contracts and fixtures; start at doc/README.md
 ```
 
+Each sub-repo has its own `AGENTS.md` (`nodejs/`、`go/`、`worker/`、`dashboard/`、`frontend/`)
+with that module's directory map, commands, test setup and sync points. This file keeps the
+cross-backend contract only; load the sub-repo file before editing that module.
+
 ## Stack
 
 Node: TypeScript, Hono 4, Drizzle ORM (better-sqlite3), nodemailer, ua-parser-js, ts-node, vitest.
@@ -65,11 +69,14 @@ vitest-pool-workers. Dashboard: Vue 3.5, Axios, Tailwind 4, Vite 8. Widget: Svel
 | Server-side origin check | `doc/api/public-comments.md` | `origin-v1.json` |
 | Human verification v2 | `doc/api/public-verify.md` | `verify-v2.json`, `instrumentation-v2.json` |
 | HTML sanitizing | — | `sanitize-v2.json` |
+| Per-version DB / settings changes + manual SQL | `doc/changelog.md` | — |
 
 ## Database
 
-Tables: `Comment`, `CommentLike`, `Settings` (plural on all backends), `EmailVerification`,
-`LinkSyncRequest`, `TrustedLink`, `DormantNotice`, `MailLog`, `VerifyRecord`, `SchemaMigration`.
+Tables (quoted PascalCase, singular except `Settings`): `Comment`, `CommentLike`, `Settings`,
+`EmailVerification`, `LinkSyncRequest`, `TrustedLink`, `DormantNotice`, `MailLog`, `VerifyRecord`,
+`SchemaMigration`. Drizzle/ORM identifiers may be plural (`comments`, `settings`); SQL always uses the
+table name.
 `comments.pub_date` and `CommentLike.created_at` are Unix **milliseconds**; most other timestamps are
 ISO 8601 strings. `CommentLike` is unique on `(comment_id, visitor_hash)` with
 `visitor_hash = sha256(raw client IP)`; like/unlike is idempotent and only `approved` comments count.
@@ -81,8 +88,10 @@ ISO 8601 strings. `CommentLike` is unique on `(comment_id, visitor_hash)` with
 - Login returns a token whose lifetime is `admin_token_ttl_minutes` (default 60, clamp 1–43200).
 - Rate limits: submit 1 / 60 s / IP (`admin_email` exempt), public list 120 / min / IP,
   like 30 / 60 s / IP.
-- `GET /api/comments` takes `sort=oldest|newest` (invalid falls back to the setting, replies always
-  ascending). `likeCount` / `liked` are only emitted when `comment_likes_enabled=true`.
+- `GET /api/comments` takes `sort=oldest|newest|hottest` (missing/invalid falls back to the setting;
+  replies always ascending; `hottest` behaves like `newest` when likes are off). `comment_sort_options`
+  only affects the widget UI, not which values the API accepts. `likeCount` / `liked` are only emitted
+  when `comment_likes_enabled=true`.
 - `comment_likes_enabled` fails closed; `comment_sort_switchable` fails open; `admin_token_ttl_minutes`
   falls back to 60 on dirty values and clamps out-of-range values.
 - Write endpoints check the declared `Origin` / `Referer` / `post_url` against `allow_origin` and
@@ -131,7 +140,9 @@ secondary text, `data-reveal="rise"` (never `data-aos`) and the 776 px breakpoin
 
 `doc/README.md` is the categorized index (contracts / features / data & tests / ops). API docs are
 `doc/api.md` (index + conventions) plus `doc/api/*.md` (one file per resource group) — read only the file
-you need. `doc/vectors/README.md` lists every fixture and how each backend recomputes it.
+you need. Upgrade steps live in `doc/update.md`; per-version database and settings changes (including the
+SQL to run by hand) live in `doc/changelog.md`. `doc/vectors/README.md` lists every fixture and how each
+backend recomputes it.
 
 ## Commits and releases
 
