@@ -212,6 +212,16 @@ export async function getDifficulty(env: Bindings): Promise<number> {
 }
 
 /**
+ * 生成第三方验证（Turnstile / hCaptcha）模式下用于日志串联的挑战 id。
+ * 该 id 不参与安全判定，也不随票据签名；只写入 VerifyRecord.challenge_id。
+ */
+export function createProviderChallengeId(): string {
+  const random = new Uint8Array(16);
+  crypto.getRandomValues(random);
+  return base64urlBytes(random);
+}
+
+/**
  * 由（密钥, 挑战 id）确定性派生 HashWX 挑战的 32 字节 C。
  *
  * 派生而非随机的好处：签名载荷不必携带挑战本身，校验时也能独立重算；

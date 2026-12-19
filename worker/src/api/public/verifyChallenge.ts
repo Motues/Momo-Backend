@@ -3,10 +3,12 @@ import { Bindings } from '../../bindings';
 import {
   checkVerifyDomain,
   createChallenge,
+  createProviderChallengeId,
   getDifficulty,
   isVerifyEnabled,
   VERIFY_PROTOCOL_VERSION,
 } from '../../utils/verify/verify';
+import { DEFAULT_CAP_WIDGET_URL, getCapApiEndpoint, getProviderConfig } from '../../utils/verify/verifyProvider';
 import { sanitizePostSlug } from '../../utils/security/security';
 import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verify/verifyRecord';
 
@@ -80,6 +82,48 @@ export const verifyChallenge = async (c: Context<{ Bindings: Bindings }>) => {
       );
     }
 
+    // 第三方人机验证（Turnstile / hCaptcha）：只下发 provider 配置，不下发 pow/instr/prefix/sig。
+    // 配置缺失时 fail-closed 返回 500，绝不降级到 PoW。
+    const providerConfig = await getProviderConfig(c.env);
+    if (providerConfig.provider !== 'pow') {
+      if (!providerConfig.ready) {
+        console.error('人机验证第三方配置缺失，拒绝签发挑战', providerConfig.provider, ip);
+        return c.json({ code: 500, message: 'Internal server error' }, 500);
+      }
+      const challengeId = createProviderChallengeId();
+      await recordVerifyEvent(
+        c.env,
+        {
+          event: 'challenge',
+          challengeId,
+          difficulty: null,
+          postSlug,
+          ip,
+          origin: domain.origin,
+          geo: extractCfGeo(c.req.raw.cf),
+        },
+        waitUntil
+      );
+      return c.json({
+        code: 200,
+        message: 'Challenge issued',
+        data: {
+          enabled: true,
+          version: VERIFY_PROTOCOL_VERSION,
+          provider: providerConfig.provider,
+          site_key: providerConfig.siteKey,
+          post_slug: postSlug,
+          challenge_id: challengeId,
+          ...(providerConfig.provider === 'cap'
+            ? {
+                cap_api_endpoint: getCapApiEndpoint(providerConfig.instanceUrl, providerConfig.siteKey),
+                cap_widget_url: providerConfig.widgetUrl || DEFAULT_CAP_WIDGET_URL,
+              }
+            : {}),
+        },
+      });
+    }
+
     const challenge = await createChallenge(c.env, ip, postSlug, domain.orgHash);
 
     // 认证记录：签发事件。写入是尽力而为的（内部已吞掉异常），不影响签发结果；
@@ -106,6 +150,7 @@ export const verifyChallenge = async (c: Context<{ Bindings: Bindings }>) => {
       data: {
         enabled: true,
         version: VERIFY_PROTOCOL_VERSION,
+        provider: 'pow',
         post_slug: postSlug,
         ...challenge,
       },

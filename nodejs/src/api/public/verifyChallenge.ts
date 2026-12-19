@@ -3,10 +3,12 @@ import { getClientIP } from "../../utils/security/ip";
 import {
   checkVerifyDomain,
   createChallenge,
+  createProviderChallengeId,
   getDifficulty,
   isVerifyEnabled,
   VERIFY_PROTOCOL_VERSION,
 } from "../../utils/verify/verify";
+import { DEFAULT_CAP_WIDGET_URL, getCapApiEndpoint, getProviderConfig } from "../../utils/verify/provider";
 import { sanitizePostSlug } from "../../utils/security/security";
 import { recordVerifyEvent } from "../../orm/verifyRecordService";
 import LogService from "../../utils/core/log";
@@ -70,6 +72,46 @@ export default async (c: Context): Promise<Response> => {
       );
     }
 
+    // 第三方人机验证（Turnstile / hCaptcha）：只下发 provider 配置，不下发 pow/instr/prefix/sig。
+    // 配置缺失时 fail-closed 返回 500，绝不降级到 PoW。
+    const providerConfig = await getProviderConfig();
+    if (providerConfig.provider !== "pow") {
+      if (!providerConfig.ready) {
+        LogService.error("人机验证第三方配置缺失，拒绝签发挑战", {
+          provider: providerConfig.provider,
+          ip,
+        });
+        return c.json({ code: 500, message: "Internal server error" }, 500);
+      }
+      const challengeId = createProviderChallengeId();
+      await recordVerifyEvent({
+        event: "challenge",
+        challengeId,
+        difficulty: null,
+        postSlug,
+        ip,
+        origin: domain.origin,
+      });
+      return c.json({
+        code: 200,
+        message: "Challenge issued",
+        data: {
+          enabled: true,
+          version: VERIFY_PROTOCOL_VERSION,
+          provider: providerConfig.provider,
+          site_key: providerConfig.siteKey,
+          post_slug: postSlug,
+          challenge_id: challengeId,
+          ...(providerConfig.provider === "cap"
+            ? {
+                cap_api_endpoint: getCapApiEndpoint(providerConfig.instanceUrl, providerConfig.siteKey),
+                cap_widget_url: providerConfig.widgetUrl || DEFAULT_CAP_WIDGET_URL,
+              }
+            : {}),
+        },
+      });
+    }
+
     // post_slug 必须传进挑战：它会被签进载荷，从而把这份挑战绑定到该文章，
     // 避免一次工作量证明被拿去兑换任意文章的票据。
     const challenge = await createChallenge(ip, postSlug, domain.orgHash);
@@ -93,6 +135,7 @@ export default async (c: Context): Promise<Response> => {
       data: {
         enabled: true,
         version: VERIFY_PROTOCOL_VERSION,
+        provider: "pow",
         post_slug: postSlug,
         ...challenge,
       },

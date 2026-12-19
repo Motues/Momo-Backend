@@ -19,7 +19,9 @@
 
 ## 人机验证（无感验证 · 协议 v2）
 
-评论区可开启一套 Turnstile 风格的无感验证，由设置项 `comment_verify_enabled` 控制，**默认关闭**。开启后：
+评论区可开启一套 Turnstile 风格的无感验证，由设置项 `comment_verify_enabled` 控制，**默认关闭**。
+验证方式由 `comment_verify_provider` 选择：`"pow"`（默认，下面描述的 HashWX 工作量证明）或
+`"turnstile"` / `"hcaptcha"` / `"cap"`（可选第三方，契约见「八、可选第三方验证」；`cap` 为自部署 Cap）。开启后（pow 模式）：
 
 1. 前端在加载评论后自动调用 `/api/verify/challenge` 获取挑战
 2. 浏览器静默完成**第一层**：HashWX 工作量证明（真人无需任何点击）
@@ -34,6 +36,10 @@
 > **可选的第三道闸门是来源域名绑定**（`comment_verify_domain_enabled`，默认关闭）：
 > 要求挑战签发、答案兑换与评论提交都来自 `allow_origin` 白名单内的域名，并把来源域名哈希
 > 签进挑战与票据。详见下面的「六、来源域名绑定」。
+>
+> 使用第三方 provider 时，PoW 的 `comment_verify_difficulty`、`comment_verify_instr_enabled`、
+> `comment_verify_block_automated` 不再生效（被 provider 自身的站点校验取代）；
+> 来源域名绑定、认证记录、票据机制与评论提交仍完全复用。
 
 > ⚠️ **协议 v2 是破坏性变更**：`prefix` 载荷、难度语义、答案字段与票据版本都与 v1 不兼容。
 > 详见本节末尾的「版本与兼容性」。
@@ -153,6 +159,7 @@ block             = nonce / n                        // 整数除法
   "data": {
     "enabled": true,
     "version": 2,
+    "provider": "pow",
     "post_slug": "/posts/my-article",
     "challenge_id": "7Yb1pQ2wS9kLzXcV3nRf4A",
     "prefix": "eyJ2IjoyLCJjaWQiOiI3WGIxcFEyd1M5a0x6WGNWM25SZjRBIiwiaXBoIjoiYTFiMmMzZDRlNWY2N2E4YiIsImlhdCI6MTczMDAwMDAwMDAwMH0",
@@ -174,6 +181,7 @@ block             = nonce / n                        // 整数除法
 ```
 
 - `instr` 仅在 `comment_verify_instr_enabled` 为 `"true"` 时出现；未开启时该字段整个缺席。
+- `provider` 固定为 `"pow"`；第三方模式的响应形状见「八、可选第三方验证」。
 - `prefix` 是 base64url 编码的载荷 `{"v":2,"cid":…,"iph":…,"slug":…,"iat":…}`（**字段顺序固定**），由 `sig` 做 HMAC-SHA256 签名。开启来源域名绑定时载荷**末尾追加** `org`（来源域名哈希），即 `{"v":2,…,"iat":…,"org":"…"}`；未开启时该字段整个缺席，形状与旧版本完全一致。
 - **挑战绑定文章**：载荷里的 `slug` 就是本次请求的 `post_slug`。提交答案时请求体里的 `post_slug` 必须与它**完全一致**，否则返回 `reason: "slug mismatch"`。
   这是必需的：`/api/verify/solution` 的 `post_slug` 来自未签名的请求体，若不与挑战绑定，一次工作量证明就能在同一 IP 上换成**任意文章**的票据，跨文章防护等于不存在。
@@ -222,6 +230,9 @@ block             = nonce / n                        // 整数除法
 > - `hp` 为蜜罐字段，字段名由评论列表接口下发的 `verify_honeypot` 决定。真人始终提交空值；后端一旦发现非空即判定为脚本并直接拒绝。
 > - `instr` 在服务端开启第二层时必须携带（`env` / `lw` / `lh` / `tm` 用于环境判定，`regs` 用于程序结果比对）。
 > - 最小解题耗时下限为 **50ms**（仅用于拦截预置答案/缓存响应；下限过高会误伤多核高性能机器），上限为挑战有效期。
+>
+> 使用第三方 provider 时请求体改为 `{ "post_slug", "post_url", "provider_token", "challenge_id"?, "elapsed_ms"?, "hp"? }`，
+> 不再需要 `prefix` / `sig` / `nonces` / `instr`；详见「八、可选第三方验证」。
 
 **响应（成功）**：
 ```json
@@ -255,6 +266,8 @@ block             = nonce / n                        // 整数除法
 > `malformed spec`、`malformed challenge`、`solution count mismatch`、`bad nonce`、`insufficient work`。
 > 第二层可能取值：`malformed registers`、`program result mismatch`，
 > 以及命中自动化规则时的 `automated browser detected: <规则名列表>`。
+> 第三方模式可能取值：`missing provider token`、`malformed provider token`、
+> `provider verification failed`、`provider hostname mismatch`、`provider unavailable`。
 > 蜜罐命中时为 `honeypot`；**来源不在白名单内（或白名单不可用）时为接口层的 `DOMAIN_NOT_ALLOWED`**（HTTP 403，早于算力校验）。
 >
 > 判定顺序（顺序会影响返回的 reason）：签名 → JSON 解析 → 是否为对象 → **协议版本** → 字段形状
@@ -320,12 +333,96 @@ org = hex(SHA256("org:" + secret + ":" + 归一化来源))[:16]   // 与 iph 同
 | `comment_verify_difficulty` | `"1000000"` | **访客需要完成的哈希计算总次数**（协议 v2 语义），有效范围 1000–1000000000，按 4 个子挑战均分。**兼容 v1 旧值**：≤26 的值按 `2^值` 迁移（视为旧的前导 0 比特数），且上限钳到 2^20。**`"0"`、负数或解析不出数字时退回默认强度 `1000000`**（视为配置无效，安全的失败方向）；合法但低于下限的值才钳到 1000；`parseInt` 容忍尾部垃圾（与 v1 一致，`"1.5x"` 解析为 `1`） |
 | `comment_verify_instr_enabled` | `"false"` | 第二层环境质询开关，默认关闭 |
 | `comment_verify_block_automated` | `"false"` | 第二层命中自动化特征时是否拒绝，默认只记录日志 |
+| `comment_verify_provider` | `"pow"` | 验证方式：`pow`（默认）/ `turnstile` / `hcaptcha` / `cap`；空串归一为 `pow` |
+| `comment_verify_turnstile_site_key` | `""` | Turnstile 公开 Site Key（第三方模式下发到挑战响应） |
+| `comment_verify_turnstile_secret_key` | `""` | Turnstile Secret Key（敏感字段，不对外读取/导出置空） |
+| `comment_verify_hcaptcha_site_key` | `""` | hCaptcha 公开 Site Key |
+| `comment_verify_hcaptcha_secret_key` | `""` | hCaptcha Secret Key（敏感字段，不对外读取/导出置空） |
+| `comment_verify_cap_instance_url` | `""` | 自部署 Cap 实例根地址（如 `https://cap.example.com`，无尾斜杠） |
+| `comment_verify_cap_site_key` | `""` | Cap 公开 Site Key |
+| `comment_verify_cap_secret_key` | `""` | Cap Secret Key（敏感字段，不对外读取/导出置空） |
+| `comment_verify_cap_widget_url` | `""` | 可选 Cap 组件脚本地址；留空使用内置 CDN 默认值，完全自托管可填 `<实例>/assets/widget.js` |
 | `comment_verify_domain_enabled` | `"false"` | 来源域名绑定开关，默认关闭。复用 `allow_origin` 白名单；白名单为空或含 `*` 时 **fail-closed**（一律拒绝） |
 | `comment_verify_retention_days` | `"30"` | 认证记录（`VerifyRecord`）保留天数：`0` 或负数 = 永久保留，上限 3650，非法值按 30 处理；超期记录由三端惰性清理自动删除 |
 | `comment_verify_log_challenge` | `"true"` | 是否记录「签发挑战」事件（非 `"false"` 即记录）。关闭后只记录通过/失败，可显著降低写入量，代价是看不到「签发了但没人提交答案」的流失 |
 | `comment_verify_secret` | 自动生成 | 服务端签名密钥，首次使用时自动生成并写入 `Settings` 表，不对外提供读写 |
 
-### 八、版本与兼容性
+### 八、可选第三方验证（Turnstile / hCaptcha / Cap）
+
+由 `comment_verify_provider` 选择 `"turnstile"`、`"hcaptcha"` 或 `"cap"` 时，浏览器侧不再计算 HashWX，
+改由站点组件向 provider 获取 token，后端向 provider 的 siteverify 校验后仍签发同一套 v2 票据。
+`POST /api/comments` 契约**完全不变**（仍只校验 `verify_ticket`）。
+
+**挑战（POST `/api/verify/challenge`）**：仍先做 `isVerifyEnabled` 与来源域名绑定校验；
+开启第三方时只返回 provider 配置：
+
+```json
+{
+  "code": 200,
+  "message": "Challenge issued",
+  "data": {
+    "enabled": true,
+    "version": 2,
+    "provider": "turnstile",
+    "site_key": "0x4AAAAA...",
+    "post_slug": "/posts/my-article",
+    "challenge_id": "7Yb1pQ2wS9kLzXcV3nRf4A"
+  }
+}
+```
+
+- 不下发 `pow` / `instr` / `prefix` / `sig` / `expires_in`。
+- `challenge_id` 只用于 `VerifyRecord` 日志串联，不参与安全判定。
+- `comment_verify_log_challenge` 为 true 时仍写一条 `challenge` 认证记录，`difficulty` 记为 NULL。
+- 已启用第三方但 site key / secret key 缺失时 fail-closed 返回 500（`Internal server error`），不降级为 PoW。
+
+Cap 模式（`provider: "cap"`）在挑战响应里额外返回 `cap_api_endpoint` 与 `cap_widget_url`：
+
+```json
+{
+  "code": 200,
+  "message": "Challenge issued",
+  "data": {
+    "enabled": true,
+    "version": 2,
+    "provider": "cap",
+    "site_key": "<cap-site-key>",
+    "cap_api_endpoint": "https://cap.example.com/<cap-site-key>/",
+    "cap_widget_url": "https://cdn.jsdelivr.net/npm/cap-widget@0.1.69",
+    "post_slug": "/posts/my-article",
+    "challenge_id": "7Yb1pQ2wS9kLzXcV3nRf4A"
+  }
+}
+```
+
+- `cap_api_endpoint` 为 `<实例地址>/<site_key>/`；`cap_widget_url` 取 `comment_verify_cap_widget_url`，留空时为内置 CDN 地址。
+- 浏览器加载 `cap_widget_url` 对应的 Cap 组件脚本，通过 `<cap-widget data-cap-api-endpoint="...">` 完成验证，`solve` 事件拿到 token 后按下方第三方兑换请求提交。
+
+**兑换（POST `/api/verify/solution`）**：
+请求体为 `{ "post_slug", "post_url", "provider_token", "challenge_id"?, "elapsed_ms"?, "hp"? }`。
+provider 由服务端当前设置决定，请求体里的 `provider` 字段被忽略。`provider_token` 必填、trim 后长度 1–8192：
+缺失/空串返回 reason `missing provider token`，非字符串或超长返回 `malformed provider token`。
+校验顺序：来源域名绑定 → 蜜罐 → provider token 形状 → 调用 siteverify → hostname 校验 → 签发票据。
+
+- Turnstile：POST `https://challenges.cloudflare.com/turnstile/v0/siteverify`，
+  `application/x-www-form-urlencoded` 字段 `secret` / `response` / `remoteip` / `action=momo_comment`；
+  provider 返回的 `action` 存在时必须等于 `momo_comment`。
+- hCaptcha：POST `https://api.hcaptcha.com/siteverify`，字段 `secret` / `response` / `sitekey` / `remoteip`。
+- Cap：POST `<实例地址>/<site_key>/siteverify`（`application/json`，字段 `secret` / `response`）；服务端只要求返回 `success === true`，Cap 未返回 `hostname` 时跳过 hostname 校验。配置缺失同样 fail-closed 返回 500。
+- 服务端对 siteverify 的响应要求 `success === true`；网络错误、5 秒超时、非 2xx 或非 JSON 响应返回
+  `reason: "provider unavailable"`，`success` 不为 true / Turnstile action 不匹配返回 `provider verification failed`。
+- 若 provider 返回 `hostname`，且本次请求按现有 `Origin` → `Referer` → `post_url` 规则能解析出期望来源 host，
+  两者（忽略大小写、端口）不一致时返回 `reason: "provider hostname mismatch"`；无法解析时跳过。
+- 成功仍返回与 PoW 相同的 `200 { "message": "Verification passed", "data": { "enabled": true, "version": 2, "ticket", "expires_in": 300 } }`；
+  票据仍由现有 `createTicket(ip, postSlug, orgHash)` 生成并绑定 IP / 文章 / 来源域名，评论提交仍用 `verify_ticket`。
+- 失败沿用 `403 { "message": "Verification failed", "reason": "..." }`；认证记录写 `fail`，`difficulty` 记为 NULL，
+  `reason` 记录上述原因；服务端绝不把 `provider_token` / Secret Key 写入日志或数据库。
+
+> 与 PoW 的差异：第三方 token 本身不携带 `post_slug`，文章/IP/域名绑定由最终签发的票据保证；
+> 标准 hCaptcha 没有 Turnstile 的 `action` 字段。旧版评论组件在第三方模式收到没有 `pow` 的挑战时
+> 会提示后端版本过旧，需升级组件；全局协议号 `verify_version` 仍为 `"2"`。
+
+### 九、版本与兼容性
 
 | 项目 | 协议 v1（包版本 1.5.0 及更早） | 协议 v2（包版本 1.6.0 起） |
 | --- | --- | --- |

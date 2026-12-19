@@ -2,6 +2,7 @@ import { db, schema } from "./client";
 import { sql, type SQL } from "drizzle-orm";
 import { getSetting } from "../utils/settings/settings";
 import LogService from "../utils/core/log";
+import { sendWebhookEvent } from "../utils/mail/notificationConfig";
 
 /**
  * 评论无感验证（人机验证）的认证记录服务。
@@ -180,6 +181,13 @@ export async function recordVerifyEvent(input: VerifyRecordInput): Promise<void>
   }
 
   await pruneIfDue(now);
+  if (input.event === "fail") {
+    void sendWebhookEvent(
+      "verify_failed",
+      "人机验证失败",
+      `原因：${input.reason || "unknown"}\n文章：${input.postSlug || "-"}\nIP：${input.ip || "-"}`
+    );
+  }
 }
 
 async function pruneIfDue(now: number, force = false): Promise<void> {

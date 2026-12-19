@@ -255,6 +255,16 @@ func GetVerifyDifficulty() int {
 	return int(math.Min(maxVerifyDifficulty, total))
 }
 
+// CreateProviderChallengeID 生成第三方验证模式下用于日志串联的挑战 id。
+// 该 id 不参与安全判定，也不随票据签名；只写入 VerifyRecord.challenge_id。
+func CreateProviderChallengeID() string {
+	random := make([]byte, 16)
+	if _, err := rand.Read(random); err != nil {
+		return b64urlEncode([]byte(fmt.Sprintf("provider:%d", time.Now().UnixNano())))
+	}
+	return b64urlEncode(random)
+}
+
 // hashVerifyIP IP 加盐哈希，避免明文留存 IP。
 // 算法：hex(SHA256("ip:" + secret + ":" + ip)) 取前 16 位
 func hashVerifyIP(ip, secret string) string {

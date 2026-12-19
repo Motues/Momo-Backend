@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"momo-backend-go/internal/model"
+	"momo-backend-go/internal/pkg/utils"
 )
 
 /**
@@ -170,6 +171,9 @@ func (r *commentRepo) RecordVerifyEvent(ctx context.Context, in model.VerifyReco
 	}
 
 	r.maybePruneVerifyRecords(ctx)
+	if in.Event == model.VerifyEventFail {
+		go utils.SendWebhookEvent("verify_failed", "人机验证失败", "原因："+in.Reason+"\n文章："+in.PostSlug+"\nIP："+in.IP)
+	}
 }
 
 // maybePruneVerifyRecords 每小时最多触发一次清理，避免每个请求都去删一遍

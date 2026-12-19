@@ -178,17 +178,17 @@ describe('VerifySettings - 页面结构与加载', () => {
 describe('VerifySettings - 条件渲染与交互', () => {
 	it('默认不展示验证强度下拉框，启用后展示', async () => {
 		await mountSettings();
-		expect(wrapper.find('[role="combobox"]').exists()).toBe(false);
+		expect(wrapper.find('[role="combobox"][title="算力证明强度"]').exists()).toBe(false);
 
 		await verifyToggles()[0].setValue(true);
-		expect(wrapper.find('[role="combobox"]').exists()).toBe(true);
+		expect(wrapper.find('[role="combobox"][title="算力证明强度"]').exists()).toBe(true);
 		expect(wrapper.vm.commentVerifyEnabled).toBe(true);
 	});
 
 	it('验证强度可选高并写入模型', async () => {
 		await mountSettings();
 		await verifyToggles()[0].setValue(true);
-		await pickSelectOption(wrapper, '高（约 400 万次计算');
+		await pickSelectOption(wrapper, '高（约 400 万次计算', '[role="combobox"][title="算力证明强度"]');
 		expect(wrapper.vm.commentVerifyDifficulty).toBe('4000000');
 	});
 
@@ -279,19 +279,118 @@ describe('VerifySettings - 保存载荷', () => {
 		expect(requestMock.put.mock.calls[0][0]).toBe('/admin/settings');
 	});
 
-	it('只提交七个 comment_verify_* 键', async () => {
+	it('只提交本页负责的 comment_verify_* 键（密钥留空时不提交）', async () => {
 		await mountSettings();
 		await saveButton().trigger('click');
 		await flushPromises();
 		expect(Object.keys(lastPayload()).sort()).toEqual([
 			'comment_verify_block_automated',
+			'comment_verify_cap_instance_url',
+			'comment_verify_cap_site_key',
+			'comment_verify_cap_widget_url',
 			'comment_verify_difficulty',
 			'comment_verify_domain_enabled',
 			'comment_verify_enabled',
+			'comment_verify_hcaptcha_site_key',
 			'comment_verify_instr_enabled',
 			'comment_verify_log_challenge',
+			'comment_verify_provider',
 			'comment_verify_retention_days',
+			'comment_verify_turnstile_site_key',
 		]);
+	});
+
+	it('切换验证方式展示对应密钥字段并提交 provider / site key / secret', async () => {
+		await mountSettings();
+		await pickSelectOption(wrapper, 'Cloudflare Turnstile', '[data-test="verify-provider"] [role="combobox"]');
+		expect(wrapper.vm.commentVerifyProvider).toBe('turnstile');
+		expect(wrapper.find('[data-test="verify-provider-turnstile"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test="verify-provider-hcaptcha"]').exists()).toBe(false);
+		await wrapper.get('[data-test="verify-turnstile-site-key"]').setValue('site-123');
+		await wrapper.get('[data-test="verify-turnstile-secret-key"]').setValue('secret-456');
+		await verifyToggles()[0].setValue(true);
+		// 第三方模式下不再显示 PoW 难度与环境质询
+		expect(wrapper.find('[role="combobox"][title="算力证明强度"]').exists()).toBe(false);
+		expect(section('instr').exists()).toBe(false);
+		await saveButton().trigger('click');
+		await flushPromises();
+		const payload = lastPayload();
+		expect(payload.comment_verify_provider).toBe('turnstile');
+		expect(payload.comment_verify_turnstile_site_key).toBe('site-123');
+		expect(payload.comment_verify_turnstile_secret_key).toBe('secret-456');
+		// 保存后清空密钥输入，避免回显
+		expect(wrapper.vm.commentVerifyTurnstileSecretKey).toBe('');
+	});
+
+	it('hCaptcha 模式展示对应字段并按同样规则提交', async () => {
+		await mountSettings();
+		await pickSelectOption(wrapper, 'hCaptcha', '[data-test="verify-provider"] [role="combobox"]');
+		expect(wrapper.find('[data-test="verify-provider-hcaptcha"]').exists()).toBe(true);
+		await wrapper.get('[data-test="verify-hcaptcha-site-key"]').setValue('h-site');
+		await wrapper.get('[data-test="verify-hcaptcha-secret-key"]').setValue('h-secret');
+		await saveButton().trigger('click');
+		await flushPromises();
+		const payload = lastPayload();
+		expect(payload.comment_verify_provider).toBe('hcaptcha');
+		expect(payload.comment_verify_hcaptcha_site_key).toBe('h-site');
+		expect(payload.comment_verify_hcaptcha_secret_key).toBe('h-secret');
+		expect(payload.comment_verify_turnstile_secret_key).toBeUndefined();
+	});
+
+	it('Cap 模式展示实例地址 / Site Key / Secret Key / 组件脚本地址并提交', async () => {
+		await mountSettings();
+		await pickSelectOption(wrapper, 'Cap（自部署）', '[data-test="verify-provider"] [role="combobox"]');
+		expect(wrapper.vm.commentVerifyProvider).toBe('cap');
+		expect(wrapper.find('[data-test="verify-provider-cap"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test="verify-provider-turnstile"]').exists()).toBe(false);
+		await wrapper.get('[data-test="verify-cap-instance-url"]').setValue('https://cap.example.com');
+		await wrapper.get('[data-test="verify-cap-site-key"]').setValue('cap-site');
+		await wrapper.get('[data-test="verify-cap-secret-key"]').setValue('cap-secret');
+		await wrapper.get('[data-test="verify-cap-widget-url"]').setValue('https://cap.example.com/assets/widget.js');
+		await verifyToggles()[0].setValue(true);
+		expect(wrapper.find('[role="combobox"][title="算力证明强度"]').exists()).toBe(false);
+		expect(section('instr').exists()).toBe(false);
+		await saveButton().trigger('click');
+		await flushPromises();
+		const payload = lastPayload();
+		expect(payload.comment_verify_provider).toBe('cap');
+		expect(payload.comment_verify_cap_instance_url).toBe('https://cap.example.com');
+		expect(payload.comment_verify_cap_site_key).toBe('cap-site');
+		expect(payload.comment_verify_cap_secret_key).toBe('cap-secret');
+		expect(payload.comment_verify_cap_widget_url).toBe('https://cap.example.com/assets/widget.js');
+		expect(wrapper.vm.commentVerifyCapSecretKey).toBe('');
+	});
+
+	it('加载时回填 Cap 配置且不回填 secret', async () => {
+		await mountSettings({
+			code: 200,
+			data: {
+				comment_verify_provider: 'cap',
+				comment_verify_cap_instance_url: 'https://cap.example.com',
+				comment_verify_cap_site_key: 'cap-site',
+				comment_verify_cap_secret_key: 'should-not-show',
+				comment_verify_cap_widget_url: 'https://cap.example.com/assets/widget.js',
+			},
+		});
+		expect(wrapper.vm.commentVerifyProvider).toBe('cap');
+		expect(wrapper.vm.commentVerifyCapInstanceUrl).toBe('https://cap.example.com');
+		expect(wrapper.vm.commentVerifyCapSiteKey).toBe('cap-site');
+		expect(wrapper.vm.commentVerifyCapSecretKey).toBe('');
+		expect(wrapper.vm.commentVerifyCapWidgetUrl).toBe('https://cap.example.com/assets/widget.js');
+	});
+
+	it('加载时回填验证方式与 site key，但不回填 secret', async () => {
+		await mountSettings({
+			code: 200,
+			data: {
+				comment_verify_provider: 'turnstile',
+				comment_verify_turnstile_site_key: 'site-from-server',
+				comment_verify_turnstile_secret_key: 'should-not-show',
+			},
+		});
+		expect(wrapper.vm.commentVerifyProvider).toBe('turnstile');
+		expect(wrapper.vm.commentVerifyTurnstileSiteKey).toBe('site-from-server');
+		expect(wrapper.vm.commentVerifyTurnstileSecretKey).toBe('');
 	});
 
 	it('不提交 admin_comment_key*、allow_origin、黑名单或 trust_proxy', async () => {
@@ -407,6 +506,22 @@ describe('VerifySettings - 保存载荷', () => {
 });
 
 describe('VerifySettings - 布局交互', () => {
+	it('长说明的开关行不换行，开关固定在右侧', async () => {
+		await mountSettings({
+			code: 200,
+			data: { comment_verify_enabled: 'true', comment_verify_instr_enabled: 'true' },
+		});
+		const label = wrapper.findAll('p').find((p) => p.text() === '命中自动化特征时拒绝');
+		expect(label).toBeTruthy();
+		const textBox = label.element.parentElement;
+		expect(textBox.classList.contains('flex-1')).toBe(true);
+		expect(textBox.classList.contains('min-w-0')).toBe(true);
+		const row = textBox.parentElement;
+		expect(row.classList.contains('flex')).toBe(true);
+		expect(row.classList.contains('justify-between')).toBe(true);
+		expect(row.classList.contains('flex-wrap')).toBe(false);
+	});
+
 	it('refresh 事件重新拉取设置', async () => {
 		await mountSettings();
 		layout().vm.$emit('refresh');

@@ -26,14 +26,16 @@ type VerifyChallengeRequest struct {
 // 「Array.isArray」与「Number()」这类宽松判定，先按具体类型绑定会在类型不符时
 // 提前返回 400，破坏 reason 的可比性。
 type VerifySolutionRequest struct {
-	PostSlug  string          `json:"post_slug"`
-	Prefix    string          `json:"prefix"`
-	Sig       string          `json:"sig"`
-	Nonces    json.RawMessage `json:"nonces"`
-	ElapsedMs json.RawMessage `json:"elapsed_ms"`
-	Hp        string          `json:"hp"`
-	PostURL   string          `json:"post_url"`
-	Instr     map[string]any  `json:"instr"`
+	PostSlug      string          `json:"post_slug"`
+	Prefix        string          `json:"prefix"`
+	Sig           string          `json:"sig"`
+	Nonces        json.RawMessage `json:"nonces"`
+	ElapsedMs     json.RawMessage `json:"elapsed_ms"`
+	Hp            string          `json:"hp"`
+	PostURL       string          `json:"post_url"`
+	Instr         map[string]any  `json:"instr"`
+	ProviderToken json.RawMessage `json:"provider_token"`
+	ChallengeID   json.RawMessage `json:"challenge_id"`
 }
 
 // verifyDisabledData 验证关闭时的 data 载荷（与 Node 一致：只有 enabled / version）
@@ -46,6 +48,7 @@ type verifyDisabledData struct {
 type verifyChallengeData struct {
 	Enabled     bool                            `json:"enabled"`
 	Version     int                             `json:"version"`
+	Provider    string                          `json:"provider,omitempty"`
 	PostSlug    string                          `json:"post_slug"`
 	ChallengeID string                          `json:"challenge_id"`
 	Prefix      string                          `json:"prefix"`
@@ -126,6 +129,52 @@ func (h *CommentHandler) VerifyChallenge(c *gin.Context) {
 		return
 	}
 
+	// 第三方人机验证（Turnstile / hCaptcha）：只下发 provider 配置，不下发 pow/instr/prefix/sig。
+	// 配置缺失时 fail-closed 返回 500，绝不降级到 PoW。
+	providerConfig := utils.GetProviderConfig()
+	if providerConfig.Provider != "pow" {
+		if !providerConfig.Ready {
+			log.Printf("[ERROR] 人机验证第三方配置缺失，拒绝签发挑战: provider=%s ip=%s", providerConfig.Provider, clientIP)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"code":    500,
+				"message": "Internal server error",
+			})
+			return
+		}
+		challengeID := utils.CreateProviderChallengeID()
+		h.Repo.RecordVerifyEvent(c.Request.Context(), model.VerifyRecordInput{
+			Event:       model.VerifyEventChallenge,
+			ChallengeID: challengeID,
+			PostSlug:    postSlug,
+			IP:          clientIP,
+			Origin:      domain.Origin,
+		})
+		c.JSON(http.StatusOK, gin.H{
+			"code":    200,
+			"message": "Challenge issued",
+			"data": func() gin.H {
+				data := gin.H{
+					"enabled":      true,
+					"version":      utils.VerifyProtocolVersion,
+					"provider":     providerConfig.Provider,
+					"site_key":     providerConfig.SiteKey,
+					"post_slug":    postSlug,
+					"challenge_id": challengeID,
+				}
+				if providerConfig.Provider == "cap" {
+					widgetURL := providerConfig.WidgetURL
+					if widgetURL == "" {
+						widgetURL = utils.DefaultCapWidgetURL
+					}
+					data["cap_api_endpoint"] = utils.CapAPIEndpoint(providerConfig.InstanceURL, providerConfig.SiteKey)
+					data["cap_widget_url"] = widgetURL
+				}
+				return data
+			}(),
+		})
+		return
+	}
+
 	// post_slug 必须传进挑战：它会被签进载荷，从而把这份挑战绑定到该文章，
 	// 避免一次工作量证明被拿去兑换任意文章的票据。
 	challenge, err := utils.CreateVerifyChallenge(clientIP, postSlug, domain.OrgHash)
@@ -155,6 +204,7 @@ func (h *CommentHandler) VerifyChallenge(c *gin.Context) {
 		"data": verifyChallengeData{
 			Enabled:     true,
 			Version:     utils.VerifyProtocolVersion,
+			Provider:    "pow",
 			PostSlug:    postSlug,
 			ChallengeID: challenge.ChallengeID,
 			Prefix:      challenge.Prefix,
@@ -195,13 +245,22 @@ func (h *CommentHandler) VerifySolution(c *gin.Context) {
 	clientIP := utils.GetClientIP(c)
 	// 与签发挑战时使用同一套净化规则，否则会出现「同一篇文章两次净化结果不同」的假拒绝
 	postSlug := sanitizePostSlug(req.PostSlug)
+	providerConfig := utils.GetProviderConfig()
+	isPow := providerConfig.Provider == "pow"
 
 	// 认证记录的公共字段：即使校验失败也尽量把「是哪一次认证」记下来
-	difficulty := int64(utils.GetVerifyDifficulty())
+	challengeID := extractChallengeID(req.Prefix)
+	var difficulty *int64
+	if isPow {
+		d := int64(utils.GetVerifyDifficulty())
+		difficulty = &d
+	} else {
+		challengeID = parseProviderChallengeID(req.ChallengeID)
+	}
 	recordBase := model.VerifyRecordInput{
-		ChallengeID: extractChallengeID(req.Prefix),
+		ChallengeID: challengeID,
 		ElapsedMs:   parseElapsedMs(req.ElapsedMs),
-		Difficulty:  &difficulty,
+		Difficulty:  difficulty,
 		PostSlug:    postSlug,
 		IP:          clientIP,
 	}
@@ -236,6 +295,75 @@ func (h *CommentHandler) VerifySolution(c *gin.Context) {
 			"code":    403,
 			"message": "Verification failed",
 			"reason":  "honeypot",
+		})
+		return
+	}
+
+	// 第三方人机验证（Turnstile / hCaptcha）：provider 由服务端当前设置决定，忽略请求体 provider。
+	if !isPow {
+		if !providerConfig.Ready {
+			log.Printf("[ERROR] 人机验证第三方配置缺失，拒绝校验答案: provider=%s ip=%s", providerConfig.Provider, clientIP)
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"code":    500,
+				"message": "Internal server error",
+			})
+			return
+		}
+
+		token, tokenReason := parseProviderToken(req.ProviderToken)
+		if tokenReason != "" {
+			recordBase.Event = model.VerifyEventFail
+			recordBase.Reason = tokenReason
+			h.Repo.RecordVerifyEvent(c.Request.Context(), recordBase)
+			c.JSON(http.StatusForbidden, gin.H{
+				"code":    403,
+				"message": "Verification failed",
+				"reason":  tokenReason,
+			})
+			return
+		}
+
+		expectedHost := utils.GetExpectedProviderHost(c.GetHeader("Origin"), c.GetHeader("Referer"), req.PostURL)
+		providerOK, providerReason := utils.VerifyProviderToken(
+			providerConfig.Provider,
+			token,
+			providerConfig.SiteKey,
+			providerConfig.SecretKey,
+			providerConfig.InstanceURL,
+			clientIP,
+			expectedHost,
+		)
+		if !providerOK {
+			recordBase.Event = model.VerifyEventFail
+			recordBase.Reason = providerReason
+			h.Repo.RecordVerifyEvent(c.Request.Context(), recordBase)
+			c.JSON(http.StatusForbidden, gin.H{
+				"code":    403,
+				"message": "Verification failed",
+				"reason":  providerReason,
+			})
+			return
+		}
+
+		ticket, err := utils.CreateVerifyTicket(clientIP, postSlug, domain.OrgHash)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"code":    500,
+				"message": "Internal server error",
+			})
+			return
+		}
+		recordBase.Event = model.VerifyEventPass
+		h.Repo.RecordVerifyEvent(c.Request.Context(), recordBase)
+		c.JSON(http.StatusOK, gin.H{
+			"code":    200,
+			"message": "Verification passed",
+			"data": verifySolutionData{
+				Enabled:   true,
+				Version:   utils.VerifyProtocolVersion,
+				Ticket:    ticket,
+				ExpiresIn: utils.TicketTTLSeconds,
+			},
 		})
 		return
 	}
@@ -335,4 +463,47 @@ func extractChallengeID(prefix string) string {
 		return ""
 	}
 	return payload.Cid
+}
+
+// parseProviderToken 解析第三方 provider 回调 token（json.RawMessage）：
+// 缺失/null/空白串 → missing provider token；非字符串/超长 → malformed provider token。
+func parseProviderToken(raw json.RawMessage) (string, string) {
+	if len(raw) == 0 {
+		return "", "missing provider token"
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", "malformed provider token"
+	}
+	if value == nil {
+		return "", "missing provider token"
+	}
+	token, ok := value.(string)
+	if !ok {
+		return "", "malformed provider token"
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", "missing provider token"
+	}
+	if len(token) < 1 || len(token) > 8192 {
+		return "", "malformed provider token"
+	}
+	return token, ""
+}
+
+// parseProviderChallengeID 解析第三方模式回传的 challenge_id（仅日志串联，不做安全判定）。
+func parseProviderChallengeID(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return ""
+	}
+	id, ok := value.(string)
+	if !ok || id == "" || len(id) > 64 {
+		return ""
+	}
+	return id
 }

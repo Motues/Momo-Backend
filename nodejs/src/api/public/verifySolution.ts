@@ -9,6 +9,11 @@ import {
   TICKET_TTL_SECONDS,
   VERIFY_PROTOCOL_VERSION,
 } from "../../utils/verify/verify";
+import {
+  getExpectedProviderHost,
+  getProviderConfig,
+  verifyProviderToken,
+} from "../../utils/verify/provider";
 import { sanitizePostSlug } from "../../utils/security/security";
 import { recordVerifyEvent } from "../../orm/verifyRecordService";
 import LogService from "../../utils/core/log";
@@ -40,11 +45,18 @@ export default async (c: Context): Promise<Response> => {
     const ip = getClientIP(c);
     const postSlug = sanitizePostSlug(data?.post_slug);
     const elapsedMs = Number(data?.elapsed_ms);
+    const providerConfig = await getProviderConfig();
+    const externalProvider =
+      providerConfig.provider === "pow" ? null : providerConfig.provider;
+    const isPow = externalProvider === null;
     // 记录用的公共字段：即使校验失败也尽量把「是哪一次认证」记下来
     const recordBase = {
-      challengeId: extractChallengeId(data?.prefix),
+      challengeId: isPow
+        ? extractChallengeId(data?.prefix)
+        : sanitizeProviderChallengeId(data?.challenge_id),
       elapsedMs: Number.isFinite(elapsedMs) ? elapsedMs : null,
-      difficulty: await getDifficulty(),
+      // 第三方模式没有哈希难度，记为 NULL；pow 模式仍记录总期望哈希次数
+      difficulty: isPow ? await getDifficulty() : null,
       postSlug,
       ip,
     };
@@ -79,6 +91,100 @@ export default async (c: Context): Promise<Response> => {
       LogService.warn("人机验证蜜罐命中，已拒绝:", { ip });
       await recordVerifyEvent({ event: "fail", reason: "honeypot", origin: domain.origin, ...recordBase });
       return c.json({ code: 403, message: "Verification failed", reason: "honeypot" }, 403);
+    }
+
+    // 第三方人机验证（Turnstile / hCaptcha）：provider 由服务端当前设置决定，忽略请求体 provider。
+    if (externalProvider !== null) {
+      if (!providerConfig.ready) {
+        LogService.error("人机验证第三方配置缺失，拒绝校验答案", {
+          provider: providerConfig.provider,
+          ip,
+        });
+        return c.json({ code: 500, message: "Internal server error" }, 500);
+      }
+
+      const rawToken = data?.provider_token;
+      if (
+        rawToken === undefined ||
+        rawToken === null ||
+        (typeof rawToken === "string" && rawToken.trim() === "")
+      ) {
+        await recordVerifyEvent({
+          event: "fail",
+          reason: "missing provider token",
+          origin: domain.origin,
+          ...recordBase,
+        });
+        return c.json(
+          { code: 403, message: "Verification failed", reason: "missing provider token" },
+          403
+        );
+      }
+      if (typeof rawToken !== "string") {
+        await recordVerifyEvent({
+          event: "fail",
+          reason: "malformed provider token",
+          origin: domain.origin,
+          ...recordBase,
+        });
+        return c.json(
+          { code: 403, message: "Verification failed", reason: "malformed provider token" },
+          403
+        );
+      }
+      const token = rawToken.trim();
+      if (token.length < 1 || token.length > 8192) {
+        await recordVerifyEvent({
+          event: "fail",
+          reason: "malformed provider token",
+          origin: domain.origin,
+          ...recordBase,
+        });
+        return c.json(
+          { code: 403, message: "Verification failed", reason: "malformed provider token" },
+          403
+        );
+      }
+
+      const expectedHost = getExpectedProviderHost({
+        origin: c.req.header("origin"),
+        referer: c.req.header("referer"),
+        postUrl: data?.post_url,
+      });
+      const providerResult = await verifyProviderToken({
+        provider: externalProvider,
+        token,
+        siteKey: providerConfig.siteKey,
+        secretKey: providerConfig.secretKey,
+        remoteIp: ip,
+        expectedHost,
+        capInstanceUrl: providerConfig.instanceUrl,
+      });
+      if (!providerResult.ok) {
+        await recordVerifyEvent({
+          event: "fail",
+          reason: providerResult.reason,
+          origin: domain.origin,
+          ...recordBase,
+        });
+        return c.json(
+          { code: 403, message: "Verification failed", reason: providerResult.reason },
+          403
+        );
+      }
+
+      const ticket = await createTicket(ip, postSlug, domain.orgHash);
+      await recordVerifyEvent({ event: "pass", origin: domain.origin, ...recordBase });
+      return c.json({
+        code: 200,
+        message: "Verification passed",
+        data: {
+          enabled: true,
+          version: VERIFY_PROTOCOL_VERSION,
+          ticket,
+          expires_in: TICKET_TTL_SECONDS,
+        },
+      });
     }
 
     const check = await verifySolution({
@@ -129,4 +235,10 @@ function extractChallengeId(prefix: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/** 第三方模式 challenge_id 只用于日志串联，不参与安全判定；限制长度避免写入超长内容。 */
+function sanitizeProviderChallengeId(value: unknown): string | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64) return null;
+  return value;
 }

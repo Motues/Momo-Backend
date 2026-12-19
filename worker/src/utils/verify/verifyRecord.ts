@@ -1,5 +1,6 @@
 import { Bindings } from '../../bindings';
 import { getSetting } from '../settings/settings';
+import { sendWebhookEvent } from '../mail/notificationConfig';
 
 /**
  * 评论无感验证（人机验证）的认证记录服务 —— Cloudflare Worker 实现。
@@ -229,6 +230,9 @@ export async function recordVerifyEvent(
         // waitUntil 不可用时不做任何等待：清理任务本身已经发起
       }
     }
+  }
+  if (input.event === 'fail') {
+    await sendWebhookEvent(env, 'verify_failed', '人机验证失败', `原因：${input.reason || 'unknown'}\n文章：${input.postSlug || '-'}\nIP：${input.ip || '-'}`);
   }
 }
 
