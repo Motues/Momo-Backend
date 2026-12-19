@@ -3,11 +3,22 @@ import crypto from "crypto";
 import LogService from "../core/log";
 import { getSetting } from "../settings/settings";
 import { DEFAULT_ADMIN_TOKEN_TTL_MS } from "../comment/commentFeatures";
+import { COMMENT_COOLDOWN_SECONDS_KEY, resolveCommentCooldownSeconds } from "./rateLimitConfig";
 
-// 存储临时密钥的Map，包含密钥和过期时间
-const tempKeys = new Map<string, { key: string; expiresAt: number }>();
+// 存储临时密钥的 Map，包含密钥、过期时间与会话元数据（列表展示用，不暴露 token 本身）
+type TempKeyEntry = {
+    key: string;
+    expiresAt: number;
+    createdAt: number;
+    ip: string;
+    userAgent: string;
+    user: string;
+};
+const tempKeys = new Map<string, TempKeyEntry>();
 
 export async function canPostComment(ip: string): Promise<boolean> {
+    const cooldownSeconds = resolveCommentCooldownSeconds(await getSetting(COMMENT_COOLDOWN_SECONDS_KEY));
+    if (cooldownSeconds <= 0) return true;
     const lastComment = await CommentService.getlastCommentByIP(ip);
     // 如果没有找到评论或返回为空，则允许发布
     if (!lastComment || lastComment.length === 0) return true;
@@ -16,7 +27,7 @@ export async function canPostComment(ip: string): Promise<boolean> {
     const comment = lastComment[0];
     if (!comment || !comment.pub_date) return true; // 防止 comment 或 pub_date 不存在的情况
 
-    return Date.now() - comment.pub_date.getTime() > 60 * 1000;
+    return Date.now() - comment.pub_date.getTime() > cooldownSeconds * 1000;
 }
 
 // 使用 DOMPurify 进行 XSS 过滤（用于纯文本字段）
@@ -151,16 +162,57 @@ export function sanitizeHtml(dirty: string): string {
  * 有效期由调用方按设置项 `admin_token_ttl_minutes` 传入（毫秒）；
  * 不传时使用默认 60 分钟（`DEFAULT_ADMIN_TOKEN_TTL_MS`）。
  */
-export async function generateTempKey(ttlMs: number = DEFAULT_ADMIN_TOKEN_TTL_MS): Promise<string> {
+export async function generateTempKey(
+    ttlMs: number = DEFAULT_ADMIN_TOKEN_TTL_MS,
+    meta: { ip?: string; userAgent?: string; user?: string } = {}
+): Promise<string> {
     const tempKey = crypto.randomUUID();
     // 防御性兜底：非法 TTL（NaN / 0 / 负数）回落默认值，绝不签出「立刻过期」的 token
     const lifetime = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : DEFAULT_ADMIN_TOKEN_TTL_MS;
     const expiresAt = Date.now() + lifetime;
     const id = crypto.randomUUID();
 
-    tempKeys.set(id, { key: tempKey, expiresAt });
+    tempKeys.set(id, {
+        key: tempKey,
+        expiresAt,
+        createdAt: Date.now(),
+        ip: String(meta.ip ?? ""),
+        userAgent: String(meta.userAgent ?? ""),
+        user: String(meta.user ?? ""),
+    });
 
     return tempKey;
+}
+
+/** 当前有效会话列表（不含 token 明文）；currentKey 用于标记当前会话 */
+export function listTempKeySessions(currentKey: string = "") {
+    const now = Date.now();
+    const sessions: Array<{
+        id: string;
+        current: boolean;
+        ip: string;
+        userAgent: string;
+        user: string;
+        createdAt: string;
+        expiresAt: string;
+    }> = [];
+    for (const [id, entry] of Array.from(tempKeys.entries())) {
+        if (entry.expiresAt <= now) {
+            tempKeys.delete(id);
+            continue;
+        }
+        sessions.push({
+            id,
+            current: currentKey !== "" && timingSafeEqualString(entry.key, currentKey),
+            ip: entry.ip,
+            userAgent: entry.userAgent,
+            user: entry.user,
+            createdAt: new Date(entry.createdAt).toISOString(),
+            expiresAt: new Date(entry.expiresAt).toISOString(),
+        });
+    }
+    sessions.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+    return sessions;
 }
 
 /** 常数时间字符串比较，避免 token 被逐字节爆破 */

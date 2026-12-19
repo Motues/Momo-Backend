@@ -31,10 +31,13 @@ describe('POST /admin/login —— 成功路径', () => {
 		const res = await loginAsAdmin(DEFAULT_ADMIN, '198.51.100.9');
 		const token = res.body.token as string;
 		expect(await kvKeys('token:')).toEqual([`token:${token}`]);
-		expect(JSON.parse((await kvGet(`token:${token}`)) as string)).toEqual({
+		expect(JSON.parse((await kvGet(`token:${token}`)) as string)).toMatchObject({
 			user: 'momo',
 			ip: '198.51.100.9',
 		});
+		const session = JSON.parse((await kvGet(`token:${token}`)) as string);
+		expect(typeof session.createdAt).toBe('string');
+		expect(typeof session.expiresAt).toBe('string');
 	});
 
 	it('缺少 cf-connecting-ip 时记录 127.0.0.1', async () => {
@@ -129,7 +132,7 @@ describe('POST /admin/login —— 失败计数与 IP 锁定', () => {
 		for (let i = 0; i < 4; i++) await loginAsAdmin({ name: 'momo', password: 'wrong' }, IP);
 		const res = await loginAsAdmin({ name: 'momo', password: 'wrong' }, IP);
 		expect(res.status).toBe(403);
-		expect(res.body.message).toBe('IP is blocked due to multiple failed login');
+      expect(res.body.message).toBe('IP is blocked due to multiple failed login attempts');
 	});
 
 	it('触发封禁后尝试计数被清除，封禁标记写入 KV', async () => {
@@ -272,6 +275,30 @@ describe('PUT /admin/password', () => {
 			token
 		);
 		expect(res.status).toBe(200);
+	});
+
+	it('仅修改用户名（省略 new_password）时保留原短密码', async () => {
+		const token = (await loginAsAdmin()).body.token as string;
+		const res = await change({ old_name: 'momo', old_password: 'momo', new_name: 'root' }, token);
+		expect(res.status).toBe(200);
+		expect((await loginAsAdmin({ name: 'root', password: 'momo' })).status).toBe(200);
+		expect((await loginAsAdmin({ name: 'momo', password: 'momo' })).status).toBe(401);
+	});
+
+	it('仅修改用户名（new_password 为空串）时保留原短密码', async () => {
+		const token = (await loginAsAdmin()).body.token as string;
+		const res = await change(
+			{ old_name: 'momo', old_password: 'momo', new_name: 'root', new_password: '' },
+			token
+		);
+		expect(res.status).toBe(200);
+		expect((await loginAsAdmin({ name: 'root', password: 'momo' })).status).toBe(200);
+	});
+
+	it('用户名未变且未提供新密码返回 400', async () => {
+		const token = (await loginAsAdmin()).body.token as string;
+		const res = await change({ old_name: 'momo', old_password: 'momo', new_name: 'momo' }, token);
+		expect(res.status).toBe(400);
 	});
 
 	it('缺少字段返回 400', async () => {

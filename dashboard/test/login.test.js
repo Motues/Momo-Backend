@@ -29,7 +29,7 @@ let wrapper;
 const mountLogin = async () => {
 	router = await createTestRouter('/login');
 	pushSpy = vi.spyOn(router, 'push');
-	wrapper = mount(Login, { global: { plugins: [router] } });
+	wrapper = mount(Login, { global: { plugins: [router] }, attachTo: document.body });
 	await flushPromises();
 	return wrapper;
 };
@@ -80,6 +80,15 @@ describe('Login - 初始状态', () => {
 		await mountLogin();
 		expect(window.location.origin.startsWith('http://')).toBe(true);
 		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT);
+	});
+
+	it('非法 API 地址输入框带 aria-invalid / aria-describedby', async () => {
+		await mountLogin();
+		await fill({ apiUrl: 'http://evil.com' });
+		const input = wrapper.find(API_INPUT);
+		expect(input.attributes('aria-invalid')).toBe('true');
+		expect(input.attributes('aria-describedby')).toBe('api-url-warning');
+		expect(wrapper.find('#api-url-warning').attributes('role')).toBe('alert');
 	});
 
 	it('初始不显示改密弹窗', async () => {
@@ -247,13 +256,21 @@ describe('Login - 登录成功路径', () => {
 	});
 
 	it('请求失败时提示并恢复按钮状态', async () => {
-		requestMock.post.mockRejectedValue(new Error('boom'));
+		requestMock.post.mockRejectedValue(new Error(''));
 		await mountLogin();
 		await fill({ apiUrl: 'https://api.example.com', name: 'admin', password: 'secret' });
 		await submitLogin();
 		expect(toastMock.error).toHaveBeenCalledWith('登录失败，请检查配置');
 		expect(wrapper.find(SUBMIT).text()).toBe('登录');
 		expect(localStorage.getItem('token')).toBeNull();
+	});
+
+	it('登录失败时展示后端返回的具体原因', async () => {
+		requestMock.post.mockRejectedValue(new Error('Invalid username or password'));
+		await mountLogin();
+		await fill({ apiUrl: 'https://api.example.com', name: 'admin', password: 'wrong' });
+		await submitLogin();
+		expect(toastMock.error).toHaveBeenCalledWith('用户名或密码错误');
 	});
 
 	it('非法地址时按钮不会卡在加载态', async () => {
@@ -291,9 +308,9 @@ describe('Login - 深浅模式切换', () => {
 		document.documentElement.dataset.theme = 'light';
 		await mountLogin();
 		expect(toggle().exists()).toBe(true);
-		expect(toggle().find('i').classes()).toContain('fa-moon');
-		expect(toggle().attributes('title')).toBe('切换到深色模式');
-		expect(toggle().attributes('aria-label')).toBe('切换到深色模式');
+		expect(toggle().find('i').classes()).toContain('fa-sun');
+		expect(toggle().attributes('title')).toBe('当前主题：浅色，点击切换为深色');
+		expect(toggle().attributes('aria-label')).toBe('当前主题：浅色，点击切换为深色');
 	});
 
 	it('点击切换为深色：写入偏好、更新 data-theme 与图标', async () => {
@@ -303,18 +320,23 @@ describe('Login - 深浅模式切换', () => {
 		await toggle().trigger('click');
 		expect(localStorage.getItem('momo_dashboard_theme')).toBe('dark');
 		expect(document.documentElement.dataset.theme).toBe('dark');
-		expect(toggle().find('i').classes()).toContain('fa-sun');
-		expect(toggle().attributes('title')).toBe('切换到浅色模式');
+		expect(toggle().find('i').classes()).toContain('fa-moon');
+		expect(toggle().attributes('title')).toBe('当前主题：深色，点击切换为跟随系统');
 	});
 
-	it('再点一次切回浅色', async () => {
+	it('深色 → 跟随系统 → 浅色三态循环', async () => {
 		localStorage.setItem('momo_dashboard_theme', 'dark');
 		document.documentElement.dataset.theme = 'dark';
 		await mountLogin();
 		await toggle().trigger('click');
+		expect(localStorage.getItem('momo_dashboard_theme')).toBe('system');
+		expect(toggle().find('i').classes()).toContain('fa-circle-half-stroke');
+		expect(toggle().attributes('data-theme-preference')).toBe('system');
+
+		await toggle().trigger('click');
 		expect(localStorage.getItem('momo_dashboard_theme')).toBe('light');
 		expect(document.documentElement.dataset.theme).toBe('light');
-		expect(toggle().find('i').classes()).toContain('fa-moon');
+		expect(toggle().find('i').classes()).toContain('fa-sun');
 	});
 
 	it('登录输入框使用可见边框变量（深色下不再是 border-none）', async () => {
@@ -336,7 +358,7 @@ describe('Login - 首次登录改密弹窗', () => {
 		await submitLogin();
 	};
 
-	const fillPasswordForm = async ({ newName = 'new-admin', newPassword = 'newpass', confirm = 'newpass' } = {}) => {
+	const fillPasswordForm = async ({ newName = 'new-admin', newPassword = 'newpass1', confirm = 'newpass1' } = {}) => {
 		await wrapper.find('input[placeholder="新用户名"]').setValue(newName);
 		await wrapper.find('input[placeholder="新密码"]').setValue(newPassword);
 		await wrapper.find('input[placeholder="确认新密码"]').setValue(confirm);
@@ -349,23 +371,84 @@ describe('Login - 首次登录改密弹窗', () => {
 		expect(wrapper.find('input[placeholder="确认新密码"]').exists()).toBe(true);
 	});
 
+	it('进入弹窗时预填当前用户名并默认聚焦新密码输入框', async () => {
+		await openPasswordModal();
+		await wrapper.vm.$nextTick();
+		await flushPromises();
+		expect(wrapper.find('input[placeholder="新用户名"]').element.value).toBe('old-admin');
+		expect(document.activeElement).toBe(wrapper.find('input[placeholder="新密码"]').element);
+	});
+
+	it('弹窗具备 dialog 语义、规则说明与密码强度提示', async () => {
+		await openPasswordModal();
+		const dialog = wrapper.get('[data-test="password-modal"]');
+		expect(dialog.attributes('role')).toBe('dialog');
+		expect(dialog.attributes('aria-modal')).toBe('true');
+		expect(dialog.attributes('aria-labelledby')).toBe('password-modal-title');
+		expect(wrapper.text()).toContain('至少 8 位');
+
+		const passwordInput = wrapper.find('input[placeholder="新密码"]');
+		await passwordInput.setValue('Abcd1234');
+		expect(wrapper.get('[data-test="password-strength"]').text()).toContain('中');
+		await passwordInput.setValue('Abcd1234!');
+		expect(wrapper.get('[data-test="password-strength"]').text()).toContain('强');
+		await passwordInput.setValue('abc');
+		expect(wrapper.get('[data-test="password-strength"]').text()).toContain('弱');
+		expect(passwordInput.attributes('aria-invalid')).toBe('true');
+		expect(passwordInput.attributes('aria-describedby')).toContain('password-error');
+	});
+
+	it('支持切换新密码与确认密码的显隐', async () => {
+		await openPasswordModal();
+		const passwordInput = wrapper.find('input[placeholder="新密码"]');
+		expect(passwordInput.attributes('type')).toBe('password');
+		await wrapper.get('button[aria-label="显示新密码"]').trigger('click');
+		expect(wrapper.find('input[placeholder="新密码"]').attributes('type')).toBe('text');
+		await wrapper.get('button[aria-label="隐藏新密码"]').trigger('click');
+		expect(wrapper.find('input[placeholder="新密码"]').attributes('type')).toBe('password');
+
+		const confirmInput = wrapper.find('input[placeholder="确认新密码"]');
+		expect(confirmInput.attributes('type')).toBe('password');
+		await wrapper.get('button[aria-label="显示确认密码"]').trigger('click');
+		expect(wrapper.find('input[placeholder="确认新密码"]').attributes('type')).toBe('text');
+	});
+
+	it('检测到 CapsLock 开启时显示提示', async () => {
+		await openPasswordModal();
+		const input = wrapper.find('input[placeholder="新密码"]').element;
+		const event = new KeyboardEvent('keydown', { key: 'A' });
+		event.getModifierState = () => true;
+		input.dispatchEvent(event);
+		await wrapper.vm.$nextTick();
+		expect(wrapper.find('[data-test="caps-lock-hint"]').exists()).toBe(true);
+	});
+
+	it('按 Esc 关闭弹窗并清除登录 token', async () => {
+		await openPasswordModal();
+		expect(localStorage.getItem('token')).toBe('t');
+		await wrapper.get('[data-test="password-modal"]').trigger('keydown', { key: 'Escape' });
+		await flushPromises();
+		expect(wrapper.text()).not.toContain('安全保护');
+		expect(localStorage.getItem('token')).toBeNull();
+	});
+
 	it('两次密码不一致时提示且不发请求', async () => {
 		await openPasswordModal();
 		requestMock.put.mockClear();
-		await fillPasswordForm({ newPassword: 'newpass', confirm: 'other' });
+		await fillPasswordForm({ newPassword: 'newpass1', confirm: 'other' });
 		await wrapper.findAll('form')[1].trigger('submit');
 		await flushPromises();
 		expect(toastMock.warning).toHaveBeenCalledWith('两次输入的密码不一致');
 		expect(requestMock.put).not.toHaveBeenCalled();
 	});
 
-	it('密码少于 4 位时提示且不发请求', async () => {
+	it('6 位数字密码提示至少 8 位且不发请求', async () => {
 		await openPasswordModal();
 		requestMock.put.mockClear();
-		await fillPasswordForm({ newPassword: 'abc', confirm: 'abc' });
+		await fillPasswordForm({ newPassword: '123456', confirm: '123456' });
 		await wrapper.findAll('form')[1].trigger('submit');
 		await flushPromises();
-		expect(toastMock.warning).toHaveBeenCalledWith('密码长度不能少于4位');
+		expect(toastMock.warning).toHaveBeenCalledWith('密码长度不能少于 8 位');
 		expect(requestMock.put).not.toHaveBeenCalled();
 	});
 
@@ -373,7 +456,7 @@ describe('Login - 首次登录改密弹窗', () => {
 		await openPasswordModal();
 		requestMock.put.mockClear();
 		await wrapper.find('input[placeholder="新用户名"]').setValue('new-admin');
-		await wrapper.find('input[placeholder="新密码"]').setValue('newpass');
+		await wrapper.find('input[placeholder="新密码"]').setValue('newpass1');
 		await wrapper.findAll('form')[1].trigger('submit');
 		await flushPromises();
 		expect(toastMock.warning).toHaveBeenCalledWith('两次输入的密码不一致');
@@ -383,20 +466,20 @@ describe('Login - 首次登录改密弹窗', () => {
 	it('实时校验：密码过短展示错误样式与提示', async () => {
 		await openPasswordModal();
 		await wrapper.find('input[placeholder="新密码"]').setValue('ab');
-		expect(wrapper.text()).toContain('密码长度不能少于 4 位');
+		expect(wrapper.text()).toContain('密码长度不能少于 8 位');
 	});
 
 	it('实时校验：两次不一致展示提示', async () => {
 		await openPasswordModal();
-		await wrapper.find('input[placeholder="新密码"]').setValue('abcd');
-		await wrapper.find('input[placeholder="确认新密码"]').setValue('abce');
+		await wrapper.find('input[placeholder="新密码"]').setValue('abcd1234');
+		await wrapper.find('input[placeholder="确认新密码"]').setValue('abcd1235');
 		expect(wrapper.text()).toContain('两次输入的密码不一致');
 	});
 
 	it('实时校验：合法输入不再展示错误提示', async () => {
 		await openPasswordModal();
 		await fillPasswordForm();
-		expect(wrapper.text()).not.toContain('密码长度不能少于 4 位');
+		expect(wrapper.text()).not.toContain('密码长度不能少于 8 位');
 		expect(wrapper.text()).not.toContain('两次输入的密码不一致');
 	});
 
@@ -406,11 +489,11 @@ describe('Login - 首次登录改密弹窗', () => {
 		await fillPasswordForm();
 		await wrapper.findAll('form')[1].trigger('submit');
 		await flushPromises();
-		expect(requestMock.put).toHaveBeenCalledWith('/admin/password', {
+			expect(requestMock.put).toHaveBeenCalledWith('/admin/password', {
 			old_name: 'old-admin',
 			old_password: 'old-pass',
 			new_name: 'new-admin',
-			new_password: 'newpass',
+			new_password: 'newpass1',
 		});
 	});
 
@@ -435,9 +518,18 @@ describe('Login - 首次登录改密弹窗', () => {
 		expect(wrapper.find(PASSWORD_INPUT).element.value).toBe('');
 	});
 
-	it('改密请求失败时提示', async () => {
+	it('改密请求失败时展示后端给出的原因', async () => {
 		await openPasswordModal();
-		requestMock.put.mockRejectedValue(new Error('boom'));
+		requestMock.put.mockRejectedValue(new Error('New password must be at least 8 characters'));
+		await fillPasswordForm();
+		await wrapper.findAll('form')[1].trigger('submit');
+		await flushPromises();
+		expect(toastMock.error).toHaveBeenCalledWith('密码长度不能少于 8 位');
+	});
+
+	it('改密请求失败且没有原因时回落到默认提示', async () => {
+		await openPasswordModal();
+		requestMock.put.mockRejectedValue(new Error(''));
 		await fillPasswordForm();
 		await wrapper.findAll('form')[1].trigger('submit');
 		await flushPromises();

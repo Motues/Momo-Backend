@@ -121,6 +121,33 @@ func TestCommentLikeHappyPathAndIdempotency(t *testing.T) {
 	}
 }
 
+func TestCommentLikeIncludesBloggerLiked(t *testing.T) {
+	resetState(t)
+	enableCommentLikes(t)
+	comment := seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "a", Email: "a@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 1000,
+		BloggerLiked: 1,
+	})
+	ip := nextIP() + ":1234"
+
+	w := callFromIP(t, "POST", fmt.Sprintf("/api/comments/%d/like", comment.ID), "", ip)
+	requireStatus(t, w, 200)
+	var payload commentLikePayload
+	decodeInto(t, w, &payload)
+	if payload.Data.LikeCount != 2 || !payload.Data.Liked {
+		t.Errorf("博主赞过时首次访客点赞 count 应为 2，实际 %+v", payload.Data)
+	}
+
+	w = callFromIP(t, "DELETE", fmt.Sprintf("/api/comments/%d/like", comment.ID), "", ip)
+	requireStatus(t, w, 200)
+	payload = commentLikePayload{}
+	decodeInto(t, w, &payload)
+	if payload.Data.LikeCount != 1 || payload.Data.Liked {
+		t.Errorf("取消访客赞后仍保留博主赞 count=1，实际 %+v", payload.Data)
+	}
+}
+
 func TestCommentLikeDisabled(t *testing.T) {
 	resetState(t)
 	comment := seedApprovedForLike(t)

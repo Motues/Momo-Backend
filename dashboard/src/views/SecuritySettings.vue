@@ -1,73 +1,67 @@
 <template>
   <AdminLayout :baseUrl="apiUrl" @logout="logout" @refresh="loadSettings">
-    <div class="max-w-4xl mx-auto space-y-8">
-      <div class="flex items-center justify-between">
+    <div class="max-w-4xl mx-auto space-y-5 sm:space-y-8">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
           <router-link to="/settings"
-            class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-200 text-gray-500 transition-colors">
+            class="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-gray-200 text-gray-500 transition-colors">
             <i class="fa-solid fa-arrow-left"></i>
           </router-link>
-          <h1 class="text-2xl font-bold text-gray-800">访问控制</h1>
+          <h1 class="text-xl sm:text-2xl font-bold text-gray-800">{{ t('settingsAdvanced.security.title') }}</h1>
         </div>
         <div class="flex items-center gap-3">
-          <span v-if="saved" class="text-sm text-green-600 font-medium">保存成功</span>
+          <span v-if="saved" class="text-sm text-green-600 font-medium">{{ t('settingsAdvanced.common.saveSuccess') }}</span>
           <button @click="saveSettings" :disabled="loading"
-            class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium">
-            {{ loading ? '保存中...' : '保存设置' }}
+            class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium shrink-0">
+            {{ loading ? t('settingsAdvanced.common.saving') : t('settingsAdvanced.common.saveSettings') }}
           </button>
         </div>
       </div>
 
       <!-- CORS 跨域设置 -->
-      <section id="setting-cors" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-cors" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-earth-americas text-red-500"></i> 跨域设置 (CORS)
+          <i class="fa-solid fa-earth-americas text-red-500"></i> {{ t('settingsAdvanced.security.cors.title') }}
         </h2>
-        <p class="text-sm text-gray-500 mb-4">设置允许调用 API 的来源白名单，多个域名用逗号分隔。白名单同时用于 CORS 响应头、<b>提交评论的服务端来源校验</b>与<b>无感验证的来源域名绑定</b>（后者在「人机验证」页开启）：白名单外的站点提交评论会被 403 拒绝（不落库、不发信）。留空表示不放开跨域、也不启用提交评论的来源校验；填 <code>*</code> 表示允许任意来源（注意：开启「来源域名绑定」后 <code>*</code> 会被视为没有可用白名单）。</p>
+        <p class="text-sm text-gray-500 mb-4">{{ t('settingsAdvanced.security.cors.descBeforeServerCheck') }}<b>{{ t('settingsAdvanced.security.cors.descServerCheck') }}</b>{{ t('settingsAdvanced.security.cors.descBeforeFirstStar') }}<code>*</code>{{ t('settingsAdvanced.security.cors.descBeforeSecondStar') }}<code>*</code>{{ t('settingsAdvanced.security.cors.descAfterSecondStar') }}</p>
         <div class="flex flex-wrap gap-2 mb-2 min-h-[28px]">
           <span v-for="(origin, index) in originList" :key="index"
-            class="inline-flex items-center gap-1 px-3 py-1 bg-red-50 border border-red-200 text-red-700 rounded-full text-sm">
+            class="inline-flex items-center gap-1 max-w-full px-3 py-1 bg-red-50 border border-red-200 text-red-700 rounded-full text-sm break-all">
             {{ origin }}
-            <button @click="removeOrigin(index)" class="hover:text-red-500 transition-colors leading-none">
+            <button @click="removeOrigin(index)" :aria-label="t('settingsAdvanced.security.cors.removeOriginAria', { origin })" :title="t('settingsAdvanced.common.remove')" class="hover:text-red-500 transition-colors leading-none">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </span>
         </div>
         <div class="flex gap-2">
           <input v-model="newOrigin" type="text" placeholder="https://example.com" @keydown.enter.prevent="addOrigin"
-            class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm" />
+            class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm" />
           <button @click="addOrigin" :disabled="!newOrigin.trim()"
-            class="px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors text-sm font-medium">
-            添加
+            class="px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap shrink-0">
+            {{ t('settingsAdvanced.common.add') }}
           </button>
         </div>
-        <p class="text-xs text-gray-400 mt-1">输入域名后按回车或点击"添加"，点击标签上的 × 可删除</p>
+        <p class="text-xs text-gray-400 mt-1">{{ t('settingsAdvanced.security.cors.addHint') }}</p>
       </section>
 
       <!-- 客户端 IP 识别 -->
-      <section id="setting-client-ip" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-client-ip" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-network-wired text-red-500"></i> 客户端 IP 识别
+          <i class="fa-solid fa-network-wired text-red-500"></i> {{ t('settingsAdvanced.security.clientIp.title') }}
         </h2>
         <p class="text-sm text-gray-500 mb-4">
-          默认只使用 TCP 连接的对端地址识别访客 IP，因此伪造
-          <code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">CF-Connecting-IP</code> /
-          <code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">X-Real-IP</code> /
-          <code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">X-Forwarded-For</code>
-          无法绕过 IP 黑名单、登录失败锁定与评论频率限制。
-          <strong>本站部署在 Nginx / Cloudflare 等反向代理之后时请开启本开关</strong>，
-          否则所有访客都会被识别成代理 IP，导致频率限制误伤全站。
+          {{ t('settingsAdvanced.security.clientIp.descBeforeStrong') }}<strong>{{ t('settingsAdvanced.security.clientIp.descStrong') }}</strong>{{ t('settingsAdvanced.security.clientIp.descAfterStrong') }}
         </p>
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p class="text-sm font-medium text-gray-700">信任反向代理下发的 IP 头</p>
-            <p class="text-xs text-gray-400 mt-1">开启后 X-Forwarded-For 取最右一跳，客户端伪造的前置条目不会生效</p>
+            <p class="text-sm font-medium text-gray-700">{{ t('settingsAdvanced.security.clientIp.trustProxy') }}</p>
+            <p class="text-xs text-gray-400 mt-1">{{ t('settingsAdvanced.security.clientIp.trustProxyHint') }}</p>
           </div>
           <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
             <input type="checkbox" v-model="trustProxy" class="sr-only peer">
             <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-red-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
             <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">
-              {{ trustProxy ? '已开启' : '已关闭' }}
+              {{ trustProxy ? t('settingsAdvanced.common.enabled') : t('settingsAdvanced.common.disabled') }}
             </span>
           </label>
         </div>
@@ -78,74 +72,97 @@
       </section>
 
       <!-- IP 黑名单 -->
-      <section id="setting-ip-blacklist" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-ip-blacklist" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-ban text-red-500"></i> IP 黑名单
+          <i class="fa-solid fa-ban text-red-500"></i> {{ t('settingsAdvanced.security.ipBlacklist.title') }}
         </h2>
         <p class="text-sm text-gray-500 mb-4">
-          被加入黑名单的 IP 地址将无法提交评论。支持单个 IP（如 <code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">192.168.1.1</code>）和 IP 段（如 <code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">10.0.0.0/8</code>）。
+          {{ t('settingsAdvanced.security.ipBlacklist.descBeforeFirstExample') }}<code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">192.168.1.1</code>{{ t('settingsAdvanced.security.ipBlacklist.descBetweenExamples') }}<code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">10.0.0.0/8</code>{{ t('settingsAdvanced.security.ipBlacklist.descAfterExamples') }}
         </p>
 
         <div class="space-y-2 mb-4">
           <div v-for="(entry, index) in ipBlacklist" :key="index"
-            class="flex items-center justify-between px-4 py-2.5 bg-gray-50 rounded-lg border border-gray-200">
-            <div class="flex items-center gap-2">
-              <i class="fa-solid fa-network-wired text-gray-400 text-sm"></i>
-              <span class="text-sm font-mono text-gray-700">{{ entry }}</span>
+            class="flex items-center justify-between gap-2 px-4 py-2.5 bg-gray-50 rounded-lg border border-gray-200">
+            <div class="flex items-center gap-2 min-w-0">
+              <i class="fa-solid fa-network-wired text-gray-400 text-sm shrink-0"></i>
+              <span class="text-sm font-mono text-gray-700 break-all">{{ entry }}</span>
             </div>
-            <button @click="removeIpEntry(index)"
-              class="text-red-500 hover:text-red-700 transition-colors text-sm">
+            <button @click="removeIpEntry(index)" :aria-label="t('settingsAdvanced.security.ipBlacklist.removeAria', { entry })" :title="t('settingsAdvanced.common.remove')"
+              class="text-red-500 hover:text-red-700 transition-colors text-sm shrink-0">
               <i class="fa-solid fa-trash-can"></i>
             </button>
           </div>
           <div v-if="ipBlacklist.length === 0" class="text-sm text-gray-400 py-3 text-center">
-            暂无 IP 黑名单条目
+            {{ t('settingsAdvanced.security.ipBlacklist.empty') }}
           </div>
         </div>
 
         <div class="flex gap-2">
-          <input v-model="newIpEntry" type="text" placeholder="192.168.1.1 或 10.0.0.0/8" @keydown.enter.prevent="addIpEntry"
-            class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm font-mono" />
+          <input v-model="newIpEntry" type="text" :placeholder="t('settingsAdvanced.security.ipBlacklist.placeholder')" @keydown.enter.prevent="addIpEntry"
+            class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm font-mono" />
           <button @click="addIpEntry" :disabled="!newIpEntry.trim()"
             class="px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
-            添加
+            {{ t('settingsAdvanced.common.add') }}
           </button>
         </div>
       </section>
 
       <!-- 邮箱黑名单 -->
-      <section id="setting-email-blacklist" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-email-blacklist" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-envelope-circle-check text-red-500"></i> 邮箱黑名单
+          <i class="fa-solid fa-envelope-circle-check text-red-500"></i> {{ t('settingsAdvanced.security.emailBlacklist.title') }}
         </h2>
         <p class="text-sm text-gray-500 mb-4">
-          被加入黑名单的邮箱将无法提交评论。输入完整邮箱地址进行精确匹配。
+          {{ t('settingsAdvanced.security.emailBlacklist.desc') }}
         </p>
 
         <div class="space-y-2 mb-4">
           <div v-for="(entry, index) in emailBlacklist" :key="index"
-            class="flex items-center justify-between px-4 py-2.5 bg-gray-50 rounded-lg border border-gray-200">
-            <div class="flex items-center gap-2">
-              <i class="fa-solid fa-at text-gray-400 text-sm"></i>
-              <span class="text-sm font-mono text-gray-700">{{ entry }}</span>
+            class="flex items-center justify-between gap-2 px-4 py-2.5 bg-gray-50 rounded-lg border border-gray-200">
+            <div class="flex items-center gap-2 min-w-0">
+              <i class="fa-solid fa-at text-gray-400 text-sm shrink-0"></i>
+              <span class="text-sm font-mono text-gray-700 break-all">{{ entry }}</span>
             </div>
-            <button @click="removeEmailEntry(index)"
-              class="text-red-500 hover:text-red-700 transition-colors text-sm">
+            <button @click="removeEmailEntry(index)" :aria-label="t('settingsAdvanced.security.emailBlacklist.removeAria', { entry })" :title="t('settingsAdvanced.common.remove')"
+              class="text-red-500 hover:text-red-700 transition-colors text-sm shrink-0">
               <i class="fa-solid fa-trash-can"></i>
             </button>
           </div>
           <div v-if="emailBlacklist.length === 0" class="text-sm text-gray-400 py-3 text-center">
-            暂无邮箱黑名单条目
+            {{ t('settingsAdvanced.security.emailBlacklist.empty') }}
           </div>
         </div>
 
         <div class="flex gap-2">
           <input v-model="newEmailEntry" type="email" placeholder="spam@example.com" @keydown.enter.prevent="addEmailEntry"
-            class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm" />
+            class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm" />
           <button @click="addEmailEntry" :disabled="!newEmailEntry.trim()"
             class="px-4 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
-            添加
+            {{ t('settingsAdvanced.common.add') }}
           </button>
+        </div>
+      </section>
+
+      <!-- 限流与登录保护 -->
+      <section id="setting-rate-limits" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-gauge-high text-red-500"></i> {{ t('settingsAdvanced.security.rateLimits.title') }}
+        </h2>
+        <p class="text-sm text-gray-500 mb-4">
+          {{ t('settingsAdvanced.security.rateLimits.descBeforeZero') }}<code class="bg-gray-100 px-1.5 rounded text-gray-600 text-xs">0</code>{{ t('settingsAdvanced.security.rateLimits.descAfterZero') }}
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div v-for="field in RATE_LIMIT_FIELDS" :key="field.key">
+            <label class="block text-sm font-medium text-gray-700 mb-1" :for="`rate-${field.key}`">
+              {{ t('settingsAdvanced.security.rateLimits.fieldLabel', { label: field.label, unit: field.unit }) }}
+            </label>
+            <input :id="`rate-${field.key}`" v-model.number="rateLimits[field.key]" type="number"
+              :min="field.min" :max="field.max" step="1" :data-test="`rate-limit-${field.key}`"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm" />
+            <p class="mt-1 text-xs text-gray-400">
+              {{ t('settingsAdvanced.security.rateLimits.range', { min: field.min, max: field.max, hint: field.hint ? t('settingsAdvanced.security.rateLimits.rangeHint', { hint: field.hint }) : '' }) }}
+            </p>
+          </div>
         </div>
       </section>
     </div>
@@ -153,11 +170,19 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, reactive, watch, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
+import { t } from '../i18n'
 import request from '../utils/request'
 import toast from '../utils/toast'
+import { notifyError } from '../utils/apiError'
 import AdminLayout from '../components/AdminLayout.vue'
+import {
+  RATE_LIMIT_DEFAULTS,
+  RATE_LIMIT_FIELDS,
+  resolveRateLimitValue,
+  validateRateLimitValues,
+} from '../utils/rateLimits'
 
 const router = useRouter()
 const apiUrl = ref(localStorage.getItem('apiUrl') || window.location.origin)
@@ -173,14 +198,16 @@ const newEmailEntry = ref('')
 const trustProxy = ref(false)
 const trustProxyOverride = ref('')
 
+const rateLimits = reactive({ ...RATE_LIMIT_DEFAULTS })
+
 const trustProxyOverrideHint = computed(() => {
   switch (trustProxyOverride.value) {
     case 'env':
-      return '该开关已被环境变量 TRUST_PROXY 强制指定，页面上的修改不会生效。'
+      return t('settingsAdvanced.security.clientIp.overrideEnv')
     case 'config':
-      return '该开关已被 config.yaml 中的 TRUST_PROXY 强制指定，页面上的修改不会生效。'
+      return t('settingsAdvanced.security.clientIp.overrideConfig')
     case 'worker':
-      return 'Cloudflare Worker 部署始终使用 Cloudflare 提供的 cf-connecting-ip，此开关在该形态下无需设置。'
+      return t('settingsAdvanced.security.clientIp.overrideWorker')
     default:
       return ''
   }
@@ -233,15 +260,16 @@ const takeSnapshot = () => JSON.stringify({
   emailList: [...emailBlacklist.value],
   origins: [...originList.value],
   trustProxy: trustProxy.value,
+  rateLimits: { ...rateLimits },
 })
 
-watch([ipBlacklist, emailBlacklist, originList, trustProxy], () => {
+watch([ipBlacklist, emailBlacklist, originList, trustProxy, rateLimits], () => {
   isDirty.value = takeSnapshot() !== initialSnapshot
 }, { deep: true })
 
 onBeforeRouteLeave((to, from, next) => {
   if (isDirty.value) {
-    const answer = window.confirm('有未保存的修改，确定要离开吗？')
+    const answer = window.confirm(t('settingsAdvanced.common.unsavedConfirm'))
     if (!answer) { next(false); return }
   }
   next()
@@ -277,9 +305,13 @@ const loadSettings = async () => {
       originList.value = res.data.allow_origin
         ? res.data.allow_origin.split(',').map(s => s.trim()).filter(Boolean)
         : []
+      for (const field of RATE_LIMIT_FIELDS) {
+        rateLimits[field.key] = resolveRateLimitValue(res.data[field.key], field)
+      }
     }
   } catch (e) {
     console.error('Failed to load settings:', e)
+    notifyError(e, t('settingsAdvanced.security.loadFailed'))
   }
   initialSnapshot = takeSnapshot()
   isDirty.value = false
@@ -290,6 +322,11 @@ onMounted(() => {
 })
 
 const saveSettings = async () => {
+  const rateLimitError = validateRateLimitValues(rateLimits)
+  if (rateLimitError) {
+    toast.warning(rateLimitError)
+    return
+  }
   loading.value = true
   saved.value = false
   try {
@@ -300,11 +337,12 @@ const saveSettings = async () => {
       ip_blacklist: JSON.stringify(ipBlacklist.value),
       email_blacklist: JSON.stringify(emailBlacklist.value),
       trust_proxy: trustProxy.value ? 'true' : 'false',
+      ...Object.fromEntries(RATE_LIMIT_FIELDS.map((field) => [field.key, String(Number(rateLimits[field.key]))])),
     }
     const res = await request.put('/admin/settings', payload)
     if (res.code === 200) {
       saved.value = true
-      toast.success('访问控制已保存')
+      toast.success(t('settingsAdvanced.security.savedToast'))
       initialSnapshot = takeSnapshot()
       isDirty.value = false
       setTimeout(() => { saved.value = false }, 3000)
@@ -312,7 +350,7 @@ const saveSettings = async () => {
   } catch (e) {
     console.error('Failed to save settings:', e)
     // 后端会校验 IP 黑名单格式，失败原因（如非法 IP/CIDR）需要展示给用户
-    toast.error(e?.message || '访问控制保存失败')
+    notifyError(e, t('settingsAdvanced.security.saveFailed'))
   } finally {
     loading.value = false
   }

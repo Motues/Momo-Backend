@@ -2,6 +2,7 @@ package security
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"momo-backend-go/internal/pkg/utils/settings"
 	"net"
@@ -17,16 +18,35 @@ import (
 type LoginLimiter struct {
 	mu            sync.Mutex
 	attempts      map[string]int
+	lastAttempt   map[string]time.Time
 	blockedUntil  map[string]time.Time
 	maxAttempts   int
 	blockDuration time.Duration
+	attemptWindow time.Duration
 }
 
 var Limiter = &LoginLimiter{
 	attempts:      make(map[string]int),
+	lastAttempt:   make(map[string]time.Time),
 	blockedUntil:  make(map[string]time.Time),
 	maxAttempts:   5,                // 最大尝试次数
 	blockDuration: 30 * time.Minute, // 封禁时长
+	attemptWindow: 10 * time.Minute, // 失败计数窗口
+}
+
+// Configure 应用可配置的登录失败封禁策略（每次登录时按设置项调用）。
+func (l *LoginLimiter) Configure(policy LoginRateLimitPolicy) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if policy.MaxAttempts > 0 {
+		l.maxAttempts = policy.MaxAttempts
+	}
+	if policy.BlockDuration > 0 {
+		l.blockDuration = policy.BlockDuration
+	}
+	if policy.AttemptWindow > 0 {
+		l.attemptWindow = policy.AttemptWindow
+	}
 }
 
 // TokenStore 模拟存储登录生成的临时密钥。
@@ -37,6 +57,28 @@ var TokenStore = &struct {
 	sync.RWMutex
 	Map map[string]time.Time // key: token, value: expiration time
 }{Map: make(map[string]time.Time)}
+
+// AdminSessionMeta 会话元数据（不存 token 明文，仅用于会话列表展示）。
+type AdminSessionMeta struct {
+	IP        string
+	UserAgent string
+	User      string
+	CreatedAt time.Time
+}
+
+// AdminSession 返回给后台「当前会话列表」的视图。
+type AdminSession struct {
+	ID        string
+	Current   bool
+	IP        string
+	UserAgent string
+	User      string
+	CreatedAt string
+	ExpiresAt string
+}
+
+// sessionMeta 与 TokenStore.Map 同步维护；访问时必须持有 TokenStore 锁。
+var sessionMeta = make(map[string]AdminSessionMeta)
 
 // trustProxyOverride：-1 = 未指定（以页面设置 trust_proxy 为准），0 = 强制关闭，1 = 强制开启
 var trustProxyOverride atomic.Int32
@@ -158,6 +200,7 @@ func (l *LoginLimiter) IsIPBlocked(ip string) bool {
 		// 封禁到期，清理
 		delete(l.blockedUntil, ip)
 		delete(l.attempts, ip)
+		delete(l.lastAttempt, ip)
 	}
 	return false
 }
@@ -166,9 +209,26 @@ func (l *LoginLimiter) IsIPBlocked(ip string) bool {
 func (l *LoginLimiter) RecordAttempt(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	now := time.Now()
+	if l.attempts == nil {
+		l.attempts = make(map[string]int)
+	}
+	if l.lastAttempt == nil {
+		l.lastAttempt = make(map[string]time.Time)
+	}
+	if l.blockedUntil == nil {
+		l.blockedUntil = make(map[string]time.Time)
+	}
+	// 距上次失败超过计数窗口时重新计数
+	if l.attemptWindow > 0 {
+		if last, ok := l.lastAttempt[ip]; ok && now.Sub(last) > l.attemptWindow {
+			delete(l.attempts, ip)
+		}
+	}
+	l.lastAttempt[ip] = now
 	l.attempts[ip]++
 	if l.attempts[ip] >= l.maxAttempts {
-		l.blockedUntil[ip] = time.Now().Add(l.blockDuration)
+		l.blockedUntil[ip] = now.Add(l.blockDuration)
 		return true
 	}
 	return false
@@ -179,6 +239,7 @@ func (l *LoginLimiter) ResetAttempt(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.attempts, ip)
+	delete(l.lastAttempt, ip)
 	delete(l.blockedUntil, ip)
 }
 
@@ -192,18 +253,34 @@ const DefaultAdminTokenTTL = 60 * time.Minute
 // ttl 为可选有效期：缺省（不传）时使用 DefaultAdminTokenTTL（60 分钟），保持旧调用可用；
 // 传入非正值时同样回落到默认值（避免签发出「立即过期」的 token）。
 func GenerateTempKey(name string, ttl ...time.Duration) string {
+	duration := DefaultAdminTokenTTL
+	if len(ttl) > 0 && ttl[0] > 0 {
+		duration = ttl[0]
+	}
+	return GenerateTempKeyWithMeta(name, duration, "", "")
+}
+
+// GenerateTempKeyWithMeta 生成带会话元数据的 token（登录接口使用）。
+func GenerateTempKeyWithMeta(name string, ttl time.Duration, ip, userAgent string) string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := fmt.Sprintf("%x", b)
 
 	// 设置过期时间：缺省 60 分钟
-	expiration := time.Now().Add(DefaultAdminTokenTTL)
-	if len(ttl) > 0 && ttl[0] > 0 {
-		expiration = time.Now().Add(ttl[0])
+	now := time.Now()
+	expiration := now.Add(DefaultAdminTokenTTL)
+	if ttl > 0 {
+		expiration = now.Add(ttl)
 	}
 
 	TokenStore.Lock()
 	TokenStore.Map[token] = expiration
+	sessionMeta[token] = AdminSessionMeta{
+		IP:        ip,
+		UserAgent: userAgent,
+		User:      name,
+		CreatedAt: now,
+	}
 	TokenStore.Unlock()
 
 	return token
@@ -222,6 +299,7 @@ func IsTokenValid(token string) bool {
 	// 检查是否过期
 	if time.Now().After(expiration) {
 		delete(TokenStore.Map, token)
+		delete(sessionMeta, token)
 		return false
 	}
 
@@ -233,6 +311,7 @@ func RevokeToken(token string) {
 	TokenStore.Lock()
 	defer TokenStore.Unlock()
 	delete(TokenStore.Map, token)
+	delete(sessionMeta, token)
 }
 
 // ClearAllTokens 吊销全部会话（改密后调用）
@@ -240,6 +319,7 @@ func ClearAllTokens() {
 	TokenStore.Lock()
 	defer TokenStore.Unlock()
 	TokenStore.Map = make(map[string]time.Time)
+	sessionMeta = make(map[string]AdminSessionMeta)
 }
 
 // CleanupExpiredTokens 清理过期 token，避免从未被访问的过期项永久驻留内存
@@ -251,10 +331,54 @@ func CleanupExpiredTokens() int {
 	for token, expiration := range TokenStore.Map {
 		if now.After(expiration) {
 			delete(TokenStore.Map, token)
+			delete(sessionMeta, token)
 			removed++
 		}
 	}
 	return removed
+}
+
+func formatSessionISO(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
+// ListAdminSessions 返回当前有效会话列表（不含 token 明文），currentToken 标记当前会话。
+func ListAdminSessions(currentToken string) []AdminSession {
+	TokenStore.Lock()
+	defer TokenStore.Unlock()
+	now := time.Now()
+	sessions := make([]AdminSession, 0, len(TokenStore.Map))
+	for token, expiration := range TokenStore.Map {
+		if now.After(expiration) {
+			delete(TokenStore.Map, token)
+			delete(sessionMeta, token)
+			continue
+		}
+		meta := sessionMeta[token]
+		createdAt := meta.CreatedAt
+		if createdAt.IsZero() {
+			createdAt = expiration.Add(-DefaultAdminTokenTTL)
+		}
+		sum := sha256.Sum256([]byte(token))
+		sessions = append(sessions, AdminSession{
+			ID:        fmt.Sprintf("%x", sum[:8]),
+			Current:   currentToken != "" && token == currentToken,
+			IP:        meta.IP,
+			UserAgent: meta.UserAgent,
+			User:      meta.User,
+			CreatedAt: formatSessionISO(createdAt),
+			ExpiresAt: formatSessionISO(expiration),
+		})
+	}
+	// 最新创建的会话在前
+	for i := 0; i < len(sessions); i++ {
+		for j := i + 1; j < len(sessions); j++ {
+			if sessions[j].CreatedAt > sessions[i].CreatedAt {
+				sessions[i], sessions[j] = sessions[j], sessions[i]
+			}
+		}
+	}
+	return sessions
 }
 
 // StartTokenJanitor 启动后台定期清理（main 调用一次即可）

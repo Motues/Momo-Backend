@@ -1,6 +1,6 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
-import { checkAdminCredentials, changeAdminPassword } from '../../utils/settings/settings';
+import { DEFAULT_ADMIN_PASSWORD, checkAdminCredentials, changeAdminName, changeAdminPassword } from '../../utils/settings/settings';
 
 /** 吊销全部已签发的会话（改密/登出后调用） */
 async function revokeAllTokens(env: Bindings, exceptToken?: string) {
@@ -21,14 +21,27 @@ export const changePassword = async (c: Context<{ Bindings: Bindings }>) => {
 
   if (
     typeof old_name !== 'string' || typeof old_password !== 'string' ||
-    typeof new_name !== 'string' || typeof new_password !== 'string' ||
-    !old_name || !old_password || !new_name || !new_password
+    typeof new_name !== 'string' ||
+    (new_password !== undefined && typeof new_password !== 'string') ||
+    !old_name || !old_password || !new_name
   ) {
     return c.json({ code: 400, message: "old_name, old_password, new_name, new_password are required" }, 400);
   }
 
-  // 最小长度与 Node/Go 统一为 8 位，避免安全策略随部署形态变化（C10）
-  if (new_password.length < 8) {
+  // new_password 可省略/留空：仅修改用户名时保留原密码（历史短密码不会被误拒）。
+  // 若同时改密，则最小长度与 Node/Go 统一为 8 位（C10）。
+  const nextPassword = typeof new_password === 'string' ? new_password : '';
+  const changingPassword = nextPassword !== '';
+  if (!changingPassword && new_name === old_name) {
+    return c.json({ code: 400, message: "old_name, old_password, new_name, new_password are required" }, 400);
+  }
+  if (
+    changingPassword &&
+    (nextPassword === DEFAULT_ADMIN_PASSWORD || nextPassword === new_name || nextPassword === old_name)
+  ) {
+    return c.json({ code: 400, message: "New password must not be the default password or the username" }, 400);
+  }
+  if (changingPassword && nextPassword.length < 8) {
     return c.json({ code: 400, message: "New password must be at least 8 characters" }, 400);
   }
 
@@ -37,7 +50,11 @@ export const changePassword = async (c: Context<{ Bindings: Bindings }>) => {
     return c.json({ code: 401, message: "Current credentials are incorrect" }, 401);
   }
 
-  await changeAdminPassword(c.env, new_name, new_password);
+  if (changingPassword) {
+    await changeAdminPassword(c.env, new_name, nextPassword);
+  } else {
+    await changeAdminName(c.env, new_name, old_password);
+  }
 
   // 吊销全部已签发的 token：改密后旧 token 立即失效
   const currentToken = c.req.header('Authorization')?.replace('Bearer ', '');

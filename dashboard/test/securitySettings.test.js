@@ -85,13 +85,14 @@ describe('SecuritySettings（访问控制）- 页面结构', () => {
 		expect(wrapper.find('h1').text()).toBe('访问控制');
 	});
 
-	it('只保留四个区块：CORS / 客户端 IP 识别 / IP 黑名单 / 邮箱黑名单', async () => {
+	it('渲染五个区块：CORS / 客户端 IP 识别 / 黑名单 / 限流与登录保护', async () => {
 		await mountSettings();
 		expect(headings()).toEqual([
 			'跨域设置(CORS)',
 			'客户端IP识别',
 			'IP黑名单',
 			'邮箱黑名单',
+			'限流与登录保护',
 		]);
 	});
 
@@ -356,16 +357,61 @@ describe('SecuritySettings（访问控制）- 保存载荷', () => {
 		expect(requestMock.put.mock.calls[0][0]).toBe('/admin/settings');
 	});
 
-	it('payload 只含 4 个键，且不含 admin_comment_key* / comment_verify_*', async () => {
+	it('payload 含访问控制与限流键，且不含 admin_comment_key* / comment_verify_*', async () => {
 		await mountSettings();
 		await saveButton().trigger('click');
 		await flushPromises();
 		expect(Object.keys(lastPayload()).sort()).toEqual([
 			'allow_origin',
+			'comment_cooldown_seconds',
+			'comment_like_rate_limit',
+			'comment_like_rate_window_seconds',
+			'comment_list_rate_limit',
+			'comment_list_rate_window_seconds',
 			'email_blacklist',
 			'ip_blacklist',
+			'login_attempt_limit',
+			'login_attempt_window_minutes',
+			'login_lockout_minutes',
 			'trust_proxy',
 		]);
+	});
+
+	it('限流设置默认值提交为字符串，加载时按范围归一化', async () => {
+		await mountSettings({
+			code: 200,
+			data: {
+				comment_cooldown_seconds: '15',
+				comment_list_rate_limit: 'abc',
+				comment_list_rate_window_seconds: '0',
+				comment_like_rate_limit: '999999',
+				login_attempt_limit: '8',
+			},
+		});
+		expect(wrapper.get('[data-test="rate-limit-comment_cooldown_seconds"]').element.value).toBe('15');
+		expect(wrapper.get('[data-test="rate-limit-comment_list_rate_limit"]').element.value).toBe('120');
+		expect(wrapper.get('[data-test="rate-limit-comment_list_rate_window_seconds"]').element.value).toBe('1');
+		expect(wrapper.get('[data-test="rate-limit-comment_like_rate_limit"]').element.value).toBe('100000');
+		expect(wrapper.get('[data-test="rate-limit-login_attempt_limit"]').element.value).toBe('8');
+		await saveButton().trigger('click');
+		await flushPromises();
+		const payload = lastPayload();
+		expect(payload.comment_cooldown_seconds).toBe('15');
+		expect(payload.comment_list_rate_limit).toBe('120');
+		expect(payload.comment_list_rate_window_seconds).toBe('1');
+		expect(payload.comment_like_rate_limit).toBe('100000');
+		expect(payload.login_attempt_limit).toBe('8');
+		expect(payload.login_lockout_minutes).toBe('30');
+		expect(payload.login_attempt_window_minutes).toBe('10');
+	});
+
+	it('限流设置非法时提示且不发请求', async () => {
+		await mountSettings();
+		await wrapper.get('[data-test="rate-limit-login_attempt_limit"]').setValue('0');
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(toastMock.warning).toHaveBeenCalledWith('登录失败封禁阈值必须是 1-100 之间的整数');
+		expect(requestMock.put).not.toHaveBeenCalled();
 	});
 
 	it('保存载荷里没有任何管理员密钥或人机验证键', async () => {

@@ -1,16 +1,15 @@
 import LogService from "../core/log";
+import {
+  DEFAULT_LOGIN_RATE_LIMIT_POLICY,
+  LoginRateLimitPolicy,
+} from "./rateLimitConfig";
 
 // 存储IP失败次数的Map，包含失败次数和最后尝试时间
 const failedAttempts = new Map<string, { attempts: number; lastAttemptAt: number }>();
 // 存储被阻止的IP地址
 const blockedIPs = new Map<string, { blockedUntil: number }>();
 
-// 失败次数阈值
-const MAX_FAILED_ATTEMPTS = 5;
-// 黑名单持续时间（毫秒），30 分钟
-// 与 Go（go/internal/pkg/utils/security/auth.go 的锁定常量）、Worker
-// （worker/src/api/admin/login.ts）以及 nodejs/README.md 的说明保持一致
-const BLOCK_DURATION = 30 * 60 * 1000;
+// 失败次数阈值 / 封禁时长 / 失败计数窗口默认值见 rateLimitConfig.ts（可由设置项覆盖）
 
 /**
  * 检查IP是否被阻止
@@ -37,9 +36,17 @@ export function isIPBlocked(ip: string): boolean {
  * @param ip IP地址
  * @returns 如果IP达到最大失败次数并被加入黑名单，返回true
  */
-export function recordFailedAttempt(ip: string): boolean {
+export function recordFailedAttempt(
+  ip: string,
+  policy: LoginRateLimitPolicy = DEFAULT_LOGIN_RATE_LIMIT_POLICY
+): boolean {
   const now = Date.now();
-  const attemptInfo = failedAttempts.get(ip);
+  let attemptInfo = failedAttempts.get(ip);
+  // 超过失败计数窗口后重新计数
+  if (attemptInfo && now - attemptInfo.lastAttemptAt > policy.attemptWindowMs) {
+    attemptInfo = undefined;
+    failedAttempts.delete(ip);
+  }
   
   if (attemptInfo) {
     // 增加失败次数
@@ -47,8 +54,8 @@ export function recordFailedAttempt(ip: string): boolean {
     failedAttempts.set(ip, { attempts: newAttempts, lastAttemptAt: now });
     
     // 如果达到最大失败次数，将IP加入黑名单
-    if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-      const blockedUntil = now + BLOCK_DURATION;
+    if (newAttempts >= policy.maxAttempts) {
+      const blockedUntil = now + policy.blockDurationMs;
       blockedIPs.set(ip, { blockedUntil });
       failedAttempts.delete(ip); // 从失败尝试列表中删除
       LogService.warn("IP added to block list due to multiple failed login attempts", { 

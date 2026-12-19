@@ -367,10 +367,10 @@ func TestChangePasswordValidation(t *testing.T) {
 		{"空请求体", "", 400},
 		{"非法 JSON", "{", 400},
 		{"缺少全部字段", `{}`, 400},
-		{"缺少 new_password", `{"old_name":"momo","old_password":"momo","new_name":"boss"}`, 400},
+		{"缺少 new_name", `{"old_name":"momo","old_password":"momo","new_password":"12345678"}`, 400},
 		{"缺少 old_password", `{"old_name":"momo","new_name":"boss","new_password":"12345678"}`, 400},
 		{"new_password 不足 8 位", `{"old_name":"momo","old_password":"momo","new_name":"boss","new_password":"1234567"}`, 400},
-		{"new_password 为空", `{"old_name":"momo","old_password":"momo","new_name":"boss","new_password":""}`, 400},
+		{"用户名未变且无新密码", `{"old_name":"momo","old_password":"momo","new_name":"momo","new_password":""}`, 400},
 		{"旧凭据错误", `{"old_name":"momo","old_password":"wrong","new_name":"boss","new_password":"12345678"}`, 401},
 		{"旧用户名错误", `{"old_name":"someone","old_password":"momo","new_name":"boss","new_password":"12345678"}`, 401},
 	} {
@@ -408,6 +408,29 @@ func TestChangePasswordHappyPathRevokesSessions(t *testing.T) {
 
 	w = callFromIP(t, "POST", "/admin/login", `{"name":"momo","password":"momo"}`, nextRemoteAddr())
 	requireStatus(t, w, 401)
+}
+
+func TestChangePasswordUsernameOnlyKeepsPassword(t *testing.T) {
+	for _, body := range []string{
+		`{"old_name":"momo","old_password":"momo","new_name":"boss"}`,
+		`{"old_name":"momo","old_password":"momo","new_name":"boss","new_password":""}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			resetState(t)
+
+			token := adminToken(t)
+			w := callWithToken(t, "PUT", "/admin/password", body, token)
+			requireStatus(t, w, 200)
+			requireBodyCode(t, w, 200)
+
+			// 改用户名后旧会话失效，原短密码仍可用于新用户名登录
+			requireStatus(t, callWithToken(t, "GET", "/admin/settings", "", token), 401)
+			w = callFromIP(t, "POST", "/admin/login", `{"name":"boss","password":"momo"}`, nextRemoteAddr())
+			requireStatus(t, w, 200)
+			w = callFromIP(t, "POST", "/admin/login", `{"name":"momo","password":"momo"}`, nextRemoteAddr())
+			requireStatus(t, w, 401)
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------
