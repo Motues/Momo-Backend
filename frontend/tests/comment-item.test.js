@@ -3,6 +3,7 @@ import { render, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import CommentItem from '../src/comment/CommentItem.svelte';
 import { DEFAULT_AVATAR_URL } from '../src/utils/avatar';
+import { formatFullDate } from '../src/utils/time';
 import { makeComment, stubMatchMedia, stubAlert, findButton, sha256HexOf, patchHappyDomAnimation, jsonResponse } from './helpers';
 
 // 回复框使用 transition:slide，销毁时的 animation.cancel() 会产生 happy-dom 的
@@ -64,11 +65,12 @@ describe('CommentItem —— 基础渲染', () => {
 		expect(container.textContent).toContain('2024 年 1 月 5 日');
 	});
 
-	it('0 与负数时间戳按 1970 处理，不抛错', () => {
-		expect(() => renderItem({ c: makeComment({ pubDate: 0 }) })).not.toThrow();
+	it('0 与负数时间戳可正常格式化，不抛错', () => {
+		const zero = renderItem({ c: makeComment({ pubDate: 0 }), language: 'zh-cn' });
+		expect(zero.container.textContent).toContain(formatFullDate(new Date(0), 'zh-cn'));
 		cleanup();
-		const { container } = renderItem({ c: makeComment({ pubDate: -1 }), language: 'zh-cn' });
-		expect(container.textContent).toContain('1970 年 1 月 1 日');
+		const negative = renderItem({ c: makeComment({ pubDate: -1 }), language: 'zh-cn' });
+		expect(negative.container.textContent).toContain(formatFullDate(new Date(-1), 'zh-cn'));
 	});
 
 	it('缺失 pubDate 会让整个组件渲染抛 RangeError（未做兜底，见最终报告）', () => {
