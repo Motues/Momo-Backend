@@ -15,6 +15,11 @@
   },
   "author": "Motues",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Motues/Momo-Backend.git",
+    "directory": "frontend"
+  },
   "files": [
     "dist",
     "vendor",

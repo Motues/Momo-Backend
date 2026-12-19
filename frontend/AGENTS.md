@@ -83,7 +83,7 @@ pnpm test:coverage
 
 - 公开契约以 `doc/api/public-comments.md`、`doc/comment_features.md`、`doc/emoji.md`、`doc/api/public-verify.md` 为准。列表 meta 的 `blogger_badge_*`、`placeholder_*`、`admin_comment_key_configured`、`admin_email_hashes`（旧 `admin_email_hash`）、`verify_enabled`/`verify_honeypot`/`verify_version`、`emoji_enabled`/`emoji_cdn_urls`（旧 `emoji_cdn_url`）、`comment_likes_enabled`/`comment_sort_*` 任一改名、改类型或改语义，都要三端 + doc + 本组件解析一起改。
 - 点赞与排序：`likeCount`/`liked` 只在 `comment_likes_enabled=true` 时下发；`hottest` 只在开启点赞时进入 `comment_sort_options`；回复始终按时间升序。前端把访客选择记在 `localStorage.momo_comment_sort`，记忆值不在新选项内时回落后端默认值。
-- 验证协议 v2：挑战在 `data.pow.{c,d,n,count}` + 可选 `instr`（`provider` 缺省/ `pow`），或第三方模式下在 `data.provider`/`site_key`/`challenge_id`；PoW 提交 `prefix`/`sig`/`nonces`，第三方提交 `provider_token`/`challenge_id` 换票据；`verify/instrumentation.ts` 的操作码与字体栈必须与 `nodejs/src/utils/verify/instrumentation.ts` 一致。后端列表下发 `verify_version: "2"`，返回 `PROTOCOL_OUTDATED` 时组件提示升级。包版本（1.8.x）与协议版本（v2）不是一回事。
+- 验证协议 v2：挑战在 `data.pow.{c,d,n,count}` + 可选 `instr`（`provider` 缺省/ `pow`），或第三方模式下在 `data.provider`/`site_key`/`challenge_id`；PoW 提交 `prefix`/`sig`/`nonces`，第三方提交 `provider_token`/`challenge_id` 换票据；`verify/instrumentation.ts` 的操作码与字体栈必须与 `nodejs/src/utils/verify/instrumentation.ts` 一致。后端列表下发 `verify_version: "2"`，返回 `PROTOCOL_OUTDATED` 时组件提示升级。包版本（1.9.x）与协议版本（v2）不是一回事。
 - 写接口：`POST /api/comments` 提交 `post_slug`/`author`/`email`/`url`/`content`/`parent_id`/`post_url`/`post_title`/`admin_key`/`verify_ticket`（不再发送 `notify_reply`）；点赞是 `POST /api/comments/:id/like`（幂等，返回最新 `likeCount`/`liked`）。字段增删同样要三端 + doc + 本组件联动。
 
 ## 6. 测试与验收
@@ -94,7 +94,7 @@ pnpm test:coverage
 - `tests/` 按模块拆分：`comments.test.js`、`comment-item.test.js`、`silent-verify.test.js`、`emoji-*.test.js`、`theme.test.js`、`main-entry.test.js` 等；`theme.test.js` 直接读源码文件做文本断言，改 CSS/模板时最容易撞上。
 - `tests/main-entry.test.js` 覆盖 `window.momo`、默认语言、`slugId` 请求参数与 `reveal:false`；改 `src/main.ts` 必须跑它。
 - 用例直接 import `src/*.svelte` / `src/*.ts`，不读 `dist/`；改源码即可测试，不需要先 build。
-- `npm publish`、改版本号、打 tag 都不要自行执行；只有用户明确要求时才发布。
+- `npm publish` 通过 GitHub Actions 的 npm Trusted Publishing（OIDC）发布：工作流 `.github/workflows/publish-npm.yml` 由 `v*` 标签或手动 `workflow_dispatch` 触发，无需 `NPM_TOKEN`；`package.json` 的 `repository.url` 必须与 GitHub 仓库一致。npmjs.com 的 Trusted Publisher 需配置 Organization/user、Repository、Workflow filename（`publish-npm.yml`）并允许 `npm publish`。改版本号、打 tag 与手动发布都不要自行执行；只有用户明确要求时才发布。
 
 ## 7. 常见坑
 
