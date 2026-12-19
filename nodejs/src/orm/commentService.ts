@@ -1,5 +1,5 @@
 import { db, schema } from "./client";
-import { eq, and, inArray, desc, gte, lt, asc, count, sql } from "drizzle-orm";
+import { eq, and, inArray, desc, gte, lte, lt, asc, count, sql, like, or } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { Comment, CreateCommentInput, rowToComment, rowsToComments, CommentRow } from "../type/prisma";
 import { getAllSettings, getSetting } from "../utils/settings/settings";
@@ -54,7 +54,11 @@ class CommentService {
    * 获取所有评论，按照最新发布时间排序
    * 支持按状态筛选、按文章标识精确筛选（数据统计页的「热门文章」点击跳转用）
    */
-  async getAllComments(status?: string, postSlug?: string): Promise<Comment[]> {
+  async getAllComments(
+    status?: string,
+    postSlug?: string,
+    options: { keyword?: string; from?: number; to?: number; sort?: string } = {}
+  ): Promise<Comment[]> {
     const conditions = [];
     if (status) {
       conditions.push(eq(schema.comments.status, status));
@@ -62,11 +66,29 @@ class CommentService {
     if (postSlug) {
       conditions.push(eq(schema.comments.post_slug, postSlug));
     }
+    const keyword = String(options.keyword ?? "").trim();
+    if (keyword) {
+      const pattern = `%${keyword}%`;
+      conditions.push(
+        or(
+          like(schema.comments.author, pattern),
+          like(schema.comments.email, pattern),
+          like(schema.comments.content_text, pattern)
+        )
+      );
+    }
+    if (options.from !== undefined && Number.isFinite(options.from)) {
+      conditions.push(gte(schema.comments.pub_date, options.from));
+    }
+    if (options.to !== undefined && Number.isFinite(options.to)) {
+      conditions.push(lte(schema.comments.pub_date, options.to));
+    }
+    const ascending = String(options.sort ?? "").toLowerCase() === "oldest";
 
     const query = db
       .select()
       .from(schema.comments)
-      .orderBy(desc(schema.comments.pub_date));
+      .orderBy(ascending ? asc(schema.comments.pub_date) : desc(schema.comments.pub_date));
 
     if (conditions.length > 0) {
       query.where(and(...conditions));
@@ -111,6 +133,16 @@ class CommentService {
     return rowsToComments(rows);
   }
 
+  /** 统计某篇文章已通过评论数（公开评论数徽标接口用） */
+  async countApprovedCommentsBySlug(postSlug: string): Promise<number> {
+    const rows = (await db
+      .select({ value: count() })
+      .from(schema.comments)
+      .where(and(eq(schema.comments.post_slug, postSlug), eq(schema.comments.status, "approved")))
+      .all()) as unknown as { value: number }[];
+    return rows[0]?.value ?? 0;
+  }
+
   /* ---------------------------- 评论点赞 ---------------------------- */
 
   /*
@@ -138,7 +170,8 @@ class CommentService {
   /* 单条评论的点赞数（点赞接口返回最新状态用） */
   async getLikeCount(commentId: number): Promise<number> {
     const row = db.get(
-      sql`SELECT COUNT(*) AS "n" FROM "CommentLike" WHERE "comment_id" = ${commentId}`
+      sql`SELECT COALESCE((SELECT COUNT(*) FROM "CommentLike" WHERE "comment_id" = ${commentId}), 0)
+                 + COALESCE((SELECT 1 FROM "Comment" WHERE "id" = ${commentId} AND "blogger_liked" = 1), 0) AS "n"`
     ) as { n: number } | undefined;
     return Number(row?.n ?? 0);
   }
@@ -172,20 +205,19 @@ class CommentService {
     // 先铺 0：调用方按「本页评论 id」取计数时不必再判 undefined
     for (const id of ids) result.set(id, 0);
 
-    const placeholders = sql.join(
-      ids.map((id) => sql`${id}`),
-      sql`, `
-    );
+    const placeholders = sql.join(ids.map((id) => sql`${id}`), sql`, `);
+    // 博主赞（blogger_liked = 1）按一票计入：CommentLike 计数 + 博主赞 1 票
     const rows = db.all(
-      sql`SELECT "comment_id" AS "commentId", COUNT(*) AS "count"
-            FROM "CommentLike"
-           WHERE "comment_id" IN (${placeholders})
-           GROUP BY "comment_id"`
+      sql`SELECT comment_id AS "commentId", SUM(cnt) AS "count" FROM (
+            SELECT "comment_id", COUNT(*) AS cnt FROM "CommentLike"
+             WHERE "comment_id" IN (${placeholders})
+             GROUP BY "comment_id"
+            UNION ALL
+            SELECT "id" AS "comment_id", 1 AS cnt FROM "Comment"
+             WHERE "id" IN (${placeholders}) AND "blogger_liked" = 1
+          ) GROUP BY comment_id`
     ) as unknown as { commentId: number; count: number }[];
-
-    for (const row of rows) {
-      result.set(Number(row.commentId), Number(row.count));
-    }
+    for (const row of rows) result.set(Number(row.commentId), Number(row.count));
     return result;
   }
 
@@ -506,7 +538,7 @@ class CommentService {
    * 修改评论内容
    */
   async updateComment(id: number, fields: Record<string, any>): Promise<Comment> {
-    const allowed = ["author", "email", "content_text", "content_html", "url"];
+    const allowed = ["author", "email", "content_text", "content_html", "url", "is_pinned", "is_featured", "blogger_liked"];
     const data: Record<string, any> = {};
     for (const key of allowed) {
       if (fields[key] !== undefined) {
@@ -1061,6 +1093,9 @@ class CommentService {
       contentText: c.content_text,
       contentHtml: c.content_html,
       status: c.status,
+      isPinned: c.is_pinned === 1,
+      isFeatured: c.is_featured === 1,
+      bloggerLiked: c.blogger_liked === 1,
     }));
 
     return {

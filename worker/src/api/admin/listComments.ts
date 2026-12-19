@@ -26,6 +26,16 @@ export const listComments = async (c: Context<{ Bindings: Bindings }>) => {
   const status = c.req.query('status') || '';
   // 文章标识：精确匹配（`/posts/a` 不能命中 `/posts/ab`）
   const postSlug = (c.req.query('postSlug') || '').trim();
+  const keyword = (c.req.query('keyword') || '').trim();
+  const parseOptionalMillis = (raw: string | undefined): number | undefined => {
+    const text = String(raw ?? '').trim();
+    if (!/^\d+$/.test(text)) return undefined;
+    const value = Number(text);
+    return Number.isSafeInteger(value) ? value : undefined;
+  };
+  const from = parseOptionalMillis(c.req.query('from'));
+  const to = parseOptionalMillis(c.req.query('to'));
+  const sort = (c.req.query('sort') || 'newest').trim().toLowerCase();
   const limit = 10;
   const offset = (page - 1) * limit;
 
@@ -39,14 +49,28 @@ export const listComments = async (c: Context<{ Bindings: Bindings }>) => {
     conditions.push("post_slug = ?");
     args.push(postSlug);
   }
+  if (keyword) {
+    const pattern = `%${keyword}%`;
+    conditions.push("(author LIKE ? OR email LIKE ? OR content_text LIKE ?)");
+    args.push(pattern, pattern, pattern);
+  }
+  if (from !== undefined) {
+    conditions.push("pub_date >= ?");
+    args.push(from);
+  }
+  if (to !== undefined) {
+    conditions.push("pub_date <= ?");
+    args.push(to);
+  }
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const orderClause = sort === 'oldest' ? 'pub_date ASC' : 'pub_date DESC';
 
   const totalCount = await c.env.MOMO_DB.prepare(
     `SELECT COUNT(*) as count FROM Comment ${whereClause}`
   ).bind(...args).first<{ count: number }>();
 
   const { results } = await c.env.MOMO_DB.prepare(
-    `SELECT * FROM Comment ${whereClause} ORDER BY pub_date DESC LIMIT ? OFFSET ?`
+    `SELECT * FROM Comment ${whereClause} ORDER BY ${orderClause} LIMIT ? OFFSET ?`
   ).bind(...args, limit, offset).all();
 
   // 后台列表的头像**不受 avatar_enabled 影响**：开关只约束访客可见结果，管理面板用它识别评论者；
@@ -83,7 +107,10 @@ export const listComments = async (c: Context<{ Bindings: Bindings }>) => {
     contentHtml: row.content_html,
     status: row.status,
     // 点赞数（无点赞为 0，始终存在）
-    likeCount: likeCounts.get(Number(row.id)) ?? 0
+    likeCount: likeCounts.get(Number(row.id)) ?? 0,
+    isPinned: Number(row.is_pinned) === 1,
+    isFeatured: Number(row.is_featured) === 1,
+    bloggerLiked: Number(row.blogger_liked) === 1,
   })));
 
   return c.json({

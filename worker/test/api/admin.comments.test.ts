@@ -55,6 +55,9 @@ describe('GET /admin/comments/list', () => {
 			status: 'pending',
 			// 点赞数：无论点赞开关是否开启都下发，无点赞为 0
 			likeCount: 0,
+			isPinned: false,
+			isFeatured: false,
+			bloggerLiked: false,
 		});
 	});
 
@@ -78,6 +81,18 @@ describe('GET /admin/comments/list', () => {
 		await seedCommentLike({ comment_id: id, visitor_hash: 'v1' });
 		const res = await api('/admin/comments/list?status=rejected', { headers: authed() });
 		expect(res.body.data.comments[0].likeCount).toBe(1);
+	});
+
+	it('likeCount：博主赞过（blogger_liked=1）额外 +1', async () => {
+		const likedByBlogger = await seedComment({ author: 'A', blogger_liked: 1 });
+		await seedComment({ author: 'B' });
+		const res = await api('/admin/comments/list', { headers: authed() });
+		const byAuthor = Object.fromEntries(
+			res.body.data.comments.map((c: any) => [c.author, { likeCount: c.likeCount, bloggerLiked: c.bloggerLiked }])
+		);
+		expect(byAuthor.A).toEqual({ likeCount: 1, bloggerLiked: true });
+		expect(byAuthor.B).toEqual({ likeCount: 0, bloggerLiked: false });
+		expect(likedByBlogger).toBeGreaterThan(0);
 	});
 
 	it('头像按来源配置生成，且不受 avatar_enabled 影响', async () => {

@@ -100,6 +100,16 @@ describe('POST /api/comments/:id/like —— 点赞', () => {
 		expect(await countCommentLikes(first)).toBe(1);
 		expect(await countCommentLikes(second)).toBe(0);
 	});
+
+	it('博主赞过（blogger_liked=1）的评论点赞数在访客赞基础上 +1', async () => {
+		const id = await seedComment({ blogger_liked: 1 });
+		const ip = '203.0.113.70';
+		const res = await like(id, ip);
+		expect(res.status).toBe(200);
+		expect(res.body.data).toEqual({ commentId: id, likeCount: 2, liked: true });
+		const unliked = await unlike(id, ip);
+		expect(unliked.body.data).toEqual({ commentId: id, likeCount: 1, liked: false });
+	});
 });
 
 describe('DELETE /api/comments/:id/like —— 取消点赞', () => {

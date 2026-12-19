@@ -55,6 +55,9 @@ func InitSchema(db *sqlx.DB) error {
 		parent_id INTEGER,
 		-- 默认值与 Node/Worker 一致（C11）：绕过应用层的写入落在最安全的 pending
 		status TEXT DEFAULT 'pending',
+		is_pinned INTEGER NOT NULL DEFAULT 0,
+		is_featured INTEGER NOT NULL DEFAULT 0,
+		blogger_liked INTEGER NOT NULL DEFAULT 0,
 		FOREIGN KEY (parent_id) REFERENCES Comment (id) ON DELETE SET NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_post_slug ON Comment(post_slug);
@@ -206,6 +209,22 @@ func InitSchema(db *sqlx.DB) error {
 		return err
 	}
 
+	// AdminLoginHistory table：管理员登录历史（账号安全页展示）
+	adminLoginHistorySchema := `
+	CREATE TABLE IF NOT EXISTS AdminLoginHistory (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at INTEGER NOT NULL,
+		username TEXT NOT NULL DEFAULT '',
+		ip TEXT NOT NULL DEFAULT '',
+		user_agent TEXT NOT NULL DEFAULT '',
+		success INTEGER NOT NULL DEFAULT 1,
+		reason TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX IF NOT EXISTS idx_alh_created ON AdminLoginHistory(created_at);`
+	if _, err := db.Exec(adminLoginHistorySchema); err != nil {
+		return err
+	}
+
 	_, err := db.Exec(schema)
 	if err != nil {
 		return err
@@ -242,6 +261,12 @@ func (r *commentRepo) GetByPostSlug(ctx context.Context, slug string) ([]*model.
 	return comments, err
 }
 
+func (r *commentRepo) CountApprovedBySlug(ctx context.Context, slug string) (int64, error) {
+	var total int64
+	err := r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM Comment WHERE post_slug = ? AND status = 'approved'", slug)
+	return total, err
+}
+
 func (r *commentRepo) GetByID(ctx context.Context, id int64) (*model.Comment, error) {
 	var c model.Comment
 	err := r.db.GetContext(ctx, &c, "SELECT * FROM Comment WHERE id = ?", id)
@@ -269,11 +294,14 @@ func (r *commentRepo) UpdateStatus(ctx context.Context, id int64, status string)
 
 func (r *commentRepo) UpdateComment(ctx context.Context, id int64, fields map[string]interface{}) error {
 	allowed := map[string]string{
-		"author":       "author",
-		"email":        "email",
-		"content_text": "content_text",
-		"content_html": "content_html",
-		"url":          "url",
+		"author":        "author",
+		"email":         "email",
+		"content_text":  "content_text",
+		"content_html":  "content_html",
+		"url":           "url",
+		"is_pinned":     "is_pinned",
+		"is_featured":   "is_featured",
+		"blogger_liked": "blogger_liked",
 	}
 
 	var sets []string
@@ -295,30 +323,60 @@ func (r *commentRepo) UpdateComment(ctx context.Context, id int64, fields map[st
 	return err
 }
 
+// SetParentID 数据导入回填父评论 id（导入时先以 NULL 写入，源 id 映射完成后再回填）。
+func (r *commentRepo) SetParentID(ctx context.Context, id, parentID int64) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE Comment SET parent_id = ? WHERE id = ?", parentID, id)
+	return err
+}
+
 func (r *commentRepo) Delete(ctx context.Context, id int64) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM Comment WHERE id = ?", id)
 	return err
 }
 
 func (r *commentRepo) List(ctx context.Context, offset, limit int, status string) ([]*model.Comment, int64, error) {
+	return r.ListFiltered(ctx, offset, limit, model.CommentListFilter{Status: status})
+}
+
+func (r *commentRepo) ListFiltered(ctx context.Context, offset, limit int, filter model.CommentListFilter) ([]*model.Comment, int64, error) {
 	var comments []*model.Comment
 	var total int64
-
-	var err error
-	if status != "" {
-		err = r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM Comment WHERE status = ?", status)
-		if err != nil {
-			return nil, 0, err
-		}
-		err = r.db.SelectContext(ctx, &comments, "SELECT * FROM Comment WHERE status = ? ORDER BY pub_date DESC LIMIT ? OFFSET ?", status, limit, offset)
-	} else {
-		err = r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM Comment")
-		if err != nil {
-			return nil, 0, err
-		}
-		err = r.db.SelectContext(ctx, &comments, "SELECT * FROM Comment ORDER BY pub_date DESC LIMIT ? OFFSET ?", limit, offset)
+	conditions := make([]string, 0, 6)
+	args := make([]interface{}, 0, 9)
+	if filter.Status != "" {
+		conditions = append(conditions, "status = ?")
+		args = append(args, filter.Status)
 	}
-
+	if filter.PostSlug != "" {
+		conditions = append(conditions, "post_slug = ?")
+		args = append(args, filter.PostSlug)
+	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		pattern := "%" + keyword + "%"
+		conditions = append(conditions, "(author LIKE ? OR email LIKE ? OR content_text LIKE ?)")
+		args = append(args, pattern, pattern, pattern)
+	}
+	if filter.From > 0 {
+		conditions = append(conditions, "pub_date >= ?")
+		args = append(args, filter.From)
+	}
+	if filter.To > 0 {
+		conditions = append(conditions, "pub_date <= ?")
+		args = append(args, filter.To)
+	}
+	where := ""
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
+	}
+	order := "pub_date DESC"
+	if strings.EqualFold(strings.TrimSpace(filter.Sort), "oldest") {
+		order = "pub_date ASC"
+	}
+	if err := r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM Comment"+where, args...); err != nil {
+		return nil, 0, err
+	}
+	listArgs := append(append([]interface{}{}, args...), limit, offset)
+	err := r.db.SelectContext(ctx, &comments, "SELECT * FROM Comment"+where+" ORDER BY "+order+" LIMIT ? OFFSET ?", listArgs...)
 	return comments, total, err
 }
 
@@ -729,18 +787,21 @@ func (r *commentRepo) GetUserComments(ctx context.Context, author, email string,
 	resp := make([]*model.AdminCommentResponse, 0, len(comments))
 	for _, c := range comments {
 		resp = append(resp, &model.AdminCommentResponse{
-			ID:          c.ID,
-			PubDate:     time.UnixMilli(c.PubDate).UTC().Format("2006-01-02T15:04:05.000Z"),
-			PostSlug:    c.PostSlug,
-			Author:      c.Author,
-			Email:       c.Email,
-			URL:         c.URL,
-			IPAddress:   c.IPAddress,
-			OS:          c.OS,
-			Browser:     c.Browser,
-			ContentText: c.ContentText,
-			ContentHtml: c.ContentHTML,
-			Status:      c.Status,
+			ID:           c.ID,
+			PubDate:      time.UnixMilli(c.PubDate).UTC().Format("2006-01-02T15:04:05.000Z"),
+			PostSlug:     c.PostSlug,
+			Author:       c.Author,
+			Email:        c.Email,
+			URL:          c.URL,
+			IPAddress:    c.IPAddress,
+			OS:           c.OS,
+			Browser:      c.Browser,
+			ContentText:  c.ContentText,
+			ContentHtml:  c.ContentHTML,
+			Status:       c.Status,
+			IsPinned:     c.IsPinned == 1,
+			IsFeatured:   c.IsFeatured == 1,
+			BloggerLiked: c.BloggerLiked == 1,
 		})
 	}
 
@@ -980,10 +1041,12 @@ func (r *commentRepo) FindActiveLinkSyncRequest(ctx context.Context, email, newU
 
 // InvalidateLinkSyncRequests 作废该邮箱既有的「未确认且未过期」记录：
 // 置为已过期（而不是删除），确认页才能给出「已过期」而不是「无效」的提示。
+// 过期时间写成 Unix 纪元而不是「当前毫秒」，避免同一毫秒内的有效判断把旧记录仍算作有效
+// （也让旧令牌在确认时稳定地落到「已过期」而不是同毫秒内仍可确认）。
 func (r *commentRepo) InvalidateLinkSyncRequests(ctx context.Context, email, now string) error {
 	_, err := r.db.ExecContext(ctx,
-		`UPDATE LinkSyncRequest SET expires_at = ? WHERE email = ? AND confirmed = 0 AND expires_at >= ?`,
-		now, email, now)
+		`UPDATE LinkSyncRequest SET expires_at = '1970-01-01T00:00:00.000Z' WHERE email = ? AND confirmed = 0 AND expires_at >= ?`,
+		email, now)
 	return err
 }
 

@@ -5,12 +5,15 @@ import { allowRequest } from "../../utils/security/rateLimit";
 import { getSetting } from "../../utils/settings/settings";
 import {
   COMMENT_LIKES_ENABLED_KEY,
-  COMMENT_LIKE_RATE_LIMIT,
-  COMMENT_LIKE_RATE_LIMIT_KEY_PREFIX,
-  COMMENT_LIKE_RATE_WINDOW_MS,
   hashVisitor,
   resolveCommentLikesEnabled,
 } from "../../utils/comment/commentFeatures";
+import {
+  COMMENT_LIKE_RATE_LIMIT_KEY,
+  COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY,
+  resolveCommentLikeRateLimit,
+  resolveCommentLikeRateWindowSeconds,
+} from "../../utils/security/rateLimitConfig";
 
 /**
  * 评论点赞接口（公开、无鉴权）。
@@ -66,13 +69,13 @@ async function commentLikeAction(c: Context, liked: boolean): Promise<Response> 
 
   // 3) 限流（30 次 / 60 秒 / IP，读写共用同一个桶）
   const ip = getClientIP(c);
-  if (
-    !allowRequest(
-      `${COMMENT_LIKE_RATE_LIMIT_KEY_PREFIX}:${ip}`,
-      COMMENT_LIKE_RATE_LIMIT,
-      COMMENT_LIKE_RATE_WINDOW_MS
-    )
-  ) {
+  const [limitRaw, windowRaw] = await Promise.all([
+    getSetting(COMMENT_LIKE_RATE_LIMIT_KEY),
+    getSetting(COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY),
+  ]);
+  const rateLimit = resolveCommentLikeRateLimit(limitRaw);
+  const rateWindowMs = resolveCommentLikeRateWindowSeconds(windowRaw) * 1000;
+  if (rateLimit > 0 && !allowRequest(`comments:like:${ip}`, rateLimit, rateWindowMs)) {
     return c.json({ code: 429, message: MSG_TOO_MANY }, 429);
   }
 

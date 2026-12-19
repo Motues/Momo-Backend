@@ -361,3 +361,38 @@ func TestGetCommentsLikeFields(t *testing.T) {
 		}
 	})
 }
+
+func TestGetCommentsBloggerLikedCountAndHottest(t *testing.T) {
+	resetState(t)
+	setSetting(t, "comment_likes_enabled", "true")
+	setSetting(t, "blogger_like_enabled", "true")
+	setSetting(t, "comment_sort_options", "oldest,hottest")
+	setSetting(t, "comment_sort_order", "hottest")
+
+	bloggerLiked := seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "liked", Email: "l@x.com", ContentText: "t", ContentHTML: "<p>t</p>",
+		Status: "approved", PubDate: 1000, BloggerLiked: 1,
+	})
+	seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "plain", Email: "p@x.com", ContentText: "t", ContentHTML: "<p>t</p>",
+		Status: "approved", PubDate: 2000,
+	})
+
+	w := callJSON(t, "GET", "/api/comments?post_slug=/p&nested=false&sort=hottest", "")
+	requireStatus(t, w, 200)
+	var payload commentsPayload
+	decodeInto(t, w, &payload)
+	if len(payload.Data.Comments) != 2 {
+		t.Fatalf("应返回 2 条评论，实际 %d 条", len(payload.Data.Comments))
+	}
+	first := payload.Data.Comments[0]
+	if first.ID != bloggerLiked.ID {
+		t.Errorf("最热门排序应把博主赞过的评论排第一（id=%d），实际 %d", bloggerLiked.ID, first.ID)
+	}
+	if first.LikeCount == nil || *first.LikeCount != 1 {
+		t.Errorf("博主赞过评论 likeCount 期望 1，实际 %v", first.LikeCount)
+	}
+	if second := payload.Data.Comments[1]; second.LikeCount == nil || *second.LikeCount != 0 {
+		t.Errorf("无点赞评论 likeCount 期望 0，实际 %v", second.LikeCount)
+	}
+}

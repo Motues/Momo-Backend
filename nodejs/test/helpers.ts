@@ -40,6 +40,9 @@ export interface SeedCommentOptions {
   content_html?: string;
   parent_id?: number | null;
   status?: string;
+  is_pinned?: number;
+  is_featured?: number;
+  blogger_liked?: number;
 }
 
 /** 显式传入 undefined 时用默认值；显式传入 null 时保留 null */
@@ -51,13 +54,14 @@ function pick<T>(value: T | undefined, fallback: T): T {
 export function seedComment(options: SeedCommentOptions = {}): number {
   db.run(sql`
     INSERT INTO "Comment"
-      ("pub_date", "post_slug", "author", "email", "url", "ip_address", "device", "browser", "os", "user_agent", "content_text", "content_html", "parent_id", "status")
+      ("pub_date", "post_slug", "author", "email", "url", "ip_address", "device", "browser", "os", "user_agent", "content_text", "content_html", "parent_id", "status", "is_pinned", "is_featured", "blogger_liked")
     VALUES
       (${options.pub_date ?? Date.now()}, ${options.post_slug ?? "/posts/test"}, ${options.author ?? "测试用户"},
        ${options.email ?? "tester@example.com"}, ${pick(options.url, null)}, ${pick(options.ip_address, "198.51.100.10")},
        ${pick(options.device, null)}, ${pick(options.browser, null)}, ${pick(options.os, null)}, ${pick(options.user_agent, null)},
        ${options.content_text ?? "hello"}, ${options.content_html ?? "<p>hello</p>"},
-       ${pick(options.parent_id, null)}, ${options.status ?? "approved"})
+       ${pick(options.parent_id, null)}, ${options.status ?? "approved"},
+       ${options.is_pinned ?? 0}, ${options.is_featured ?? 0}, ${options.blogger_liked ?? 0})
   `);
   const row = db.get(sql`SELECT last_insert_rowid() AS id`) as { id: number };
   return row.id;

@@ -11,6 +11,16 @@ export default async (c: Context): Promise<Response> => {
   const status = getQueryString(c.req.query("status"), "");
   // 文章标识精确筛选（数据统计页「热门文章」点击跳转用）；为空表示不筛选
   const postSlug = getQueryString(c.req.query("postSlug"), "").trim();
+  const keyword = getQueryString(c.req.query("keyword"), "").trim();
+  const parseOptionalMillis = (raw: string | undefined): number | undefined => {
+    const text = String(raw ?? "").trim();
+    if (!/^\d+$/.test(text)) return undefined;
+    const value = Number(text);
+    return Number.isSafeInteger(value) ? value : undefined;
+  };
+  const from = parseOptionalMillis(c.req.query("from"));
+  const to = parseOptionalMillis(c.req.query("to"));
+  const sort = getQueryString(c.req.query("sort"), "newest").trim().toLowerCase();
   const authHeader = c.req.header("Authorization") || "";
   const key = extractToken(authHeader);
 
@@ -21,7 +31,8 @@ export default async (c: Context): Promise<Response> => {
   // 获取所有评论（可按状态、文章标识筛选）
   const comments: Comment[] = await CommentService.getAllComments(
     status || undefined,
-    postSlug || undefined
+    postSlug || undefined,
+    { keyword, from, to, sort }
   );
 
   const groupedComments = await getResponseCommentAdmin(comments, page);

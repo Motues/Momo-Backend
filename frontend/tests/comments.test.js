@@ -1865,3 +1865,113 @@ describe('Comments —— 点赞', () => {
 		expect(button.querySelector('[data-test="like-count"]')?.textContent.trim()).toBe('2');
 	});
 });
+
+describe('Comments —— 锚点定位与无障碍状态', () => {
+	it('存在 aria-live 状态区，且主表单/列表具备 aria-label 语义', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment()])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+		const status = container.querySelector('[data-test="comments-status"]');
+		expect(status?.getAttribute('role')).toBe('status');
+		expect(status?.getAttribute('aria-live')).toBe('polite');
+		expect(container.querySelector('form')?.getAttribute('aria-label')).toBe('评论表单');
+		expect(container.querySelector('#comments-content')?.getAttribute('aria-label')).toBe('评论列表');
+		expect(container.querySelector('#author')?.getAttribute('aria-required')).toBe('true');
+	});
+
+	it('提交成功/失败会把提示同时写入 aria-live 状态区', async () => {
+		const alertSpy = stubAlert();
+		fetchMock(async (url, init) => {
+			if (init?.method === 'POST') return jsonResponse({ code: 200, message: '评论已提交' });
+			return jsonResponse(listBody([makeComment()]));
+		});
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+		await submitMainForm(container);
+		await waitFor(() => expect(container.querySelector('[data-test="comments-status"]').textContent.trim()).toBe('评论已提交'));
+		expect(alertSpy).toHaveBeenCalledWith('评论已提交');
+	});
+
+	it('URL hash 指向折叠的深层回复时自动展开并高亮定位', async () => {
+		const previous = window.location.href;
+		window.history.replaceState(null, '', '#comment-5');
+		try {
+			fetchMock(async () =>
+				jsonResponse(
+					listBody([
+						makeComment({
+							id: 1,
+							replies: [
+								makeComment({
+									id: 2,
+									replies: [makeComment({ id: 3, replies: [makeComment({ id: 4 }), makeComment({ id: 5 })] })],
+								}),
+							],
+						}),
+					])
+				)
+			);
+			const { container } = renderComments();
+			await waitFor(() => expect(container.querySelector('#comment-5')).toBeTruthy());
+			const head = container.querySelector('#comment-5 [data-comment-head]');
+			await waitFor(() => expect(head.classList.contains('highlight-flash')).toBe(true));
+		} finally {
+			window.history.replaceState(null, '', previous);
+		}
+	});
+
+	it('hash 目标在后续分页时静默加载更多页直到找到并高亮（保留顶层分页逻辑）', async () => {
+		const previous = window.location.href;
+		window.history.replaceState(null, '', '#comment-9');
+		try {
+			const fetch = fetchMock(async (url) => {
+				const page = Number(new URL(url).searchParams.get('page'));
+				if (page === 1) {
+					return jsonResponse({
+						data: { comments: [makeComment({ id: 1 })], pagination: { totalPage: 2 } },
+					});
+				}
+				return jsonResponse({
+					data: { comments: [makeComment({ id: 9, author: '第二页' })], pagination: { totalPage: 2 } },
+				});
+			});
+			const { container } = renderComments();
+			await waitFor(() => expect(container.querySelector('#comment-9')).toBeTruthy());
+			expect(fetch.calls.map((c) => new URL(c.url).searchParams.get('page'))).toEqual(['1', '2']);
+			const head = container.querySelector('#comment-9 [data-comment-head]');
+			await waitFor(() => expect(head.classList.contains('highlight-flash')).toBe(true));
+		} finally {
+			window.history.replaceState(null, '', previous);
+		}
+	});
+
+	it('hashchange 时重新定位并高亮目标评论', async () => {
+		const previous = window.location.href;
+		try {
+			window.history.replaceState(null, '', window.location.pathname + window.location.search);
+			fetchMock(async () => jsonResponse(listBody([makeComment({ id: 8, author: 'Target' })])));
+			const { container } = renderComments();
+			await waitFor(() => expect(container.querySelector('#comment-8')).toBeTruthy());
+			window.history.replaceState(null, '', '#comment-8');
+			window.dispatchEvent(new Event('hashchange'));
+			await waitFor(() =>
+				expect(container.querySelector('#comment-8 [data-comment-head]').classList.contains('highlight-flash')).toBe(true)
+			);
+		} finally {
+			window.history.replaceState(null, '', previous);
+		}
+	});
+});
+
+describe('Comments —— 已移除回复邮件通知勾选', () => {
+	it('主表单与回复表单都不再渲染通知复选框', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment({ id: 5 })])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+		expect(container.querySelector('#notify-reply')).toBeNull();
+		expect(container.textContent).not.toContain('接收回复邮件通知');
+		await fireEvent.click(findButton(container, '回复'));
+		await waitFor(() => expect(container.querySelector('#reply-author-5')).toBeTruthy());
+		expect(container.querySelector('#reply-notify-reply-5')).toBeNull();
+	});
+});

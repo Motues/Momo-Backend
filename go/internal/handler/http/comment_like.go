@@ -108,7 +108,9 @@ func (h *CommentHandler) toggleCommentLike(c *gin.Context, like bool) {
 
 	// 3. 限流（复用既有滑动窗口限流；被拒请求不计入，不会自我延长封禁）
 	clientIP := utils.GetClientIP(c)
-	if !utils.AllowRequest("comments:like:"+clientIP, commentLikeRateLimit, commentLikeRateWindow) {
+	likeRateLimit := utils.ResolveCommentLikeRateLimit(utils.GetSetting(utils.CommentLikeRateLimitKey))
+	likeRateWindow := time.Duration(utils.ResolveCommentLikeRateWindowSeconds(utils.GetSetting(utils.CommentLikeRateWindowSecondsKey))) * time.Second
+	if likeRateLimit > 0 && !utils.AllowRequest("comments:like:"+clientIP, likeRateLimit, likeRateWindow) {
 		c.JSON(http.StatusTooManyRequests, gin.H{
 			"code":    429,
 			"message": "Too many requests. Please slow down.",

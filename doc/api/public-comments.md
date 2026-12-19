@@ -16,12 +16,14 @@
   "parent_id": null,
   "post_url": "https://blog.example.com/posts/my-article",
   "post_title": "我的文章",
+  "notify_reply": true,
   "admin_key": "xxxx",
   "verify_ticket": "eyJ2IjoxLCJpcGgiOi..."
 }
 ```
 
-> `admin_key` 仅在管理员评论密钥开启且邮箱为管理员邮箱时需要；`verify_ticket` 仅在 `comment_verify_enabled` 为 `"true"` 时需要，由 `/api/verify/solution` 下发。
+> `notify_reply` 为可选布尔值（默认按开启处理）：显式 `false` 会将该邮箱加入回复通知退订列表，`true` 会移出；非布尔值返回 `400 notify_reply must be a boolean`。
+> `admin_key` 仅在管理员评论密钥开启且邮箱为管理员邮箱时需要；`verify_ticket` 仅在 `comment_verify_enabled` 为 `"true"` 时需要，由 `/api/verify/solution` 下发（与 `comment_verify_provider` 无关：第三方 Turnstile / hCaptcha 也在兑换票据后使用同一个字段）。
 > `post_url` 除用于通知邮件里的「查看回复」链接外，还参与**服务端来源校验**（见下方说明），
 > 因此自定义前端应传页面的绝对地址（官方组件传的是 `window.location.href`）。
 
@@ -310,10 +312,14 @@
 | `replies` | array | 子评论（仅嵌套结构 `nested=true` 有） |
 | `isBlogger` | boolean | 该评论者邮箱是否命中**管理员邮箱列表** |
 | `urlDormant` | boolean | **链接安全审查**：该评论的个人网址是否处于「休眠」。功能关闭、没有网址、无法判定、或该链接被管理员**人工确认**且未过期时恒为 `false`（见 [link_security.md](../link_security.md) 第 2 节） |
-| `likeCount` | number | **仅当 `comment_likes_enabled = "true"` 时下发**（关闭时该字段完全不存在）：该评论的点赞数，无点赞为 `0` |
+| `isPinned` | boolean | 已开启 `comment_pin_enabled` 且该评论被管理员置顶；置顶评论在公开列表顶层排序时优先 |
+| `isFeatured` | boolean | 已开启 `comment_featured_enabled` 且该评论被管理员标为精选 |
+| `bloggerLiked` | boolean | 已开启 `blogger_like_enabled` 且该评论被管理员标记为博主赞 |
+| `likeCount` | number | **仅当 `comment_likes_enabled = "true"` 时下发**（关闭时该字段完全不存在）：该评论的点赞数（含博主赞：`blogger_liked = 1` 时额外 +1），无点赞为 `0` |
 | `liked` | boolean | **仅当 `comment_likes_enabled = "true"` 时下发**：**当前请求者本人**（按客户端 IP 哈希识别，与点赞接口同口径）是否已赞 |
 
 > `likeCount` / `liked` 只在点赞总开关开启时出现；`nested=true` 时根评论与每层回复都带。
+> `likeCount` 已计入 `blogger_liked = 1` 的额外 +1，与 `hottest` 排序、点赞接口返回值同一口径。
 > 该口径见 [comment_features.md](../comment_features.md) 第 2.4 节。
 
 > **读取这个接口有一个副作用**：当本页出现「刚进入休眠」的链接时，服务端会**异步**给评论者本人
@@ -330,6 +336,32 @@
   见 [comment_features.md](../comment_features.md) 第 2.3 节。
 
 ---
+
+
+## 公开评论数（GET `/api/comments/count`）
+
+> 只统计 `status = approved` 的评论；与应用公开列表共用同一组限流设置。
+
+**查询参数**：`post_slug`（必需，trim 后不能为空）
+
+```json
+{
+  "code": 200,
+  "message": "Comment count fetched",
+  "data": { "count": 12 }
+}
+```
+
+缺少 `post_slug` 返回 `400 post_slug is required`；超出限流返回 `429 Too many requests. Please slow down.`。
+
+## 回复通知退订页（GET `/api/comments/unsubscribe`）
+
+> 回复通知邮件里的链接，`token` 为 HMAC 签名的一次性退订凭据；成功返回简单 HTML 页并写入退订列表。
+
+- 有效 token：`200 text/html`，页面显示「已退订回复通知」
+- 缺失/无效 token：`400 text/html`，页面显示「退订链接无效」
+
+退订与偏好规则见 [notifications.md](../notifications.md)。
 
 ## 评论点赞（POST `/api/comments/:id/like`）
 

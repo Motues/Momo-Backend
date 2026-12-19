@@ -71,6 +71,9 @@ describe("ORM — 数据库 schema 初始化", () => {
         "status",
         "os",
         "user_agent",
+        "is_pinned",
+        "is_featured",
+        "blogger_liked",
       ].sort()
     );
     expect(columns.pub_date).toBe("INTEGER");

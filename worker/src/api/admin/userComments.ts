@@ -52,7 +52,10 @@ export const userComments = async (c: Context<{ Bindings: Bindings }>) => {
     browser: row.browser,
     contentText: row.content_text,
     contentHtml: row.content_html,
-    status: row.status
+    status: row.status,
+    isPinned: Number(row.is_pinned) === 1,
+    isFeatured: Number(row.is_featured) === 1,
+    bloggerLiked: Number(row.blogger_liked) === 1,
   })));
 
   return c.json({

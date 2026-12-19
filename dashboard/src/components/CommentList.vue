@@ -2,7 +2,7 @@
   <div class="rounded-lg shadow-sm border overflow-hidden bg-white border-gray-200">
     <!-- 批量审核工具栏：有勾选时才出现 -->
     <BatchActionBar v-if="selectedIds.length > 0" :count="selectedIds.length" :loading="batchLoading"
-      class="mx-3 mt-3" @clear="clearSelection" @apply="applyBatch" />
+      class="mx-3 mt-3" @clear="clearSelection" @apply="applyBatch" @export="handleBatchExport" />
 
     <!-- 移动端：卡片布局 -->
     <div class="md:hidden divide-y divide-gray-100">
@@ -11,12 +11,12 @@
         <div class="space-y-3">
           <!-- 头部：勾选 + 作者 + 状态 -->
           <div class="flex items-start justify-between gap-2">
-            <input type="checkbox" :checked="isSelected(item.id)" :aria-label="`选择 ${item.author} 的评论`"
+            <input type="checkbox" :checked="isSelected(item.id)" :aria-label="t('pages.commentList.selectCommentAria', { author: item.author })"
               data-test="comment-select" @click.stop @change="toggleRow(item.id)"
               class="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
             <div class="flex-1 min-w-0 space-y-1">
               <a v-if="item.email" :href="userCommentsHref(item)" data-test="comment-author-link"
-                :title="`查看 ${item.author} 的全部评论`"
+                :title="t('pages.commentList.viewUserTitle', { author: item.author })"
                 class="font-bold text-sm block truncate text-gray-800 hover:text-blue-600 hover:underline"
                 @click.prevent.stop="$emit('view-user', { author: item.author, email: item.email })">
                 {{ item.author }}
@@ -38,14 +38,14 @@
                 <i class="fa-regular fa-clock mr-1"></i>{{ formatDate(item.pubDate) }}
               </span>
               <span class="flex shrink-0 items-center" data-test="comment-like-count-mobile"
-                :title="`点赞 ${likeCount(item)} 次`">
+                :title="t('pages.commentList.likeCountTitle', { count: likeCount(item) })">
                 <i class="fa-solid fa-heart mr-1"></i>{{ likeCount(item) }}
               </span>
               <span v-if="item.postSlug" data-test="comment-post-slug" :title="item.postSlug"
                 class="flex min-w-0 items-center truncate">
                 <a :href="`/comments?slug=${encodeURIComponent(item.postSlug)}`"
                   class="flex min-w-0 items-center truncate text-left hover:text-blue-600 hover:underline"
-                  :title="`按这篇文章筛选：${item.postSlug}`"
+                  :title="t('pages.commentList.filterSlugTitle', { slug: item.postSlug })"
                   @click.prevent.stop="$emit('filter-slug', item.postSlug)">
                   <i class="fa-regular fa-file-lines mr-1 shrink-0"></i>
                   <span class="truncate">{{ item.postSlug }}</span>
@@ -56,16 +56,18 @@
           
           <!-- 操作按钮 -->
           <div class="flex justify-end space-x-2 pt-2 border-t border-gray-100">
-            <button v-if="item.status !== 'approved'" @click.stop="$emit('update', item.id, 'approved')" 
+            <button v-if="item.status !== 'approved'" @click.stop="$emit('update', item.id, 'approved')"
+              :aria-label="approveOrRestoreLabel(item)" :title="approveOrRestoreLabel(item)"
               class="w-8 h-8 flex items-center justify-center rounded-lg bg-green-50 text-green-600 hover:bg-green-600 hover:text-white transition-all flex-shrink-0">
               <i class="fa-solid fa-check text-xs"></i>
             </button>
-            <button v-if="item.status === 'approved'" @click.stop="$emit('update', item.id, 'pending')" 
+            <button v-if="item.status === 'approved'" @click.stop="$emit('update', item.id, 'pending')" :aria-label="t('pages.commentList.pendingAria')" :title="t('pages.commentList.pendingTitle')"
               class="w-8 h-8 flex items-center justify-center rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white transition-all flex-shrink-0">
               <i class="fa-solid fa-ban text-xs"></i>
             </button>
             <button 
               @click.stop="$emit('update', item.id, 'deleted')" 
+              :aria-label="t('pages.commentList.deleteAria')" :title="t('pages.commentList.deleteTitle')"
               :class="item.status === 'deleted' ? 'opacity-30 cursor-not-allowed bg-gray-100 text-gray-400' : 'bg-red-50 text-red-600 hover:bg-red-600 hover:text-white'"
               class="w-8 h-8 flex items-center justify-center rounded-lg transition-all flex-shrink-0"
               :disabled="item.status === 'deleted'">
@@ -83,29 +85,29 @@
           <tr class="border-b bg-gray-50 border-gray-200">
             <th class="w-10 px-4 py-4">
               <input type="checkbox" :checked="allSelected" :indeterminate="partiallySelected"
-                aria-label="全选当前页评论" data-test="comments-select-all" @change="toggleAll"
+                :aria-label="t('pages.commentList.selectAllAria')" data-test="comments-select-all" @change="toggleAll"
                 class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
             </th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">作者</th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">评论内容</th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">点赞数</th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">来源文章</th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">状态</th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-right text-gray-500">管理</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colAuthor') }}</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colContent') }}</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colLikes') }}</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colPost') }}</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colStatus') }}</th>
+            <th class="px-6 py-4 text-xs font-semibold uppercase text-right text-gray-500">{{ t('pages.commentList.colManage') }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           <tr v-for="item in data" :key="item.id" @click="openDetail(item)" 
             class="transition-colors cursor-pointer hover:bg-blue-50/40">
             <td class="px-4 py-4" @click.stop>
-              <input type="checkbox" :checked="isSelected(item.id)" :aria-label="`选择 ${item.author} 的评论`"
+              <input type="checkbox" :checked="isSelected(item.id)" :aria-label="t('pages.commentList.selectCommentAria', { author: item.author })"
                 data-test="comment-select" @change="toggleRow(item.id)"
                 class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
             </td>
             <td class="px-6 py-4">
               <div class="flex flex-col items-start">
                 <a v-if="item.email" :href="userCommentsHref(item)" data-test="comment-author-link"
-                  :title="`查看 ${item.author} 的全部评论`"
+                  :title="t('pages.commentList.viewUserTitle', { author: item.author })"
                   class="font-bold text-sm max-w-[180px] truncate text-gray-800 hover:text-blue-600 hover:underline"
                   @click.prevent.stop="$emit('view-user', { author: item.author, email: item.email })">
                   {{ item.author }}
@@ -126,7 +128,7 @@
             </td>
             <td class="px-6 py-4">
               <span class="inline-flex items-center gap-1 text-xs text-gray-500 tabular-nums"
-                data-test="comment-like-count" :title="`点赞 ${likeCount(item)} 次`">
+                data-test="comment-like-count" :title="t('pages.commentList.likeCountTitle', { count: likeCount(item) })">
                 <i class="fa-solid fa-heart"></i>{{ likeCount(item) }}
               </span>
             </td>
@@ -134,7 +136,7 @@
               <a v-if="item.postSlug" data-test="comment-post-slug"
                 :href="`/comments?slug=${encodeURIComponent(item.postSlug)}`"
                 class="block max-w-[180px] truncate text-left text-xs text-gray-500 hover:text-blue-600 hover:underline"
-                :title="`按这篇文章筛选：${item.postSlug}`" @click.prevent.stop="$emit('filter-slug', item.postSlug)">
+                :title="t('pages.commentList.filterSlugTitle', { slug: item.postSlug })" @click.prevent.stop="$emit('filter-slug', item.postSlug)">
                 {{ item.postSlug }}
               </a>
               <span v-else class="text-xs text-gray-300" data-test="comment-post-slug-empty">—</span>
@@ -146,16 +148,18 @@
             </td>
             <td class="hidden md:table-cell px-6 py-4 text-right">
               <div class="flex justify-end space-x-2" @click.stop>
-                <button v-if="item.status !== 'approved'" @click="$emit('update', item.id, 'approved')" 
+                <button v-if="item.status !== 'approved'" @click="$emit('update', item.id, 'approved')"
+                  :aria-label="approveOrRestoreLabel(item)" :title="approveOrRestoreLabel(item)"
                   class="w-8 h-8 flex items-center justify-center rounded-lg bg-green-50 text-green-600 hover:bg-green-600 hover:text-white transition-all">
                   <i class="fa-solid fa-check text-xs"></i>
                 </button>
-                <button v-if="item.status === 'approved'" @click="$emit('update', item.id, 'pending')" 
+                <button v-if="item.status === 'approved'" @click="$emit('update', item.id, 'pending')" :aria-label="t('pages.commentList.pendingAria')" :title="t('pages.commentList.pendingTitle')"
                   class="w-8 h-8 flex items-center justify-center rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white transition-all">
                   <i class="fa-solid fa-ban text-xs"></i>
                 </button>
                 <button 
                   @click="$emit('update', item.id, 'deleted')" 
+                  :aria-label="t('pages.commentList.deleteAria')" :title="t('pages.commentList.deleteTitle')"
                   :class="item.status === 'deleted' ? 'opacity-30 cursor-not-allowed bg-gray-100 text-gray-400' : 'bg-red-50 text-red-600 hover:bg-red-600 hover:text-white'"
                   class="w-8 h-8 flex items-center justify-center rounded-lg transition-all"
                   :disabled="item.status === 'deleted'">
@@ -168,17 +172,17 @@
       </table>
     </div>
 
-    <div class="px-6 py-4 border-t flex items-center justify-between bg-gray-50 border-gray-200">
-      <span class="text-xs text-gray-500">共 {{ pagination.totalPage }} 页数据</span>
+    <div class="px-4 sm:px-6 py-4 border-t flex flex-wrap items-center justify-between gap-2 bg-gray-50 border-gray-200">
+      <span class="text-xs text-gray-500">{{ t('pages.commentList.totalPages', { total: pagination.totalPage }) }}</span>
       <div class="flex items-center space-x-1">
         <button @click="$emit('page-change', pagination.page - 1)" :disabled="pagination.page <= 1"
           class="px-3 py-1 text-xs font-medium rounded border disabled:opacity-40 transition-colors border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
-          上一页
+          {{ t('pages.commentList.prevPage') }}
         </button>
         <span class="px-4 text-xs font-bold text-gray-700">{{ pagination.page }}</span>
         <button @click="$emit('page-change', pagination.page + 1)" :disabled="pagination.page >= pagination.totalPage"
           class="px-3 py-1 text-xs font-medium rounded border disabled:opacity-40 transition-colors border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
-          下一页
+          {{ t('pages.commentList.nextPage') }}
         </button>
       </div>
     </div>
@@ -192,6 +196,7 @@
       @delete="(id) => $emit('update', id, 'deleted')"
       @edit="(payload) => $emit('edit', payload)"
       @view-user="(payload) => $emit('view-user', payload)"
+      @reply="(payload) => $emit('reply', payload)"
     />
   </div>
 </template>
@@ -199,6 +204,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { t } from '../i18n'
 import CommentDetailModal from '../components/CommentDetailModal.vue'
 import BatchActionBar from './BatchActionBar.vue'
 
@@ -208,7 +214,7 @@ const props = defineProps({
   /** 批量操作进行中：禁用工具栏按钮 */
   batchLoading: { type: Boolean, default: false },
 });
-const emit = defineEmits(['update', 'page-change', 'edit', 'batch-update', 'filter-slug', 'view-user']);
+const emit = defineEmits(['update', 'page-change', 'edit', 'batch-update', 'batch-export', 'filter-slug', 'view-user', 'reply']);
 
 const showModal = ref(false)
 const selectedComment = ref({})
@@ -242,12 +248,20 @@ const applyBatch = (status) => {
   // 交给父组件：它负责确认框、请求、toast 与刷新
   emit('batch-update', selectedIds.value.slice(), status)
 }
+const handleBatchExport = (format) => {
+  const comments = props.data.filter((item) => selectedIds.value.includes(item.id))
+  emit('batch-export', { format, comments })
+}
 
 // 翻页 / 换筛选后，已经不存在的 id 自动移出勾选
 watch(
   () => props.data,
   () => {
     selectedIds.value = selectedIds.value.filter((id) => visibleIdSet.value.has(id))
+    if (showModal.value && selectedComment.value?.id) {
+      const updated = props.data.find((item) => item.id === selectedComment.value.id)
+      if (updated) selectedComment.value = updated
+    }
   }
 )
 
@@ -270,6 +284,12 @@ const likeCount = (item) => {
   const value = Number(item?.likeCount)
   return Number.isFinite(value) && value > 0 ? value : 0
 };
+
+/** 未通过（含已删除）的按钮文案随状态切换为「通过评论 / 恢复评论」 */
+const approveOrRestoreLabel = (item) =>
+  item.status === 'deleted'
+    ? t('pages.commentList.restoreComment')
+    : t('pages.commentList.approveComment');
 
 /** 昵称链接：与用户列表「查看评论」共用 /user-comments 页面 */
 const userCommentsHref = (item) =>

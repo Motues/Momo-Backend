@@ -9,6 +9,12 @@ import { checkRequestSource, isSourceDenied } from '../../utils/security/origin'
 import { isVerifyEnabled, checkVerifyDomain, verifyTicket } from '../../utils/verify/verify';
 import { checkCommentSpam } from '../../utils/comment/spam';
 import { parseMarkdown } from '../../utils/core/markdown';
+import {
+  buildReplyUnsubscribeUrl,
+  isReplyNotifyOptedOut,
+  setReplyNotifyOptOut,
+} from '../../utils/comment/replyNotify';
+import { sendWebhookEvent } from '../../utils/mail/notificationConfig';
 import { toMillis } from '../../utils/core/time';
 import {
   checkContent,
@@ -23,6 +29,10 @@ import {
   MAX_URL,
   MAX_POST_SLUG,
 } from '../../utils/security/security';
+import {
+  COMMENT_COOLDOWN_SECONDS_KEY,
+  resolveCommentCooldownSeconds,
+} from '../../utils/security/rateLimitConfig';
 
 // 兼容既有导入路径（净化逻辑已统一到 utils/security）
 export { checkContent } from '../../utils/security/security';
@@ -79,6 +89,10 @@ export async function resolveBaseUrl(c: Context<{ Bindings: Bindings }>): Promis
 export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
   const data = await c.req.json();
   const userAgent = c.req.header('user-agent') || "";
+
+  if (data?.notify_reply !== undefined && typeof data.notify_reply !== 'boolean') {
+    return c.json({ code: 400, message: 'notify_reply must be a boolean' }, 400);
+  }
 
   // 1. 必填字段校验（含类型）
   if (
@@ -161,6 +175,12 @@ export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
 
   // 4. 检查评论频率控制（管理员邮箱不限流）
   if (!isAdminEmail) {
+    const cooldownSeconds = resolveCommentCooldownSeconds(
+      await getSetting(c.env, COMMENT_COOLDOWN_SECONDS_KEY)
+    );
+    if (cooldownSeconds <= 0) {
+      // 冷却关闭：跳过频率检查
+    } else {
     const lastComment = await c.env.MOMO_DB.prepare(
       "SELECT pub_date FROM Comment WHERE ip_address = ? ORDER BY pub_date DESC LIMIT 1"
     ).bind(ip).first<{ pub_date: unknown }>();
@@ -168,9 +188,10 @@ export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
     if (lastComment) {
       // pub_date 统一为毫秒整数；toMillis 同时兼容历史 ISO 字符串
       const lastTime = toMillis(lastComment.pub_date);
-      if (lastTime !== null && Date.now() - lastTime < 60 * 1000) {
+      if (lastTime !== null && Date.now() - lastTime < cooldownSeconds * 1000) {
         return c.json({ code: 429, message: "Time limit exceeded. Please wait." }, 429);
       }
+    }
     }
   }
 
@@ -302,6 +323,16 @@ export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
 
     if (!success) throw new Error("Database insert failed");
 
+    if (typeof data.notify_reply === 'boolean') {
+      await setReplyNotifyOptOut(c.env, data.email, !data.notify_reply);
+    }
+    await sendWebhookEvent(
+      c.env,
+      status === 'pending' ? 'pending_comment' : 'new_comment',
+      status === 'pending' ? '有新评论待审核' : '有新评论',
+      `文章：${postTitle || data.post_slug}\n作者：${author}\n内容：${content.slice(0, 500)}`
+    );
+
     // 5. 发送邮件通知 (后台异步执行，不阻塞用户响应)
     if (await isEmailEnabled(c.env)) {
       console.log("Sending email notification...");
@@ -313,7 +344,16 @@ export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
               "SELECT author, email, content_text, content_html FROM Comment WHERE id = ?"
             ).bind(data.parent_id).first<{ author: string, email: string, content_text: string, content_html: string }>();
 
-            if (parentComment && parentComment.email !== data.email) {
+            if (
+              parentComment &&
+              parentComment.email !== data.email &&
+              !(await isReplyNotifyOptedOut(c.env, parentComment.email))
+            ) {
+              const unsubscribeUrl = await buildReplyUnsubscribeUrl(
+                c.env,
+                await resolveBaseUrl(c),
+                parentComment.email
+              );
               await sendCommentReplyNotification(c.env, {
                 toEmail: parentComment.email,
                 toName: parentComment.author,
@@ -324,6 +364,7 @@ export const postComment = async (c: Context<{ Bindings: Bindings }>) => {
                 replyContent: content,
                 replyContentHtml: contentHtml,
                 postUrl: postUrl,
+                unsubscribeUrl,
               });
             }
           } else {

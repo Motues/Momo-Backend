@@ -25,7 +25,7 @@ export default async (c: Context): Promise<Response> => {
     return c.json({ code: 400, message: "Invalid request parameters" }, 400);
   }
 
-  const allowed = ["author", "email", "content_text", "content_html", "url"];
+  const allowed = ["author", "email", "content_text", "content_html", "url", "is_pinned", "is_featured", "blogger_liked"];
   const fields: Record<string, any> = {};
   for (const fieldKey of allowed) {
     if (body[fieldKey] !== undefined) {
@@ -35,6 +35,15 @@ export default async (c: Context): Promise<Response> => {
 
   if (Object.keys(fields).length === 0) {
     return c.json({ code: 400, message: "No fields to update" }, 400);
+  }
+
+  for (const flagKey of ["is_pinned", "is_featured", "blogger_liked"] as const) {
+    if (body[flagKey] !== undefined) {
+      const raw = body[flagKey];
+      if (typeof raw === "boolean") fields[flagKey] = raw ? 1 : 0;
+      else if (raw === 0 || raw === 1 || raw === "0" || raw === "1") fields[flagKey] = Number(raw);
+      else return c.json({ code: 400, message: "Invalid field type" }, 400);
+    }
   }
 
   if (

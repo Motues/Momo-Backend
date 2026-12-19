@@ -890,6 +890,37 @@ describe("GET /api/comments — 点赞字段（开关差异）", () => {
     expect(root.replies[0].likeCount).toBe(1);
     expect(root.replies[0].liked).toBe(true);
   });
+
+  it("博主赞过（blogger_liked=1）计入 likeCount，最热门排序按含博主赞的计数", async () => {
+    await setSetting("comment_likes_enabled", "true");
+    await setSetting("blogger_like_enabled", "true");
+    await setSetting("comment_sort_options", "oldest,hottest");
+    await setSetting("comment_sort_order", "hottest");
+    const bloggerLiked = seedComment({
+      post_slug: LIKE_SLUG,
+      status: "approved",
+      content_text: "博主赞过",
+      blogger_liked: 1,
+      pub_date: 1000,
+    });
+    seedComment({
+      post_slug: LIKE_SLUG,
+      status: "approved",
+      content_text: "无人赞",
+      blogger_liked: 0,
+      pub_date: 2000,
+    });
+
+    const flat = await json(
+      await api(`/api/comments?post_slug=${encodeURIComponent(LIKE_SLUG)}&nested=false&sort=hottest`, {
+        ip: uniqueIp(),
+      })
+    );
+    const target = flat.data.comments.find((c: any) => c.id === bloggerLiked);
+    expect(target.likeCount).toBe(1);
+    expect(flat.data.comments[0].id).toBe(bloggerLiked);
+    expect(flat.data.comments[1].likeCount).toBe(0);
+  });
 });
 
 /**

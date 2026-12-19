@@ -31,12 +31,16 @@ import {
   COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_PIN_ENABLED_KEY,
+  COMMENT_FEATURED_ENABLED_KEY,
+  BLOGGER_LIKE_ENABLED_KEY,
   CommentSortOrder,
   parseCommentSortParam,
   resolveCommentLikesEnabled,
   resolveCommentSortOptions,
   resolveCommentSortSwitchable,
   resolveEffectiveCommentSortOrder,
+  resolveCommentLifecycleSwitch,
 } from "./commentFeatures";
 import { getPublicVerifyConfig } from "../verify/verify";
 import { notifyDormantLinks } from "../mail/dormantNotice";
@@ -195,6 +199,9 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
   const sortSwitchable = resolveCommentSortSwitchable(setting(COMMENT_SORT_SWITCHABLE_KEY));
   // 请求里的 sort 缺省 / 非法时回落到生效默认值；meta 里的 comment_sort_order 是「生效默认值」
   const effectiveSortOrder = parseCommentSortParam(options.sort) ?? defaultSortOrder;
+  const pinEnabled = resolveCommentLifecycleSwitch(setting(COMMENT_PIN_ENABLED_KEY)) === "true";
+  const featuredEnabled = resolveCommentLifecycleSwitch(setting(COMMENT_FEATURED_ENABLED_KEY)) === "true";
+  const bloggerLikeEnabled = resolveCommentLifecycleSwitch(setting(BLOGGER_LIKE_ENABLED_KEY)) === "true";
 
   // 链接安全审查：按邮箱实时推导「休眠链接」（不落库、不加定时任务，见 doc/link_security.md 第 2 节）
   const securityEnabled = resolveLinkSwitch(setting(LINK_SECURITY_ENABLED_KEY));
@@ -286,12 +293,14 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
     // 构建嵌套结构：先按 pub_date ASC, id ASC 的确定性顺序初始化，保证**回复永远升序**
     // （对话顺序），根评论再按所选排序（oldest/newest/hottest）排列。
     const ascending = [...comments].sort(compareCommentAsc);
+    const commentById = new Map(comments.map((comment) => [comment.id, comment]));
     const nestedComments = await buildNestedComments(
       ascending,
       admins,
       isDormant,
       avatarConfig,
-      avatarEnabled
+      avatarEnabled,
+      { pinEnabled, featuredEnabled, bloggerLikeEnabled }
     );
     // 最热门：排序发生在分页之前，必须拿到**全量**评论的点赞数（一次聚合查询）；
     // 点赞关闭时 hottest 没有意义，按全 0 处理（等价于 newest）。
@@ -300,7 +309,6 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       if (likesEnabled === "true") {
         allLikeCounts = await CommentService.getLikeCounts(comments.map((comment) => comment.id));
       }
-      const commentById = new Map(comments.map((comment) => [comment.id, comment]));
       nestedComments.sort((a, b) => {
         const left = commentById.get(a.id);
         const right = commentById.get(b.id);
@@ -309,6 +317,11 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       });
     } else if (effectiveSortOrder === "newest") {
       nestedComments.reverse();
+    }
+    if (pinEnabled) {
+      const pinned = nestedComments.filter((c) => (commentById.get(c.id)?.is_pinned ?? 0) === 1);
+      const rest = nestedComments.filter((c) => (commentById.get(c.id)?.is_pinned ?? 0) !== 1);
+      nestedComments.splice(0, nestedComments.length, ...pinned, ...rest);
     }
     // 对根评论进行分页（limit 防御性下限：limit=0 时 Math.ceil 会得到 Infinity）
     const safeLimit = Math.max(1, limit);
@@ -344,7 +357,12 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       effectiveSortOrder === "hottest" && likesEnabled === "true"
         ? await CommentService.getLikeCounts(comments.map((comment) => comment.id))
         : null;
-    const orderedComments = orderComments(comments, effectiveSortOrder, allLikeCounts);
+    let orderedComments = orderComments(comments, effectiveSortOrder, allLikeCounts);
+    if (pinEnabled) {
+      const pinned = orderedComments.filter((c) => (c.is_pinned ?? 0) === 1);
+      const rest = orderedComments.filter((c) => (c.is_pinned ?? 0) !== 1);
+      orderedComments = [...pinned, ...rest];
+    }
     const safeLimit = Math.max(1, limit);
     const total = orderedComments.length;
     const start = (page - 1) * safeLimit;
@@ -368,6 +386,9 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
       pubDate: comment.pub_date.toISOString(),
       parentId: comment.parent_id,
       isBlogger: isAdminEmail(comment.email, admins),
+      isPinned: pinEnabled && (comment.is_pinned ?? 0) === 1,
+      isFeatured: featuredEnabled && (comment.is_featured ?? 0) === 1,
+      bloggerLiked: bloggerLikeEnabled && (comment.blogger_liked ?? 0) === 1,
       urlDormant: isDormant(comment),
       // 关闭点赞时**完全不下发**这两个字段（旧前端零影响）
       ...(likesEnabled === "true"
@@ -397,7 +418,8 @@ const buildNestedComments = async (
   admins: string[],
   isDormant: (comment: Comment) => boolean,
   avatarConfig: AvatarConfig,
-  avatarEnabled: boolean
+  avatarEnabled: boolean,
+  lifecycle: { pinEnabled: boolean; featuredEnabled: boolean; bloggerLikeEnabled: boolean }
 ): Promise<NestedComment[]> => {
   // 创建评论映射以便快速查找
   const commentMap = new Map<number, NestedComment>();
@@ -415,6 +437,9 @@ const buildNestedComments = async (
       pubDate: comment.pub_date.toISOString(),
       replies: [] as NestedComment[],
       isBlogger: isAdminEmail(comment.email, admins),
+      isPinned: lifecycle.pinEnabled && (comment.is_pinned ?? 0) === 1,
+      isFeatured: lifecycle.featuredEnabled && (comment.is_featured ?? 0) === 1,
+      bloggerLiked: lifecycle.bloggerLikeEnabled && (comment.blogger_liked ?? 0) === 1,
       urlDormant: isDormant(comment),
     };
   }));
@@ -494,6 +519,9 @@ const getResponseCommentAdmin = async (comments: Comment[] | null, page: number)
     status: comment.status,
     // 管理端始终展示点赞数（与点赞总开关无关）
     likeCount: likeCounts.get(comment.id) ?? 0,
+    isPinned: (comment.is_pinned ?? 0) === 1,
+    isFeatured: (comment.is_featured ?? 0) === 1,
+    bloggerLiked: (comment.blogger_liked ?? 0) === 1,
   })));
 
   return {

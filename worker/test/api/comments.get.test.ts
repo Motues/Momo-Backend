@@ -1007,4 +1007,19 @@ describe('GET /api/comments —— 点赞字段（comment_likes_enabled）', () 
 		const res = await getComments(`?post_slug=${SLUG}&nested=false`);
 		expect(res.body.data.comments[0]).toMatchObject({ likeCount: 1, liked: false });
 	});
+
+	it('博主赞过（blogger_liked=1）计入 likeCount 与最热门排序', async () => {
+		await seedSettings({
+			comment_likes_enabled: 'true',
+			blogger_like_enabled: 'true',
+			comment_sort_options: 'oldest,hottest',
+			comment_sort_order: 'hottest',
+		});
+		const bloggerLiked = await seedComment({ post_slug: SLUG, pub_date: 1730000000000, blogger_liked: 1 });
+		await seedComment({ post_slug: SLUG, pub_date: 1740000000000 });
+
+		const res = await getComments(`?post_slug=${SLUG}&nested=false&sort=hottest`);
+		expect(res.body.data.comments[0]).toMatchObject({ id: bloggerLiked, likeCount: 1 });
+		expect(res.body.data.comments[1].likeCount).toBe(0);
+	});
 });

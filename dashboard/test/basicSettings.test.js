@@ -31,6 +31,9 @@ const DEFAULT_FORM = {
 	comment_sort_order: 'oldest',
 	comment_sort_switchable: 'true',
 	comment_sort_options: 'newest,oldest',
+	comment_pin_enabled: 'false',
+	comment_featured_enabled: 'false',
+	blogger_like_enabled: 'false',
 	blogger_badge_enabled: 'false',
 	blogger_badge_text: '',
 	placeholder_name: '',
@@ -201,7 +204,7 @@ describe('BasicSettings - 开关与条件渲染', () => {
 	it('开启博主标签后出现自定义标签输入框', async () => {
 		await mountSettings();
 		// 排序选项的三个复选项插在「评论排序」区块里，博主标识开关的全局下标随之后移
-		await switchToggle(7, true);
+		await switchToggle(10, true);
 		expect(wrapper.vm.form.blogger_badge_enabled).toBe('true');
 		expect(wrapper.find('input[placeholder="例如：博主"]').exists()).toBe(true);
 		expect(wrapper.text()).toContain('已启用');
@@ -210,8 +213,8 @@ describe('BasicSettings - 开关与条件渲染', () => {
 	it('关闭博主标签后输入框再次隐藏', async () => {
 		await mountSettings();
 		// 排序选项的三个复选项插在「评论排序」区块里，博主标识开关的全局下标随之后移
-		await switchToggle(7, true);
-		await switchToggle(7, false);
+		await switchToggle(10, true);
+		await switchToggle(10, false);
 		expect(wrapper.find('input[placeholder="例如：博主"]').exists()).toBe(false);
 	});
 });

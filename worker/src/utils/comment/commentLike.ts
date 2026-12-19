@@ -57,18 +57,24 @@ export async function getCommentLikeCounts(
 	const ids = normalizeIds(commentIds);
 	if (ids.length === 0) return result;
 
-	for (const chunk of chunks(ids, ID_CHUNK)) {
-		const { results } = await env.MOMO_DB.prepare(
-			`SELECT comment_id, COUNT(*) AS count FROM CommentLike
-              WHERE comment_id IN (${placeholders(chunk.length)})
-              GROUP BY comment_id`
-		)
-			.bind(...chunk)
-			.all<{ comment_id: number; count: number }>();
-		for (const row of results || []) {
-			result.set(Number(row.comment_id), Number(row.count) || 0);
-		}
-	}
+  for (const chunk of chunks(ids, ID_CHUNK)) {
+    const ph = placeholders(chunk.length);
+    // 博主赞（blogger_liked = 1）按一票计入：CommentLike 计数 + 博主赞 1 票
+    const { results } = await env.MOMO_DB.prepare(
+      `SELECT comment_id, SUM(cnt) AS count FROM (
+         SELECT comment_id, COUNT(*) AS cnt FROM CommentLike
+          WHERE comment_id IN (${ph}) GROUP BY comment_id
+         UNION ALL
+         SELECT id AS comment_id, 1 AS cnt FROM Comment
+          WHERE id IN (${ph}) AND blogger_liked = 1
+       ) GROUP BY comment_id`
+    )
+      .bind(...chunk, ...chunk)
+      .all<{ comment_id: number; count: number }>();
+    for (const row of results || []) {
+      result.set(Number(row.comment_id), Number(row.count) || 0);
+    }
+  }
 	return result;
 }
 
@@ -130,10 +136,11 @@ export async function removeCommentLike(
 
 /** 单条评论的点赞总数（like / unlike 之后立刻回给调用方的最新状态） */
 export async function countCommentLikes(env: Bindings, commentId: number): Promise<number> {
-	const row = await env.MOMO_DB.prepare(
-		'SELECT COUNT(*) AS count FROM CommentLike WHERE comment_id = ?'
-	)
-		.bind(commentId)
-		.first<{ count: number }>();
-	return Number(row?.count) || 0;
+  const row = await env.MOMO_DB.prepare(
+    `SELECT COALESCE((SELECT COUNT(*) FROM CommentLike WHERE comment_id = ?), 0)
+            + COALESCE((SELECT 1 FROM Comment WHERE id = ? AND blogger_liked = 1), 0) AS count`
+  )
+    .bind(commentId, commentId)
+    .first<{ count: number }>();
+  return Number(row?.count) || 0;
 }

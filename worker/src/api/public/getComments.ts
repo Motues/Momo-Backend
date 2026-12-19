@@ -24,7 +24,17 @@ import { resolveBaseUrl } from './postComment'
 import { toIsoString } from '../../utils/core/time'
 import { allowRequest } from '../../utils/security/rateLimit'
 import {
+  COMMENT_LIST_RATE_LIMIT_KEY,
+  COMMENT_LIST_RATE_WINDOW_SECONDS_KEY,
+  resolveCommentListRateLimit,
+  resolveCommentListRateWindowSeconds,
+} from '../../utils/security/rateLimitConfig'
+import {
   CommentSortOrder,
+  COMMENT_PIN_ENABLED_KEY,
+  COMMENT_FEATURED_ENABLED_KEY,
+  BLOGGER_LIKE_ENABLED_KEY,
+  normalizeCommentSwitch,
   parseCommentSortParam,
   resolveCommentFeatureConfig,
 } from '../../utils/comment/commentFeatures'
@@ -33,10 +43,6 @@ import {
   getLikedCommentIds,
   hashVisitorIp,
 } from '../../utils/comment/commentLike'
-
-// 公开评论列表限流（单 isolate 尽力而为）：缓解批量遍历 post_slug 采集博主邮箱哈希
-const RATE_LIMIT = 120
-const RATE_WINDOW_MS = 60 * 1000
 
 export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
     const post_slug = c.req.query('post_slug')
@@ -49,14 +55,17 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   if (!post_slug) return c.json({ code: 400, message: "post_slug is required" }, 400)
 
   const ip = c.req.header('cf-connecting-ip') || '127.0.0.1'
-  if (!allowRequest(`comments:get:${ip}`, RATE_LIMIT, RATE_WINDOW_MS)) {
-    return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429)
-  }
 
   // 设置快照：原本逐键查询约 21 次（D1 每次都是一次往返），改成一次 SELECT 后在内存解析。
   // 缺键与读库失败保持原来的 fail-open 语义（按 null/默认值处理）。
   const settings = await getAllSettings(c.env)
   const setting = (key: string): string | null => settings[key] ?? null
+  // 公开评论列表限流（设置项可调；0 次表示关闭）
+  const rateLimit = resolveCommentListRateLimit(setting(COMMENT_LIST_RATE_LIMIT_KEY))
+  const rateWindowMs = resolveCommentListRateWindowSeconds(setting(COMMENT_LIST_RATE_WINDOW_SECONDS_KEY)) * 1000
+  if (rateLimit > 0 && !allowRequest(`comments:get:${ip}`, rateLimit, rateWindowMs)) {
+    return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429)
+  }
 
   // 管理员列表（宽容解析：admin_emails 为空时回落旧键 admin_email；notify_email 命中不了则回落第一个）
   const adminConfig = await getAdminConfig(c.env, settings)
@@ -104,6 +113,9 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   // 缺省或非法值静默回落到生效默认排序（comment_sort_options 只控前台展示，不限制这里）
   const requestedSort = parseCommentSortParam(c.req.query('sort'))
   const sortOrder: CommentSortOrder = requestedSort ?? commentFeatures.sortOrder
+  const pinEnabled = normalizeCommentSwitch(settings[COMMENT_PIN_ENABLED_KEY]) === 'true'
+  const featuredEnabled = normalizeCommentSwitch(settings[COMMENT_FEATURED_ENABLED_KEY]) === 'true'
+  const bloggerLikeEnabled = normalizeCommentSwitch(settings[BLOGGER_LIKE_ENABLED_KEY]) === 'true'
 
   try {
     // 1. 查询审核通过的评论
@@ -112,7 +124,8 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
     // （根评论 oldest/newest、回复恒 ASC、flat 整表），分页作用于排好序的结果。
     const query = `
       SELECT id, author, email, url, content_text as contentText,
-             content_html as contentHtml, pub_date as pubDate, parent_id as parentId
+             content_html as contentHtml, pub_date as pubDate, parent_id as parentId,
+             is_pinned as isPinned, is_featured as isFeatured, blogger_liked as bloggerLiked
       FROM Comment
       WHERE post_slug = ? AND status = 'approved'
       ORDER BY pub_date ASC, id ASC
@@ -199,6 +212,9 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
         avatar,
         replies: [] as any[],
         isBlogger,
+        isPinned: pinEnabled && Number(row.isPinned) === 1,
+        isFeatured: featuredEnabled && Number(row.isFeatured) === 1,
+        bloggerLiked: bloggerLikeEnabled && Number(row.bloggerLiked) === 1,
         urlDormant
       }
     }))
@@ -321,6 +337,11 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       // hottest 按全量点赞计数重排根评论（回复顺序同样保持 ASC）
       if (sortOrder === 'newest') rootComments.reverse()
       else if (sortOrder === 'hottest') rootComments.sort(compareHot)
+      if (pinEnabled) {
+        const pinned = rootComments.filter((c: any) => c.isPinned)
+        const rest = rootComments.filter((c: any) => !c.isPinned)
+        rootComments.splice(0, rootComments.length, ...pinned, ...rest)
+      }
 
       // 对根评论进行分页
       const rootTotal = rootComments.length
@@ -341,12 +362,17 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       })
     } else {
       // 扁平模式：整表按所选排序后分页（allComments 已是 ASC；newest 反转，hottest 按计数重排）
-      const orderedData =
+      let orderedData =
         sortOrder === 'newest'
           ? allComments.slice().reverse()
           : sortOrder === 'hottest'
             ? allComments.slice().sort(compareHot)
             : allComments
+      if (pinEnabled) {
+        const pinned = orderedData.filter((c: any) => c.isPinned)
+        const rest = orderedData.filter((c: any) => !c.isPinned)
+        orderedData = [...pinned, ...rest]
+      }
       const paginatedData = orderedData.slice(offset, offset + limit)
       await attachLikes(paginatedData)
       return c.json({

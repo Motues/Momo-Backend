@@ -1,26 +1,36 @@
 <template>
-  <div v-if="visible" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div v-if="visible" class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
     <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" @click="cancelEdit"></div>
 
-    <div class="relative bg-white rounded-lg shadow-xl w-full max-w-2xl mx-auto max-h-[85vh] overflow-hidden flex flex-col border border-slate-200">
+    <div
+      ref="dialogRef"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="comment-detail-title"
+      tabindex="-1"
+      data-test="comment-detail-dialog"
+      class="relative bg-white rounded-lg shadow-xl w-full max-w-2xl mx-auto max-h-[95dvh] sm:max-h-[85vh] overflow-hidden flex flex-col border border-slate-200 focus:outline-none"
+      @keydown="onDialogKeydown"
+    >
 
-      <div class="sticky top-0 bg-white border-b border-slate-100 px-5 py-4 flex items-center justify-between flex-shrink-0">
-        <h3 class="text-sm md:text-base font-semibold text-slate-800 flex items-center tracking-tight">
-          <i class="fa-solid fa-message mr-2 text-slate-400"></i>
-          {{ editing ? '编辑评论' : '评论详情' }}
+      <div class="sticky top-0 bg-white border-b border-slate-100 px-4 sm:px-5 py-3 sm:py-4 flex items-center justify-between flex-shrink-0">
+        <h3 id="comment-detail-title" class="text-sm md:text-base font-semibold text-slate-800 flex items-center tracking-tight">
+          <i class="fa-solid fa-message mr-2 text-slate-400" aria-hidden="true"></i>
+          {{ editing ? t('pages.commentDetailModal.editTitle') : t('pages.commentDetailModal.detailTitle') }}
         </h3>
         <div class="flex items-center space-x-1">
-          <button v-if="!editing" @click="startEdit" title="编辑"
+          <button v-if="!editing" @click="startEdit" :title="t('pages.commentDetailModal.editAction')" :aria-label="t('pages.commentDetailModal.editAria')"
             class="w-7 h-7 flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
-            <i class="fa-solid fa-pen-to-square text-sm"></i>
+            <i class="fa-solid fa-pen-to-square text-sm" aria-hidden="true"></i>
           </button>
-          <button @click="cancelEdit" class="w-7 h-7 flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-400 transition-colors">
-            <i class="fa-solid fa-xmark text-base"></i>
+          <button @click="cancelEdit" :aria-label="t('pages.commentDetailModal.closeAria')" :title="t('pages.commentDetailModal.closeTitle')"
+            class="w-7 h-7 flex items-center justify-center rounded-md hover:bg-slate-100 text-slate-400 transition-colors">
+            <i class="fa-solid fa-xmark text-base" aria-hidden="true"></i>
           </button>
         </div>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-5 md:p-6 space-y-8 custom-scrollbar">
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 md:p-6 space-y-6 sm:space-y-8 custom-scrollbar">
 
         <section class="space-y-4">
           <div class="flex items-center space-x-3">
@@ -28,18 +38,18 @@
             <div class="min-w-0 flex-1">
               <template v-if="!editing">
                 <button v-if="comment.email" type="button" data-test="detail-author-link"
-                  :title="`查看 ${comment.author || comment.email} 的全部评论`"
+                  :title="t('pages.commentDetailModal.viewUserTitle', { author: comment.author || comment.email })"
                   class="block text-sm font-bold text-slate-900 text-left hover:text-blue-600 hover:underline"
                   @click="$emit('view-user', { author: comment.author || '', email: comment.email })">
                   {{ comment.author }}
                 </button>
                 <div v-else class="text-sm font-bold text-slate-900">{{ comment.author }}</div>
-                <div class="text-xs text-slate-400 truncate">{{ comment.email || '无邮箱' }}</div>
+                <div class="text-xs text-slate-400 truncate">{{ comment.email || t('pages.commentDetailModal.noEmail') }}</div>
               </template>
               <template v-else>
-                <input v-model="form.author" placeholder="作者昵称"
+                <input v-model="form.author" :placeholder="t('pages.commentDetailModal.authorPlaceholder')"
                   class="w-full px-2 py-1 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
-                <input v-model="form.email" placeholder="邮箱地址" type="email"
+                <input v-model="form.email" :placeholder="t('pages.commentDetailModal.emailPlaceholder')" type="email"
                   class="w-full px-2 py-1 mt-1 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
               </template>
             </div>
@@ -52,7 +62,7 @@
               </p>
             </template>
             <template v-else>
-              <textarea v-model="form.content_text" rows="4" placeholder="评论内容"
+              <textarea v-model="form.content_text" rows="4" :placeholder="t('pages.commentDetailModal.contentPlaceholder')"
                 class="w-full px-2 py-1 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-y"></textarea>
             </template>
           </div>
@@ -60,46 +70,57 @@
 
         <section class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
           <div class="border-b border-slate-50 pb-2">
-            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">来源文章</span>
-            <span class="text-slate-700 font-medium truncate block text-xs">{{ comment.postSlug || '未知' }}</span>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">{{ t('pages.commentDetailModal.postLabel') }}</span>
+            <span class="text-slate-700 font-medium truncate block text-xs">{{ comment.postSlug || t('pages.commentDetailModal.unknown') }}</span>
           </div>
 
           <div class="border-b border-slate-50 pb-2">
-            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">IP 地址</span>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">{{ t('pages.commentDetailModal.ipLabel') }}</span>
             <span class="text-slate-600 font-mono text-xs">{{ comment.ipAddress || '-' }}</span>
           </div>
 
           <div class="border-b border-slate-50 pb-2">
-            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">操作系统 / 浏览器</span>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">{{ t('pages.commentDetailModal.osBrowserLabel') }}</span>
             <span class="text-slate-600 text-xs">{{ comment.os || 'Unknown' }} / {{ comment.browser || 'Unknown' }}</span>
           </div>
 
           <div class="border-b border-slate-50 pb-2">
-            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">发布时间</span>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">{{ t('pages.commentDetailModal.pubDateLabel') }}</span>
             <span class="text-slate-600 text-xs">{{ formatDate(comment.pubDate) }}</span>
           </div>
         </section>
 
         <section class="space-y-2">
-          <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">作者链接</h4>
+          <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ t('pages.commentDetailModal.authorUrlLabel') }}</h4>
           <div class="text-xs">
             <template v-if="!editing">
               <div v-if="safeCommentUrl" class="flex items-center text-blue-500/80 hover:text-blue-600 transition-colors">
                 <i class="fa-solid fa-link mr-2 scale-75"></i>
                 <a :href="safeCommentUrl" target="_blank" rel="noopener noreferrer" class="truncate underline underline-offset-2">{{ comment.url }}</a>
               </div>
-              <span v-else-if="comment.url" class="text-slate-400 break-all">{{ comment.url }}（链接协议不受支持，已禁止点击）</span>
-              <span v-else class="text-slate-400">无</span>
+              <span v-else-if="comment.url" class="text-slate-400 break-all">{{ comment.url }}{{ t('pages.commentDetailModal.unsupportedProtocolSuffix') }}</span>
+              <span v-else class="text-slate-400">{{ t('pages.commentDetailModal.none') }}</span>
             </template>
             <template v-else>
-              <input v-model="form.url" placeholder="个人网站 URL" type="url"
+              <input v-model="form.url" :placeholder="t('pages.commentDetailModal.urlPlaceholder')" type="url"
                 class="w-full px-2 py-1 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
             </template>
           </div>
         </section>
+
+        <section v-if="!editing" class="space-y-2" data-test="admin-reply-section">
+          <h4 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ t('pages.commentDetailModal.adminReplyLabel') }}</h4>
+          <textarea v-model="replyContent" rows="3" :placeholder="t('pages.commentDetailModal.replyPlaceholder')"
+            :aria-label="t('pages.commentDetailModal.replyAria')" data-test="admin-reply-input"
+            class="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-y"></textarea>
+          <button type="button" data-test="admin-reply-submit" @click="submitReply"
+            class="px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm">
+            {{ t('pages.commentDetailModal.submitReply') }}
+          </button>
+        </section>
       </div>
 
-      <div class="sticky bottom-0 bg-slate-50/80 backdrop-blur-md px-5 py-4 border-t border-slate-100 flex-shrink-0">
+      <div class="sticky bottom-0 bg-slate-50/80 backdrop-blur-md px-4 sm:px-5 py-3 sm:py-4 border-t border-slate-100 flex-shrink-0">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div class="flex items-center">
             <span :class="statusStyle(comment.status)" class="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-tighter">
@@ -110,16 +131,36 @@
 
           <div class="flex justify-end space-x-2">
             <template v-if="!editing">
+              <button type="button" data-test="admin-pin-toggle" :aria-pressed="!!comment.isPinned"
+                :class="['px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors', comment.isPinned ? 'bg-blue-50 border-blue-200 text-blue-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50']"
+                :title="comment.isPinned ? t('pages.commentDetailModal.unpinTitle') : t('pages.commentDetailModal.pinTitle')"
+                @click="$emit('edit', { id: comment.id, is_pinned: comment.isPinned ? 0 : 1 })">
+                <i class="fa-solid fa-thumbtack mr-1"></i>{{ t('pages.commentDetailModal.pinAction') }}
+              </button>
+              <button type="button" data-test="admin-feature-toggle" :aria-pressed="!!comment.isFeatured"
+                :class="['px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors', comment.isFeatured ? 'bg-amber-50 border-amber-200 text-amber-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50']"
+                :title="comment.isFeatured ? t('pages.commentDetailModal.unfeatureTitle') : t('pages.commentDetailModal.featureTitle')"
+                @click="$emit('edit', { id: comment.id, is_featured: comment.isFeatured ? 0 : 1 })">
+                <i class="fa-solid fa-star mr-1"></i>{{ t('pages.commentDetailModal.featureAction') }}
+              </button>
+              <button type="button" data-test="admin-blogger-like-toggle" :aria-pressed="!!comment.bloggerLiked"
+                :class="['px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors', comment.bloggerLiked ? 'bg-rose-50 border-rose-200 text-rose-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50']"
+                :title="comment.bloggerLiked ? t('pages.commentDetailModal.unbloggerLikeTitle') : t('pages.commentDetailModal.bloggerLikeTitle')"
+                @click="$emit('edit', { id: comment.id, blogger_liked: comment.bloggerLiked ? 0 : 1 })">
+                <i class="fa-solid fa-heart mr-1"></i>{{ t('pages.commentDetailModal.bloggerLikeAction') }}
+              </button>
               <button v-if="comment.status !== 'approved'" @click="$emit('update', comment.id, 'approved')"
+                :aria-label="approveOrRestoreLabel" :title="approveOrRestoreLabel"
                 class="w-8 h-8 flex items-center justify-center rounded-lg bg-green-50 text-green-600 hover:bg-green-600 hover:text-white transition-all shadow-sm">
                 <i class="fa-solid fa-check text-xs"></i>
               </button>
-              <button v-if="comment.status === 'approved'" @click="$emit('update', comment.id, 'pending')"
+              <button v-if="comment.status === 'approved'" @click="$emit('update', comment.id, 'pending')" :aria-label="t('pages.commentDetailModal.pendingAria')" :title="t('pages.commentDetailModal.pendingTitle')"
                 class="w-8 h-8 flex items-center justify-center rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white transition-all shadow-sm">
                 <i class="fa-solid fa-ban text-xs"></i>
               </button>
               <button
                 @click="$emit('delete', comment.id)"
+                :aria-label="t('pages.commentDetailModal.deleteAria')" :title="t('pages.commentDetailModal.deleteTitle')"
                 :class="comment.status === 'deleted' ? 'opacity-30 cursor-not-allowed bg-gray-100 text-gray-400' : 'bg-red-50 text-red-600 hover:bg-red-600 hover:text-white shadow-sm'"
                 class="w-8 h-8 flex items-center justify-center rounded-lg transition-all"
                 :disabled="comment.status === 'deleted'">
@@ -129,11 +170,11 @@
             <template v-else>
               <button @click="cancelEdit"
                 class="px-3 py-1 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition-colors">
-                取消
+                {{ t('pages.commentDetailModal.cancel') }}
               </button>
               <button @click="saveEdit"
                 class="px-3 py-1 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm">
-                保存
+                {{ t('pages.commentDetailModal.save') }}
               </button>
             </template>
           </div>
@@ -144,7 +185,8 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch, computed } from 'vue';
+import { reactive, ref, watch, computed, nextTick } from 'vue';
+import { t } from '../i18n';
 
 const props = defineProps({
   visible: Boolean,
@@ -154,9 +196,11 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['close', 'update', 'delete', 'edit', 'view-user']);
+const emit = defineEmits(['close', 'update', 'delete', 'edit', 'view-user', 'reply']);
 
 const editing = ref(false);
+const replyContent = ref('');
+const dialogRef = ref(null);
 const form = reactive({
   author: '',
   email: '',
@@ -167,9 +211,46 @@ const form = reactive({
 watch(() => props.visible, (v) => {
   if (v) {
     editing.value = false;
+    replyContent.value = '';
     resetForm();
+    nextTick(() => dialogRef.value?.focus?.());
   }
 });
+
+const FOCUSABLE_SELECTOR = [
+  'input:not([disabled])',
+  'button:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'a[href]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+/** Esc 关闭 / Tab 在弹窗内循环，避免键盘焦点跑到背景页面 */
+const onDialogKeydown = (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    cancelEdit();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const dialog = dialogRef.value;
+  if (!dialog) return;
+  const items = Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR));
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey) {
+    if (active === first || !dialog.contains(active)) {
+      event.preventDefault();
+      last.focus();
+    }
+  } else if (active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+};
 
 const resetForm = () => {
   form.author = props.comment.author || '';
@@ -208,8 +289,19 @@ const saveEdit = () => {
   editing.value = false;
 };
 
+const submitReply = () => {
+  const content = replyContent.value.trim();
+  if (!content) return;
+  emit('reply', {
+    parentId: props.comment.id,
+    postSlug: props.comment.postSlug || '',
+    content,
+  });
+  replyContent.value = '';
+};
+
 const formatDate = (str) => {
-  if (!str) return '未知';
+  if (!str) return t('pages.commentDetailModal.unknown');
   return new Date(str).toLocaleString('zh-CN', {
     year: 'numeric',
     month: '2-digit',
@@ -218,6 +310,12 @@ const formatDate = (str) => {
     minute: '2-digit'
   });
 };
+
+const approveOrRestoreLabel = computed(() => (
+  props.comment.status === 'deleted'
+    ? t('pages.commentDetailModal.restoreComment')
+    : t('pages.commentDetailModal.approveComment')
+));
 
 const statusStyle = (status) => {
   const map = {
@@ -246,23 +344,3 @@ const safeCommentUrl = computed(() => {
   }
 });
 </script>
-
-<style scoped>
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--momo-scrollbar-thumb, #e2e8f0);
-  border-radius: 2px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--momo-scrollbar-thumb-hover, #cbd5e1);
-}
-.custom-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: var(--momo-scrollbar-thumb, #e2e8f0) transparent;
-}
-</style>

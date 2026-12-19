@@ -9,6 +9,12 @@ import { checkCommentSpam } from "../../utils/comment/spam";
 import { checkRequestSource, isSourceDenied } from "../../utils/security/origin";
 import { getSetting } from "../../utils/settings/settings";
 import { resolveBaseUrl } from "../../utils/core/baseUrl";
+import {
+  buildReplyUnsubscribeUrl,
+  isReplyNotifyOptedOut,
+  setReplyNotifyOptOut,
+} from "../../utils/comment/replyNotify";
+import { sendWebhookEvent } from "../../utils/mail/notificationConfig";
 import { getAdminEmailList, isAdminEmail as matchesAdminEmail } from "../../utils/settings/adminEmails";
 import { resolveEmojiConfigs } from "../../utils/settings/emoji";
 import { loadEmailEmojiMap, renderEmailContent } from "../../utils/mail/emailEmoji";
@@ -37,6 +43,10 @@ export default async (c: Context): Promise<Response> => {
   try {
     const data = await c.req.json();
     const ip = getClientIP(c);
+
+    if (data?.notify_reply !== undefined && typeof data.notify_reply !== "boolean") {
+      return c.json({ code: 400, message: "notify_reply must be a boolean" }, 400);
+    }
 
     // 必填字段校验（同时校验类型，避免非字符串导致后续处理抛错）
     if (
@@ -259,6 +269,17 @@ export default async (c: Context): Promise<Response> => {
 
     const comment = await CommentService.createComment(commentData);
 
+    // 访客在表单里选择的通知偏好（显式布尔值才更新）
+    if (typeof data.notify_reply === "boolean") {
+      await setReplyNotifyOptOut(data.email, !data.notify_reply);
+    }
+
+    void sendWebhookEvent(
+      comment.status === "pending" ? "pending_comment" : "new_comment",
+      comment.status === "pending" ? "有新评论待审核" : "有新评论",
+      `文章：${postTitle || data.post_slug}\n作者：${author}\n内容：${content.slice(0, 500)}`
+    );
+
     // 发送邮件通知（不影响评论结果）
     try {
       if (await isEmailServiceAvailable()) {
@@ -275,7 +296,15 @@ export default async (c: Context): Promise<Response> => {
         if (data.parent_id) {
           LogService.info("Reply comment", { Name: comment.author, Email: comment.email });
           const parentComment = await CommentService.getCommentById(data.parent_id);
-          if (parentComment && parentComment.email !== data.email) {
+          if (
+            parentComment &&
+            parentComment.email !== data.email &&
+            !(await isReplyNotifyOptedOut(parentComment.email))
+          ) {
+            const unsubscribeUrl = await buildReplyUnsubscribeUrl(
+              await resolveRequestBaseUrl(c),
+              parentComment.email
+            );
             await sendCommentReplyNotification({
               toEmail: parentComment.email,
               toName: parentComment.author,
@@ -294,6 +323,7 @@ export default async (c: Context): Promise<Response> => {
                 emojiImages
               ),
               postUrl: postUrl,
+              unsubscribeUrl,
             });
           }
         } else {

@@ -55,6 +55,24 @@ describe("POST /api/comments/:id/like — 成功与幂等", () => {
     });
   });
 
+  it("博主赞过（blogger_liked=1）的评论点赞数在访客赞基础上 +1", async () => {
+    const id = seedComment({
+      post_slug: "/posts/like",
+      status: "approved",
+      blogger_liked: 1,
+    });
+    const ip = uniqueIp();
+    const res = await requestLike(id, ip);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({
+      code: 200,
+      message: "Comment liked",
+      data: { commentId: id, likeCount: 2, liked: true },
+    });
+    const unliked = await json(await requestLike(id, ip, "DELETE"));
+    expect(unliked.data).toEqual({ commentId: id, likeCount: 1, liked: false });
+  });
+
   it("点赞成功：返回最新 likeCount 与 liked，并按 sha256(IP) 落库", async () => {
     const id = seedComment({ post_slug: "/posts/like", status: "approved" });
     const ip = uniqueIp();

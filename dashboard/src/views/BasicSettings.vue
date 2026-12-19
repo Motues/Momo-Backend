@@ -1,191 +1,123 @@
 <template>
   <AdminLayout :baseUrl="apiUrl" @logout="logout" @refresh="loadSettings">
-    <div class="max-w-4xl mx-auto space-y-8">
-      <div class="flex items-center justify-between">
+    <div class="max-w-4xl mx-auto space-y-5 sm:space-y-8">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
           <router-link to="/settings"
-            class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-200 text-gray-500 transition-colors">
+            class="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg hover:bg-gray-200 text-gray-500 transition-colors">
             <i class="fa-solid fa-arrow-left"></i>
           </router-link>
-          <h1 class="text-2xl font-bold text-gray-800">基本设置</h1>
+          <h1 class="text-xl sm:text-2xl font-bold text-gray-800">{{ t('settings.page.basic') }}</h1>
         </div>
         <div class="flex items-center gap-3">
-          <span v-if="saved" class="text-sm text-green-600 font-medium">保存成功</span>
+          <span v-if="saved" class="text-sm text-green-600 font-medium">{{ t('settings.common.saved') }}</span>
           <button @click="saveSettings" :disabled="loading"
-            class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium">
-            {{ loading ? '保存中...' : '保存设置' }}
+            class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors text-sm font-medium shrink-0">
+            {{ loading ? t('settings.common.saving') : t('settings.common.saveSettings') }}
           </button>
         </div>
       </div>
 
       <!-- 站点设置 -->
-      <section id="setting-site-info" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-site-info" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-globe text-blue-500"></i> 站点信息
+          <i class="fa-solid fa-globe text-blue-500"></i> {{ t('settings.catalog.siteInfo.title') }}
         </h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">站点名称</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.site.name') }}</label>
             <input v-model="form.site_name" type="text"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
           </div>
           <div class="md:col-span-2">
-            <label class="block text-sm font-medium text-gray-700 mb-1">API 地址</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.site.baseUrl') }}</label>
             <input v-model="form.verify_base_url" type="url" placeholder="https://api.example.com"
               data-test="verify-base-url"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
             <p class="text-xs text-gray-400 mt-1">
-              站点对外根地址，用于邮箱验证、历史链接同步确认与休眠提醒邮件里的链接；
-              <strong>不填写时这些功能无法开启</strong>。不要带 <code class="bg-gray-100 px-1 rounded">/api</code> 后缀。
+              {{ t('settings.basic.site.baseUrlHint') }}
+              <strong>{{ t('settings.basic.site.baseUrlRequired') }}</strong>{{ t('settings.basic.site.baseUrlSuffix') }}<code class="bg-gray-100 px-1 rounded">/api</code>{{ t('settings.basic.site.baseUrlTail') }}
             </p>
           </div>
         </div>
 
         <!-- 管理员邮箱列表 -->
         <div class="mt-5 pt-5 border-t border-gray-100">
-          <label class="block text-sm font-medium text-gray-700 mb-1">管理员邮箱</label>
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.emails.label') }}</label>
           <p class="text-xs text-gray-400 mb-2">
-            命中列表的邮箱即视为博主（免评论冷却、可显示博主标识、可用管理员密钥），最多 {{ ADMIN_EMAIL_MAX }} 个，不区分大小写。
+            {{ t('settings.basic.emails.description', { max: ADMIN_EMAIL_MAX }) }}
           </p>
           <div class="flex flex-wrap gap-2 mb-2 min-h-[28px]" data-test="admin-email-list">
             <span v-for="(email, index) in adminEmails" :key="email"
-              class="inline-flex items-center gap-1 px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm">
+              class="inline-flex items-center gap-1 max-w-full px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm break-all">
               {{ email }}
-              <button @click="removeAdminEmail(index)" class="hover:text-red-500 transition-colors leading-none"
+              <button @click="removeAdminEmail(index)" :aria-label="t('settings.basic.emails.removeAria', { email })" :title="t('settings.common.remove')"
+                class="hover:text-red-500 transition-colors leading-none"
                 data-test="admin-email-remove">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </span>
-            <span v-if="adminEmails.length === 0" class="text-xs text-gray-400 leading-[28px]">未设置管理员邮箱</span>
+            <span v-if="adminEmails.length === 0" class="text-xs text-gray-400 leading-[28px]">{{ t('settings.basic.emails.empty') }}</span>
           </div>
           <div class="flex gap-2">
-            <input v-model="newEmail" type="email" placeholder="例如：admin@example.com" @keydown.enter.prevent="addEmail"
-              class="flex-1 md:max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+            <input v-model="newEmail" type="email" :placeholder="t('settings.basic.emails.inputPlaceholder')" @keydown.enter.prevent="addEmail"
+              :aria-label="t('settings.basic.emails.label')" :aria-invalid="emailInputError ? 'true' : 'false'"
+              :aria-describedby="emailInputError ? 'admin-email-error' : undefined"
+              class="flex-1 min-w-0 md:max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
               data-test="admin-email-input" />
             <button @click="addEmail" :disabled="!newEmail.trim()"
               class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap"
               data-test="admin-email-add">
-              添加邮箱
+              {{ t('settings.basic.emails.add') }}
             </button>
           </div>
-          <p v-if="emailInputError" class="mt-1 text-xs text-red-500" data-test="admin-email-error">{{ emailInputError }}</p>
-          <p class="text-xs text-gray-400 mt-1">按回车或点「添加」加入列表；重复邮箱（不区分大小写）与非法邮箱会被拒绝。</p>
+          <p v-if="emailInputError" id="admin-email-error" role="alert" class="mt-1 text-xs text-red-500" data-test="admin-email-error">{{ emailInputError }}</p>
+          <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.emails.addHint') }}</p>
 
           <!-- 通知邮箱 -->
           <div class="mt-4">
-            <label class="block text-sm font-medium text-gray-700 mb-1">邮件通知邮箱</label>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.emails.notifyLabel') }}</label>
             <SelectMenu v-model="notifyEmail" class="w-full md:max-w-md" :options="notifyOptions"
-              :disabled="adminEmails.length === 0" placeholder="暂无管理员邮箱" title="通知邮箱"
+              :disabled="adminEmails.length === 0" :placeholder="t('settings.basic.emails.notifyPlaceholder')" :title="t('settings.basic.emails.notifyTitle')"
               data-test="notify-email" />
             <p class="text-xs text-gray-400 mt-1" data-test="notify-hint">
-              <template v-if="adminEmails.length === 0">管理员邮箱列表为空，无法选择通知邮箱。</template>
-              <template v-else>新评论通知与「发送测试邮件」都发到这个邮箱，未选择时默认用列表第一个。</template>
+              <template v-if="adminEmails.length === 0">{{ t('settings.basic.emails.notifyEmptyHint') }}</template>
+              <template v-else>{{ t('settings.basic.emails.notifyHint') }}</template>
             </p>
           </div>
         </div>
       </section>
 
       <!-- 评论审核 -->
-      <section id="setting-review" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-review" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-check-double text-blue-500"></i> 评论审核
+          <i class="fa-solid fa-check-double text-blue-500"></i> {{ t('settings.catalog.review.title') }}
         </h2>
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p class="text-sm font-medium text-gray-700">评论自动通过</p>
-            <p class="text-xs text-gray-400 mt-1">开启后新评论无需审核即可显示，命中下方垃圾规则的除外</p>
+            <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.review.autoApprove') }}</p>
+            <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.review.autoApproveHint') }}</p>
           </div>
           <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
             <input type="checkbox" v-model="form.comment_auto_approve" class="sr-only peer" true-value="true" false-value="false">
             <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
             <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">
-              {{ form.comment_auto_approve === 'true' ? '已开启' : '已关闭' }}
+              {{ form.comment_auto_approve === 'true' ? t('settings.common.on') : t('settings.common.off') }}
             </span>
           </label>
         </div>
         <p class="text-xs text-amber-600 mt-3 flex items-center gap-1">
           <i class="fa-solid fa-triangle-exclamation"></i>
-          关闭后，新评论状态为"待审核"，需在评论管理中手动通过
+          {{ t('settings.basic.review.autoApproveWarn') }}
         </p>
 
-        <!-- 审核自动化（垃圾规则） -->
-        <div v-if="form.comment_auto_approve === 'true'" class="mt-5 pt-5 border-t border-gray-100 space-y-5">
-          <div>
-            <p class="text-sm font-medium text-gray-700 flex items-center gap-2">
-              <i class="fa-solid fa-filter text-blue-500"></i> 审核自动化规则
-            </p>
-            <p class="text-xs text-gray-400 mt-1">
-              命中任一规则的评论会被标记为垃圾评论并转入"待审核"，未命中的直接通过。
-              <strong>四项阈值默认均为 0（不启用），不会拦下任何评论</strong>；请按需填写，0 表示不启用该条规则。
-              博主（管理员密钥已验证）的评论不受规则影响。
-            </p>
-          </div>
-
-          <!-- 敏感关键词 -->
-          <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">敏感关键词</label>
-            <div class="flex flex-wrap gap-2 mb-2 min-h-[28px]">
-              <span v-for="(word, index) in spamKeywords" :key="index"
-                class="inline-flex items-center gap-1 px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm">
-                {{ word }}
-                <button @click="removeKeyword(index)" class="hover:text-red-500 transition-colors leading-none">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </span>
-              <span v-if="spamKeywords.length === 0" class="text-xs text-gray-400 leading-[28px]">未设置关键词（该规则不启用）</span>
-            </div>
-            <div class="flex gap-2">
-              <input v-model="newKeyword" type="text" placeholder="例如：加微信" @keydown.enter.prevent="addKeyword"
-                class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-              <button @click="addKeyword" :disabled="!newKeyword.trim()"
-                class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
-                添加
-              </button>
-            </div>
-            <p class="text-xs text-gray-400 mt-1">
-              不区分大小写，命中评论正文、昵称或个人网址任一即判为垃圾；最多 200 条，单条不超过 100 字
-            </p>
-          </div>
-
-          <!-- 链接数 / 长度 / 重复 -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">链接数上限</label>
-              <input v-model.number="form.comment_spam_max_links" type="number" min="0" max="50" step="1"
-                placeholder="建议 3"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-              <p class="text-xs text-gray-400 mt-1">
-                正文链接 + 个人网址字段（计 1）超过该值即判为垃圾；0 = 不限制（默认）
-              </p>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">正文最少字符数</label>
-              <input v-model.number="form.comment_spam_min_length" type="number" min="0" max="2000" step="1"
-                placeholder="建议 5"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-              <p class="text-xs text-gray-400 mt-1">
-                正文短于该长度即判为垃圾（按字符数）；0 = 不限制（默认）。中文短评较多时请慎用或设小
-              </p>
-            </div>
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">重复检测时间窗（分钟）</label>
-              <input v-model.number="form.comment_spam_duplicate_window" type="number" min="0" max="10080" step="1"
-                placeholder="建议 10"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-              <p class="text-xs text-gray-400 mt-1">
-                同一 IP 在该时间窗内提交过完全相同的正文即判为垃圾；0 = 关闭（默认）
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <!-- 邮箱验证（原「邮件通知 → 邮箱验证」） -->
+        <!-- 邮箱验证（原「邮件通知 → 邮箱验证」）：和审核开关一样常用，放在自动化规则之前 -->
         <div class="mt-5 pt-5 border-t border-gray-100">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-gray-700">邮箱验证</p>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.review.emailVerify') }}</p>
               <p class="text-xs text-gray-400 mt-1">
-                开启后，未验证邮箱的评论先保存为待审核状态，验证后自动发布
+                {{ t('settings.basic.review.emailVerifyHint') }}
               </p>
             </div>
             <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
@@ -195,74 +127,123 @@
               <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"
                 :class="emailVerifyLocked ? 'opacity-50 cursor-not-allowed' : ''"></div>
               <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">
-                {{ form.email_verify_enabled === 'true' ? '已启用' : '已禁用' }}
+                {{ form.email_verify_enabled === 'true' ? t('settings.common.enabled') : t('settings.common.disabled') }}
               </span>
             </label>
           </div>
           <p v-if="!normalizedBaseUrl" class="mt-3 text-xs text-amber-600 flex items-center gap-1" data-test="email-verify-no-base-url">
             <i class="fa-solid fa-triangle-exclamation"></i>
-            请先在「站点信息」填写 API 地址，否则邮箱验证无法开启
+            {{ t('settings.basic.review.emailVerifyNoBaseUrl') }}
           </p>
           <p v-else class="mt-3 text-xs text-gray-400">
-            验证邮件里的链接使用上方 API 地址；还需要在「邮件通知」中配置 SMTP 并开启邮件通知。
+            {{ t('settings.basic.review.emailVerifyBaseUrlHint') }}
           </p>
         </div>
-      </section>
 
-      <!-- 评论点赞 -->
-      <section id="setting-likes" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-heart text-blue-500"></i> 评论点赞
-        </h2>
-        <div class="flex items-center justify-between">
+        <!-- 审核自动化（垃圾规则） -->
+        <div v-if="form.comment_auto_approve === 'true'" class="mt-5 pt-5 border-t border-gray-100 space-y-5">
           <div>
-            <p class="text-sm font-medium text-gray-700">启用评论点赞</p>
-            <p class="text-xs text-gray-400 mt-1">开启后访客可以给评论点赞，公开列表会下发点赞数；关闭时接口直接拒绝点赞</p>
+            <p class="text-sm font-medium text-gray-700 flex items-center gap-2">
+              <i class="fa-solid fa-filter text-blue-500"></i> {{ t('settings.basic.review.automationTitle') }}
+            </p>
+            <p class="text-xs text-gray-400 mt-1">
+              {{ t('settings.basic.review.automationIntro') }}
+              <strong>{{ t('settings.basic.review.automationStrong') }}</strong>{{ t('settings.basic.review.automationTail') }}
+            </p>
           </div>
-          <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
-            <input type="checkbox" v-model="form.comment_likes_enabled" class="sr-only peer"
-              true-value="true" false-value="false" data-test="comment-likes-enabled">
-            <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-likes-state">
-              {{ form.comment_likes_enabled === 'true' ? '已开启' : '已关闭' }}
-            </span>
-          </label>
+
+          <!-- 敏感关键词 -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.review.keywordsLabel') }}</label>
+            <div class="flex flex-wrap gap-2 mb-2 min-h-[28px]">
+              <span v-for="(word, index) in spamKeywords" :key="index"
+                class="inline-flex items-center gap-1 max-w-full px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm break-all">
+                {{ word }}
+                <button @click="removeKeyword(index)" :aria-label="t('settings.basic.review.keywordsRemoveAria', { word })" :title="t('settings.common.remove')" class="hover:text-red-500 transition-colors leading-none">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </span>
+              <span v-if="spamKeywords.length === 0" class="text-xs text-gray-400 leading-[28px]">{{ t('settings.basic.review.keywordsEmpty') }}</span>
+            </div>
+            <div class="flex gap-2">
+              <input v-model="newKeyword" type="text" :placeholder="t('settings.basic.review.keywordsPlaceholder')" @keydown.enter.prevent="addKeyword"
+                class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+              <button @click="addKeyword" :disabled="!newKeyword.trim()"
+                class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
+                {{ t('settings.common.add') }}
+              </button>
+            </div>
+            <p class="text-xs text-gray-400 mt-1">
+              {{ t('settings.basic.review.keywordsHint') }}
+            </p>
+          </div>
+
+          <!-- 链接数 / 长度 / 重复 -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.review.maxLinksLabel') }}</label>
+              <input v-model.number="form.comment_spam_max_links" type="number" min="0" max="50" step="1"
+                :placeholder="t('settings.basic.review.maxLinksPlaceholder')"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t('settings.basic.review.maxLinksHint') }}
+              </p>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.review.minLengthLabel') }}</label>
+              <input v-model.number="form.comment_spam_min_length" type="number" min="0" max="2000" step="1"
+                :placeholder="t('settings.basic.review.minLengthPlaceholder')"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t('settings.basic.review.minLengthHint') }}
+              </p>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.review.duplicateWindowLabel') }}</label>
+              <input v-model.number="form.comment_spam_duplicate_window" type="number" min="0" max="10080" step="1"
+                :placeholder="t('settings.basic.review.duplicateWindowPlaceholder')"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+              <p class="text-xs text-gray-400 mt-1">
+                {{ t('settings.basic.review.duplicateWindowHint') }}
+              </p>
+            </div>
+          </div>
         </div>
+
       </section>
 
       <!-- 评论排序 -->
-      <section id="setting-sort" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-sort" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-arrow-down-wide-short text-blue-500"></i> 评论排序
+          <i class="fa-solid fa-arrow-down-wide-short text-blue-500"></i> {{ t('settings.catalog.sort.title') }}
         </h2>
         <div class="space-y-5">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">默认排序</label>
-            <SelectMenu v-model="form.comment_sort_order" class="w-full" accent="blue" title="评论默认排序"
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.sort.defaultLabel') }}</label>
+            <SelectMenu v-model="form.comment_sort_order" class="w-full" accent="blue" :title="t('settings.basic.sort.defaultTitle')"
               :options="commentSortOptions" data-test="comment-sort-order" />
             <p class="text-xs text-gray-400 mt-1">
-              访客访问评论列表未指定排序时使用该默认值；回复楼层始终按时间正序展示
+              {{ t('settings.basic.sort.defaultHint') }}
             </p>
           </div>
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-gray-700">允许访客切换排序</p>
-              <p class="text-xs text-gray-400 mt-1">关闭后前台只按默认排序展示，不显示排序切换按钮</p>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.sort.switchable') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.sort.switchableHint') }}</p>
             </div>
             <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
               <input type="checkbox" v-model="form.comment_sort_switchable" class="sr-only peer"
                 true-value="true" false-value="false" data-test="comment-sort-switchable">
               <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
               <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-sort-switchable-state">
-                {{ form.comment_sort_switchable === 'false' ? '已关闭' : '已开启' }}
+                {{ form.comment_sort_switchable === 'false' ? t('settings.common.off') : t('settings.common.on') }}
               </span>
             </label>
           </div>
           <div>
-            <p class="text-sm font-medium text-gray-700">前台显示的排序方式</p>
+            <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.sort.optionsLabel') }}</p>
             <p class="text-xs text-gray-400 mt-1">
-              勾选后前台按「最新 → 最早 → 最热门」的顺序显示；至少保留一项。
-              「最热门」按点赞数排序，仅在「评论点赞」开启时可用。
+              {{ t('settings.basic.sort.optionsHint') }}
             </p>
             <div class="flex flex-wrap items-center gap-5 mt-3">
               <label v-for="option in SORT_OPTION_CHOICES" :key="option.value"
@@ -278,100 +259,166 @@
               </label>
             </div>
             <p v-if="form.comment_likes_enabled !== 'true'" class="text-xs text-gray-400 mt-2" data-test="comment-sort-hottest-hint">
-              开启「评论点赞」后才能选择「最热门」。
+              {{ t('settings.basic.sort.hottestHint') }}
             </p>
           </div>
         </div>
       </section>
 
-      <!-- 博主标识 -->
-      <section id="setting-blogger-badge" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <!-- 评论点赞 -->
+      <section id="setting-likes" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-crown text-blue-500"></i> 博主标识
+          <i class="fa-solid fa-heart text-blue-500"></i> {{ t('settings.catalog.likes.title') }}
+        </h2>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.likes.enabled') }}</p>
+            <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.likes.hint') }}</p>
+          </div>
+          <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+            <input type="checkbox" v-model="form.comment_likes_enabled" class="sr-only peer"
+              true-value="true" false-value="false" data-test="comment-likes-enabled">
+            <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+            <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-likes-state">
+              {{ form.comment_likes_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 评论生命周期 -->
+      <section id="setting-lifecycle" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-thumbtack text-blue-500"></i> {{ t('settings.catalog.lifecycle.title') }}
         </h2>
         <div class="space-y-5">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-gray-700">启用博主标签</p>
-              <p class="text-xs text-gray-400 mt-1">开启后博主的评论会显示特殊标识</p>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.pin') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.pinHint') }}</p>
+            </div>
+            <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+              <input type="checkbox" v-model="form.comment_pin_enabled" class="sr-only peer"
+                true-value="true" false-value="false" data-test="comment-pin-enabled">
+              <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.comment_pin_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.featured') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.featuredHint') }}</p>
+            </div>
+            <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+              <input type="checkbox" v-model="form.comment_featured_enabled" class="sr-only peer"
+                true-value="true" false-value="false" data-test="comment-featured-enabled">
+              <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.comment_featured_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.bloggerLike') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.bloggerLikeHint') }}</p>
+            </div>
+            <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+              <input type="checkbox" v-model="form.blogger_like_enabled" class="sr-only peer"
+                true-value="true" false-value="false" data-test="blogger-like-enabled">
+              <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.blogger_like_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 博主标识 -->
+      <section id="setting-blogger-badge" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-crown text-blue-500"></i> {{ t('settings.catalog.bloggerBadge.title') }}
+        </h2>
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.badge.enabled') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.badge.hint') }}</p>
             </div>
             <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
               <input type="checkbox" v-model="form.blogger_badge_enabled" class="sr-only peer" true-value="true" false-value="false">
               <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
               <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">
-                {{ form.blogger_badge_enabled === 'true' ? '已启用' : '已禁用' }}
+                {{ form.blogger_badge_enabled === 'true' ? t('settings.common.enabled') : t('settings.common.disabled') }}
               </span>
             </label>
           </div>
           <div v-if="form.blogger_badge_enabled === 'true'">
-            <label class="block text-sm font-medium text-gray-700 mb-1">自定义标签文字</label>
-            <input v-model="form.blogger_badge_text" type="text" placeholder="例如：博主"
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.badge.textLabel') }}</label>
+            <input v-model="form.blogger_badge_text" type="text" :placeholder="t('settings.basic.badge.textPlaceholder')"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-            <p class="text-xs text-gray-400 mt-1">将显示在博主评论名称的旁边</p>
+            <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.badge.textHint') }}</p>
           </div>
         </div>
       </section>
 
       <!-- 管理员评论密钥（配置属于后端 security 组，展示在这里） -->
-      <section id="setting-admin-key" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-admin-key" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-lock text-blue-500"></i> 管理员评论密钥
+          <i class="fa-solid fa-lock text-blue-500"></i> {{ t('settings.catalog.adminKey.title') }}
         </h2>
         <p class="text-sm text-gray-500 mb-4">
-          设置密钥后，博主使用管理员邮箱在前台发表评论时需输入此密钥验证身份，验证通过的评论将直接通过审核。
+          {{ t('settings.basic.adminKey.description') }}
         </p>
         <div class="space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-gray-700">启用评论密钥</p>
-              <p class="text-xs text-gray-400 mt-1">开启后前台发表管理员评论时需要输入密钥验证</p>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.adminKey.enabled') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.adminKey.enabledHint') }}</p>
             </div>
             <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
               <input type="checkbox" v-model="adminCommentKeyEnabled" class="sr-only peer"
                 data-test="admin-comment-key-enabled">
               <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
               <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">
-                {{ adminCommentKeyEnabled ? '已启用' : '已禁用' }}
+                {{ adminCommentKeyEnabled ? t('settings.common.enabled') : t('settings.common.disabled') }}
               </span>
             </label>
           </div>
           <div v-if="adminCommentKeyEnabled">
-            <label class="block text-sm font-medium text-gray-700 mb-1">评论密钥</label>
-            <input v-model="adminCommentKey" type="password" placeholder="输入管理员评论密钥"
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.adminKey.label') }}</label>
+            <input v-model="adminCommentKey" type="password" :placeholder="t('settings.basic.adminKey.placeholder')"
               data-test="admin-comment-key"
               class="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-            <p class="text-xs text-gray-400 mt-1">留空表示不修改（读取接口不会回显已保存的密钥）；关闭开关会清除已保存的密钥，重新开启需重新填写</p>
+            <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.adminKey.inputHint') }}</p>
           </div>
         </div>
       </section>
 
       <!-- 自定义占位符 -->
-      <section id="setting-placeholders" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <section id="setting-placeholders" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-pen-to-square text-blue-500"></i> 自定义占位符
+          <i class="fa-solid fa-pen-to-square text-blue-500"></i> {{ t('settings.catalog.placeholders.title') }}
         </h2>
-        <p class="text-xs text-gray-400 mb-4">留空则使用默认占位文字</p>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <p class="text-xs text-gray-400 mb-4">{{ t('settings.basic.placeholders.hint') }}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-5">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">昵称输入框</label>
-            <input v-model="form.placeholder_name" type="text" placeholder="例如：输入昵称"
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.placeholders.name') }}</label>
+            <input v-model="form.placeholder_name" type="text" :placeholder="t('settings.basic.placeholders.namePlaceholder')"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">邮箱输入框</label>
-            <input v-model="form.placeholder_email" type="text" placeholder="例如：输入邮箱"
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.placeholders.email') }}</label>
+            <input v-model="form.placeholder_email" type="text" :placeholder="t('settings.basic.placeholders.emailPlaceholder')"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">评论内容输入框</label>
-            <input v-model="form.placeholder_content" type="text" placeholder="例如：写下你的评论..."
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.placeholders.url') }}</label>
+            <input v-model="form.placeholder_url" type="text" :placeholder="t('settings.basic.placeholders.urlPlaceholder')"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
           </div>
         </div>
         <div class="mt-3">
-          <label class="block text-sm font-medium text-gray-700 mb-1">网址输入框</label>
-          <input v-model="form.placeholder_url" type="text" placeholder="例如：https://"
-            class="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+          <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.placeholders.content') }}</label>
+          <input v-model="form.placeholder_content" type="text" :placeholder="t('settings.basic.placeholders.contentPlaceholder')"
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
         </div>
       </section>
     </div>
@@ -383,7 +430,9 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import request from '../utils/request'
 import toast from '../utils/toast'
+import { notifyError } from '../utils/apiError'
 import AdminLayout from '../components/AdminLayout.vue'
+import { t } from '../i18n'
 import SelectMenu from '../components/SelectMenu.vue'
 import {
   ADMIN_EMAIL_MAX,
@@ -431,13 +480,16 @@ const form = reactive({
   comment_sort_switchable: 'true',
   // 前台显示的排序方式：逗号分隔、固定显示顺序（与后端归一化口径一致）
   comment_sort_options: 'newest,oldest',
+  comment_pin_enabled: 'false',
+  comment_featured_enabled: 'false',
+  blogger_like_enabled: 'false',
 })
 
 /** 前台可选排序方式（顺序固定；最热门依赖点赞开启） */
 const SORT_OPTION_CHOICES = [
-  { label: '最新在前', value: 'newest' },
-  { label: '最早在前', value: 'oldest' },
-  { label: '最热门（按点赞数）', value: 'hottest' },
+  { get label() { return t('settings.basic.sort.optionNewest') }, value: 'newest' },
+  { get label() { return t('settings.basic.sort.optionOldest') }, value: 'oldest' },
+  { get label() { return t('settings.basic.sort.optionHottest') }, value: 'hottest' },
 ]
 const SORT_OPTION_VALUES = SORT_OPTION_CHOICES.map((option) => option.value)
 const DEFAULT_SORT_OPTIONS = 'newest,oldest'
@@ -579,7 +631,7 @@ watch([form, spamKeywords, adminEmails, notifyEmail, adminCommentKey, adminComme
 
 onBeforeRouteLeave((to, from, next) => {
   if (isDirty.value) {
-    const answer = window.confirm('有未保存的修改，确定要离开吗？')
+    const answer = window.confirm(t('settings.common.unsavedConfirm'))
     if (!answer) { next(false); return }
   }
   next()
@@ -607,6 +659,9 @@ const loadSettings = async () => {
       // 排序选项按固定顺序归一化，点赞关闭时自动移除 hottest，默认排序必须命中已选项
       if (form.comment_likes_enabled !== 'true') form.comment_likes_enabled = 'false'
       if (form.comment_sort_switchable !== 'false') form.comment_sort_switchable = 'true'
+      if (form.comment_pin_enabled !== 'true') form.comment_pin_enabled = 'false'
+      if (form.comment_featured_enabled !== 'true') form.comment_featured_enabled = 'false'
+      if (form.blogger_like_enabled !== 'true') form.blogger_like_enabled = 'false'
       let sortOptionList = parseSortOptions(form.comment_sort_options)
       if (form.comment_likes_enabled !== 'true') {
         const withoutHottest = sortOptionList.filter((option) => option !== 'hottest')
@@ -637,6 +692,7 @@ const loadSettings = async () => {
     }
   } catch (e) {
     console.error('Failed to load settings:', e)
+    notifyError(e, t('settings.basic.loadFailed'))
   }
   try {
     // 管理员评论密钥属于后端 security 组：额外拉一次，只读这两个键
@@ -648,6 +704,7 @@ const loadSettings = async () => {
     }
   } catch (e) {
     console.error('Failed to load security settings:', e)
+    notifyError(e, t('settings.basic.securityLoadFailed'))
   }
   initialSnapshot = takeSnapshot()
   isDirty.value = false
@@ -660,7 +717,7 @@ onMounted(() => {
 const saveSettings = async () => {
   // 管理员邮箱：列表非空时至少要有一个合法邮箱；通知邮箱必须命中列表（doc/admin_emails.md 第 7 节）
   if (adminEmails.value.length > 0 && !adminEmails.value.some(isValidEmail)) {
-    toast.error('请至少填写一个合法的管理员邮箱')
+    toast.error(t('settings.basic.emailRequired'))
     return
   }
   if (adminEmails.value.length > ADMIN_EMAIL_MAX) {
@@ -671,7 +728,7 @@ const saveSettings = async () => {
   if (adminEmails.value.length === 0) {
     selected = ''
   } else if (!adminEmails.value.includes(selected)) {
-    toast.error('通知邮箱必须在管理员邮箱列表中')
+    toast.error(t('settings.basic.notifyMustBeInList'))
     return
   }
   notifyEmail.value = selected
@@ -684,7 +741,7 @@ const saveSettings = async () => {
   }
   const baseUrl = normalizedBaseUrl.value
   if (form.email_verify_enabled === 'true' && !baseUrl) {
-    toast.error('邮箱验证开启时必须填写 API 地址')
+    toast.error(t('settings.basic.emailVerifyRequiresBaseUrl'))
     return
   }
 
@@ -705,6 +762,9 @@ const saveSettings = async () => {
       comment_sort_switchable: form.comment_sort_switchable === 'false' ? 'false' : 'true',
       // 前台显示的排序方式：只提交已勾选项，按固定显示顺序排列（后端会再归一化一次）
       comment_sort_options: enabledSorts.value.join(','),
+      comment_pin_enabled: form.comment_pin_enabled === 'true' ? 'true' : 'false',
+      comment_featured_enabled: form.comment_featured_enabled === 'true' ? 'true' : 'false',
+      blogger_like_enabled: form.blogger_like_enabled === 'true' ? 'true' : 'false',
       // 阈值归一化：后端也会校验，这里先夹取并转成字符串
       comment_spam_max_links: normalizeNumber(form.comment_spam_max_links, 0, 50),
       comment_spam_min_length: normalizeNumber(form.comment_spam_min_length, 0, 2000),
@@ -734,13 +794,14 @@ const saveSettings = async () => {
     const res = await request.put('/admin/settings', payload)
     if (res.code === 200) {
       saved.value = true
-      toast.success('设置已保存')
+      toast.success(t('settings.common.savedToast'))
       initialSnapshot = takeSnapshot()
       isDirty.value = false
       setTimeout(() => { saved.value = false }, 3000)
     }
   } catch (e) {
     console.error('Failed to save settings:', e)
+    notifyError(e, t('settings.basic.saveFailed'))
   } finally {
     loading.value = false
   }

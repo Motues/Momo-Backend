@@ -5,15 +5,25 @@ import { getResponseComment } from "../../utils/comment/content";
 import { hashVisitor } from "../../utils/comment/commentFeatures";
 import { getClientIP } from "../../utils/security/ip";
 import { allowRequest } from "../../utils/security/rateLimit";
+import { getSetting } from "../../utils/settings/settings";
+import {
+  COMMENT_LIST_RATE_LIMIT_KEY,
+  COMMENT_LIST_RATE_WINDOW_SECONDS_KEY,
+  resolveCommentListRateLimit,
+  resolveCommentListRateWindowSeconds,
+} from "../../utils/security/rateLimitConfig";
 import { resolveBaseUrl } from "../../utils/core/baseUrl";
-
-// 公开评论列表限流：缓解批量遍历 post_slug 采集博主邮箱哈希等爬取行为
-const RATE_LIMIT = 120;
-const RATE_WINDOW_MS = 60 * 1000;
 
 export default async (c: Context): Promise<Response> => {
   const ip = getClientIP(c);
-  if (!allowRequest(`comments:get:${ip}`, RATE_LIMIT, RATE_WINDOW_MS)) {
+  // 公开评论列表限流（设置项可调，0 次表示关闭）：缓解批量遍历 post_slug 采集博主邮箱哈希
+  const [limitRaw, windowRaw] = await Promise.all([
+    getSetting(COMMENT_LIST_RATE_LIMIT_KEY),
+    getSetting(COMMENT_LIST_RATE_WINDOW_SECONDS_KEY),
+  ]);
+  const rateLimit = resolveCommentListRateLimit(limitRaw);
+  const rateWindowMs = resolveCommentListRateWindowSeconds(windowRaw) * 1000;
+  if (rateLimit > 0 && !allowRequest(`comments:get:${ip}`, rateLimit, rateWindowMs)) {
     return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
   }
 

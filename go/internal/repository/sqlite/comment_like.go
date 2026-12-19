@@ -29,11 +29,13 @@ func (r *commentRepo) RemoveLike(ctx context.Context, commentID int64, visitorHa
 	return err
 }
 
-// GetLikeCountForComment 单条评论的点赞数。
+// GetLikeCountForComment 单条评论的点赞数（含博主赞：blogger_liked=1 时 +1）。
 func (r *commentRepo) GetLikeCountForComment(ctx context.Context, commentID int64) (int64, error) {
 	var count int64
 	err := r.db.GetContext(ctx, &count,
-		`SELECT COUNT(*) FROM "CommentLike" WHERE comment_id = ?`, commentID)
+		`SELECT COALESCE((SELECT COUNT(*) FROM "CommentLike" WHERE comment_id = ?), 0)
+		      + COALESCE((SELECT CASE WHEN blogger_liked = 1 THEN 1 ELSE 0 END FROM "Comment" WHERE id = ?), 0)`,
+		commentID, commentID)
 	return count, err
 }
 
@@ -51,7 +53,7 @@ func commentIDPlaceholders(ids []int64) (string, []interface{}) {
 }
 
 // GetLikeCounts 对一批评论 id 做**一次**聚合查询取点赞数（列表接口避免 N+1）。
-// 返回的 map 只包含有点赞的 id，无点赞的 id 不出现在 map 里（调用方按 0 处理）。
+// 含博主赞：blogger_liked=1 时 +1；返回的 map 只包含计数 > 0 的 id（调用方按 0 处理）。
 func (r *commentRepo) GetLikeCounts(ctx context.Context, commentIDs []int64) (map[int64]int64, error) {
 	result := make(map[int64]int64, len(commentIDs))
 	if len(commentIDs) == 0 {
@@ -60,20 +62,26 @@ func (r *commentRepo) GetLikeCounts(ctx context.Context, commentIDs []int64) (ma
 
 	holders, args := commentIDPlaceholders(commentIDs)
 	query := fmt.Sprintf(`
-		SELECT comment_id, COUNT(*) AS count
-		FROM "CommentLike"
-		WHERE comment_id IN (%s)
-		GROUP BY comment_id`, holders)
+		SELECT comment_id, SUM(cnt) AS count FROM (
+			SELECT comment_id, COUNT(*) AS cnt FROM "CommentLike"
+			WHERE comment_id IN (%s) GROUP BY comment_id
+			UNION ALL
+			SELECT id AS comment_id, 1 AS cnt FROM "Comment"
+			WHERE id IN (%s) AND blogger_liked = 1
+		) GROUP BY comment_id`, holders, holders)
+	queryArgs := append(append([]interface{}{}, args...), args...)
 
 	var rows []struct {
 		CommentID int64 `db:"comment_id"`
 		Count     int64 `db:"count"`
 	}
-	if err := r.db.SelectContext(ctx, &rows, query, args...); err != nil {
+	if err := r.db.SelectContext(ctx, &rows, query, queryArgs...); err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
-		result[row.CommentID] = row.Count
+		if row.Count > 0 {
+			result[row.CommentID] = row.Count
+		}
 	}
 	return result, nil
 }

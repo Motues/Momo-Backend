@@ -180,6 +180,37 @@ func TestListAllCommentsLikeCount(t *testing.T) {
 	}
 }
 
+func TestListAllCommentsLikeCountIncludesBloggerLiked(t *testing.T) {
+	resetState(t)
+	likedByBlogger := seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "blogger-liked", Email: "bl@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 2000,
+		BloggerLiked: 1,
+	})
+	seedComment(t, &model.Comment{
+		PostSlug: "/p", Author: "plain", Email: "plain@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 1000,
+	})
+
+	token := adminToken(t)
+	w := callWithToken(t, "GET", "/admin/comments/list", "", token)
+	requireStatus(t, w, 200)
+	var payload adminCommentsPayload
+	decodeInto(t, w, &payload)
+	byID := map[int64]adminCommentItem{}
+	for _, item := range payload.Data.Comments {
+		byID[item.ID] = item
+	}
+	if got := byID[likedByBlogger.ID].LikeCount; got != 1 {
+		t.Errorf("博主赞过评论 likeCount 期望 1，实际 %d", got)
+	}
+	for id, item := range byID {
+		if id != likedByBlogger.ID && item.LikeCount != 0 {
+			t.Errorf("无点赞评论 likeCount 期望 0，实际 %d", item.LikeCount)
+		}
+	}
+}
+
 // 后台头像不受 avatar_enabled 影响：开关只约束访客可见结果，管理面板需要它识别评论者。
 func TestListAllCommentsAvatarIgnoresEnabled(t *testing.T) {
 	resetState(t)

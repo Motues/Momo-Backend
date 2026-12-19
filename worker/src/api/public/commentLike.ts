@@ -12,6 +12,12 @@ import {
 	removeCommentLike,
 } from '../../utils/comment/commentLike';
 import { allowRequest } from '../../utils/security/rateLimit';
+import {
+	COMMENT_LIKE_RATE_LIMIT_KEY,
+	COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY,
+	resolveCommentLikeRateLimit,
+	resolveCommentLikeRateWindowSeconds,
+} from '../../utils/security/rateLimitConfig';
 
 /**
  * 评论点赞 / 取消点赞（公开、无鉴权）。
@@ -24,9 +30,6 @@ import { allowRequest } from '../../utils/security/rateLimit';
  *  - 这两个写接口**不做** `allow_origin` 来源校验（只限流），文档里已写明；
  *  - 错误优先级：功能关闭 403 → id 非正整数 400 → 限流 429 → 评论不存在/未过审 404。
  */
-
-const LIKE_RATE_LIMIT = 30;
-const LIKE_RATE_WINDOW_MS = 60 * 1000;
 
 /** 客户端 IP：与公开评论列表 / 登录一致，缺省 127.0.0.1 */
 function clientIp(c: Context<{ Bindings: Bindings }>): string {
@@ -60,7 +63,9 @@ async function handleLikeToggle(
 
 	// 3. 限流：30 次 / 60 秒 / IP（复用单 isolate 内存滑动窗口，尽力而为）
 	const ip = clientIp(c);
-	if (!allowRequest(`comments:like:${ip}`, LIKE_RATE_LIMIT, LIKE_RATE_WINDOW_MS)) {
+	const rateLimit = resolveCommentLikeRateLimit(await getSetting(c.env, COMMENT_LIKE_RATE_LIMIT_KEY));
+	const rateWindowMs = resolveCommentLikeRateWindowSeconds(await getSetting(c.env, COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY)) * 1000;
+	if (rateLimit > 0 && !allowRequest(`comments:like:${ip}`, rateLimit, rateWindowMs)) {
 		return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
 	}
 

@@ -88,7 +88,7 @@ describe('CommentItem —— 基础渲染', () => {
 
 	it('c.replies 缺失时不会渲染子级区块', () => {
 		const { container } = renderItem({ c: makeComment() });
-		expect(container.textContent).not.toContain('查看剩余回复');
+		expect(container.textContent).not.toContain('展开剩余');
 	});
 });
 
@@ -142,11 +142,11 @@ describe('CommentItem —— 评论内容渲染', () => {
 		expect(container.textContent).toContain('just text');
 	});
 
-	it('内容全空时显示兜底文案并触发 i18n 告警（comments.noContent 键缺失）', () => {
+	it('内容全空时显示 comments.noContent 文案且不触发 i18n 告警', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const { container } = renderItem({ c: makeComment({ contentHtml: '', contentText: '' }) });
 		expect(container.textContent).toContain('评论内容为空');
-		expect(warn.mock.calls.map((c) => c[0])).toContain(
+		expect(warn.mock.calls.map((c) => c[0])).not.toContain(
 			'[i18n] missing translation key: comments.noContent (zh-cn)'
 		);
 	});
@@ -618,16 +618,16 @@ describe('CommentItem —— 桌面端嵌套回复', () => {
 		});
 		expect(container.querySelector('#comment-2')).toBeTruthy();
 		expect(container.querySelector('#comment-3')).toBeNull();
-		expect(container.textContent).toContain('查看剩余回复');
+		expect(container.textContent).toContain('展开剩余 1 条回复');
 	});
 
-	it('只有一条回复时不显示"查看剩余回复"', () => {
+	it('只有一条回复时不显示"展开剩余 N 条回复"', () => {
 		const { container } = renderItem({ c: withReplies([makeComment({ id: 2, author: 'R1' })]) });
 		expect(container.querySelector('#comment-2')).toBeTruthy();
-		expect(container.textContent).not.toContain('查看剩余回复');
+		expect(container.textContent).not.toContain('展开剩余');
 	});
 
-	it('点击"查看剩余回复"展开全部，按钮变成"收起回复"', async () => {
+	it('点击"展开剩余 2 条回复"展开全部，按钮变成"收起回复"', async () => {
 		const { container } = renderItem({
 			c: withReplies([
 				makeComment({ id: 2, author: 'R1' }),
@@ -635,7 +635,8 @@ describe('CommentItem —— 桌面端嵌套回复', () => {
 				makeComment({ id: 4, author: 'R3' }),
 			]),
 		});
-		await fireEvent.click(findButton(container, '查看剩余回复'));
+		expect(container.textContent).toContain('展开剩余 2 条回复');
+		await fireEvent.click(findButton(container, '展开剩余 2 条回复'));
 		expect(container.querySelector('#comment-2')).toBeTruthy();
 		expect(container.querySelector('#comment-3')).toBeTruthy();
 		expect(container.querySelector('#comment-4')).toBeTruthy();
@@ -646,7 +647,7 @@ describe('CommentItem —— 桌面端嵌套回复', () => {
 		const { container } = renderItem({
 			c: withReplies([makeComment({ id: 2, author: 'R1' }), makeComment({ id: 3, author: 'R2' })]),
 		});
-		await fireEvent.click(findButton(container, '查看剩余回复'));
+		await fireEvent.click(findButton(container, '展开剩余 1 条回复'));
 		await fireEvent.click(findButton(container, '收起回复'));
 		expect(container.querySelector('#comment-3')).toBeNull();
 	});
@@ -667,7 +668,7 @@ describe('CommentItem —— 桌面端嵌套回复', () => {
 
 	it('空 replies 数组不渲染任何子级', () => {
 		const { container } = renderItem({ c: withReplies([]) });
-		expect(container.textContent).not.toContain('查看剩余回复');
+		expect(container.textContent).not.toContain('展开剩余');
 	});
 
 	it('replies 为 null 不抛错', () => {
@@ -709,7 +710,7 @@ describe('CommentItem —— 移动端拍平', () => {
 			});
 			expect(container.querySelector('#comment-2')).toBeTruthy();
 			expect(container.querySelector('#comment-3')).toBeNull();
-			expect(container.textContent).toContain('查看剩余回复');
+			expect(container.textContent).toContain('展开剩余 2 条回复');
 		} finally {
 			restore();
 		}
@@ -723,7 +724,7 @@ describe('CommentItem —— 移动端拍平', () => {
 					replies: [makeComment({ id: 2, author: 'R1' }), makeComment({ id: 3, author: 'R2' })],
 				}),
 			});
-			await fireEvent.click(findButton(container, '查看剩余回复'));
+			await fireEvent.click(findButton(container, '展开剩余 1 条回复'));
 			expect(container.querySelector('#comment-3')).toBeTruthy();
 		} finally {
 			restore();
@@ -1429,7 +1430,7 @@ describe('CommentItem —— 点赞', () => {
 			c: makeComment({ id: 1, likeCount: 5, liked: true }),
 			likesEnabled: true,
 		});
-		await fireEvent.click(likeButton(container));
+		await fireEvent.click(container.querySelector('[data-test="like-button"]'));
 
 		await waitFor(() => expect(likeButton(container).getAttribute('aria-pressed')).toBe('false'));
 		expect(mock.calls[0].method).toBe('DELETE');
@@ -1509,5 +1510,186 @@ describe('CommentItem —— 点赞', () => {
 		await tick();
 		expect(likeButton(container).getAttribute('aria-pressed')).toBe('true');
 		expect(likeCount(container)?.textContent.trim()).toBe('9');
+	});
+});
+
+describe('CommentItem —— 深层回复折叠与键盘操作', () => {
+	it('深层回复逐层折叠，按钮文案带剩余条数并维护 aria-expanded', async () => {
+		const { container } = renderItem({
+			c: makeComment({
+				id: 1,
+				replies: [
+					makeComment({
+						id: 2,
+						author: 'R1',
+						replies: [
+							makeComment({ id: 3, author: 'G1' }),
+							makeComment({ id: 4, author: 'G2' }),
+							makeComment({ id: 5, author: 'G3' }),
+						],
+					}),
+					makeComment({ id: 6, author: 'R2' }),
+				],
+			}),
+		});
+		expect(container.querySelector('#comment-3')).toBeTruthy();
+		expect(container.querySelector('#comment-4')).toBeNull();
+		expect(container.querySelector('#comment-6')).toBeNull();
+
+		const innerToggle = findButton(container, '展开剩余 2 条回复');
+		expect(innerToggle).toBeTruthy();
+		expect(innerToggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(innerToggle);
+		expect(container.querySelector('#comment-4')).toBeTruthy();
+		expect(container.querySelector('#comment-5')).toBeTruthy();
+		expect(innerToggle.getAttribute('aria-expanded')).toBe('true');
+		expect(findButton(container, '收起回复')).toBeTruthy();
+
+		const outerToggle = findButton(container, '展开剩余 1 条回复');
+		expect(outerToggle).toBeTruthy();
+		await fireEvent.click(outerToggle);
+		expect(container.querySelector('#comment-6')).toBeTruthy();
+	});
+
+	it('日期后不再渲染 # 分享锚点', () => {
+		for (const depth of [0, 1]) {
+			const { container } = renderItem({ c: makeComment({ id: 7, author: 'Root' }), depth });
+			expect(container.querySelector('[data-test="comment-anchor"]')).toBeNull();
+			const head = container.querySelector('[data-comment-head]');
+			expect(head.textContent.trim().endsWith('#')).toBe(false);
+			cleanup();
+		}
+	});
+
+	it('回复表单打开时自动聚焦，按 Escape 派发 cancel', async () => {
+		const cancel = vi.fn();
+		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1 }, { cancel });
+		await waitFor(() => expect(document.activeElement).toBe(container.querySelector('#reply-author-1')));
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(cancel).toHaveBeenCalledTimes(1);
+	});
+
+	it('回复表单内的字段带有 aria-required 与 aria-invalid/aria-describedby 契约', async () => {
+		const { container } = renderItem({ c: makeComment({ id: 1 }), replyingToId: 1 });
+		const author = container.querySelector('#reply-author-1');
+		expect(author.getAttribute('aria-required')).toBe('true');
+		await fireEvent.blur(author);
+		expect(author.getAttribute('aria-invalid')).toBe('true');
+		expect(author.getAttribute('aria-describedby')).toBe('reply-form-error-1');
+		expect(container.querySelector('#reply-form-error-1').getAttribute('role')).toBe('alert');
+	});
+
+	it('点赞失败时通过 onError 上报 type=like，并沿用 notify 选项', async () => {
+		const notify = vi.fn((_message, _kind) => {});
+		const onError = vi.fn();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new Error('network down');
+			})
+		);
+		const { container } = renderItem({
+			c: makeComment({ id: 1, likeCount: 1, liked: false }),
+			likesEnabled: true,
+			notifyOption: notify,
+			onError,
+		});
+		await fireEvent.click(container.querySelector('[data-test="like-button"]'));
+		await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+		expect(onError.mock.calls[0][0]).toMatchObject({ type: 'like' });
+		expect(notify).toHaveBeenCalledWith('点赞失败，请稍后再试', 'error');
+	});
+});
+
+describe('CommentItem —— 置顶 / 精选 / 博主赞状态徽标', () => {
+	it('isPinned / isFeatured / bloggerLiked 为 true 时渲染对应徽标与可访问名称', () => {
+		const { container } = renderItem({
+			c: makeComment({ id: 1, isPinned: true, isFeatured: true, bloggerLiked: true }),
+		});
+		const pinned = container.querySelector('[data-test="badge-pinned"]');
+		const featured = container.querySelector('[data-test="badge-featured"]');
+		const bloggerLiked = container.querySelector('[data-test="badge-blogger-liked"]');
+		expect(pinned?.textContent).toContain('置顶');
+		expect(pinned?.getAttribute('aria-label')).toBe('置顶');
+		expect(featured?.textContent).toContain('精选');
+		expect(bloggerLiked?.textContent).toContain('博主赞过');
+	});
+
+	it('字段缺省 / false / 布尔字符串 false 时不渲染徽标', () => {
+		const { container } = renderItem({
+			c: makeComment({ id: 1, isPinned: false, isFeatured: false, bloggerLiked: false }),
+		});
+		expect(container.querySelector('[data-test="badge-pinned"]')).toBeNull();
+		expect(container.querySelector('[data-test="badge-featured"]')).toBeNull();
+		expect(container.querySelector('[data-test="badge-blogger-liked"]')).toBeNull();
+
+		cleanup();
+		const { container: c2 } = renderItem({
+			c: makeComment({ id: 2, isPinned: 'false', isFeatured: 'false', bloggerLiked: 'false' }),
+		});
+		expect(c2.querySelector('[data-test="badge-pinned"]')).toBeNull();
+		expect(c2.querySelector('[data-test="badge-featured"]')).toBeNull();
+		expect(c2.querySelector('[data-test="badge-blogger-liked"]')).toBeNull();
+	});
+
+	it('英文界面下徽标文案为英文', () => {
+		const { container } = renderItem({
+			c: makeComment({ id: 1, isPinned: true, isFeatured: true, bloggerLiked: true }),
+			language: 'en',
+		});
+		expect(container.querySelector('[data-test="badge-pinned"]').textContent).toContain('Pinned');
+		expect(container.querySelector('[data-test="badge-featured"]').textContent).toContain('Featured');
+		expect(container.querySelector('[data-test="badge-blogger-liked"]').textContent).toContain('Liked by blogger');
+	});
+
+	it('顶层评论保持服务端返回顺序（不在客户端重排）', async () => {
+		const fetch = vi.fn(async () =>
+			jsonResponse({
+				data: {
+					comments: [
+						makeComment({ id: 4, author: 'Second' }),
+						makeComment({ id: 1, author: 'First', isPinned: true }),
+					],
+					pagination: { totalPage: 1 },
+				},
+			})
+		);
+		vi.stubGlobal('fetch', fetch);
+		const { default: Comments } = await import('../src/comment/Comments.svelte');
+		const { container } = render(Comments, {
+			props: {
+				postSlug: '/posts/demo',
+				apiUrl: 'https://api.example.com',
+				postTitle: '演示文章',
+			},
+		});
+		await waitFor(() => expect(container.querySelector('#comment-4')).toBeTruthy());
+		const items = [...container.querySelectorAll('[id^="comment-"]')];
+		expect(items.map((el) => el.id)).toEqual(['comment-4', 'comment-1']);
+	});
+
+	it('移动端拍平回复时置顶项优先于时间顺序，其余仍按时间正序', async () => {
+		const restore = stubMatchMedia(true);
+		try {
+			const { container } = renderItem({
+				c: makeComment({
+					id: 1,
+					replies: [
+						makeComment({ id: 2, author: 'Earlier', pubDate: 1730000100000 }),
+						makeComment({ id: 3, author: 'PinnedLater', pubDate: 1730000300000, isPinned: true }),
+						makeComment({ id: 4, author: 'Later', pubDate: 1730000200000 }),
+					],
+				}),
+			});
+			// 默认只显示拍平后的第一条：置顶项必须排在最前
+			expect(container.querySelector('#comment-3')).toBeTruthy();
+			expect(container.querySelector('#comment-2')).toBeNull();
+			expect(container.querySelector('#comment-4')).toBeNull();
+			await fireEvent.click(findButton(container, '展开剩余 2 条回复'));
+			expect(container.querySelector('#comment-2')).toBeTruthy();
+			expect(container.querySelector('#comment-4')).toBeTruthy();
+		} finally {
+			restore();
+		}
 	});
 });

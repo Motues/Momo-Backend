@@ -14,10 +14,21 @@ export const updateComment = async (c: Context<{ Bindings: Bindings }>) => {
     }, 400);
   }
 
-  const allowed = ['author', 'email', 'content_text', 'url'];
+  const allowed = ['author', 'email', 'content_text', 'url', 'is_pinned', 'is_featured', 'blogger_liked'];
 
   for (const key of allowed) {
     if (fields[key] !== undefined && typeof fields[key] !== 'string') {
+      const flag = ['is_pinned', 'is_featured', 'blogger_liked'].includes(key);
+      if (!flag) return c.json({ code: 400, message: "Invalid field type" }, 400);
+      const raw = fields[key];
+      if (typeof raw === 'boolean') fields[key] = raw ? 1 : 0;
+      else if (raw === 0 || raw === 1 || raw === '0' || raw === '1') fields[key] = Number(raw);
+      else return c.json({ code: 400, message: "Invalid field type" }, 400);
+    } else if (['is_pinned', 'is_featured', 'blogger_liked'].includes(key) && fields[key] !== undefined) {
+      if (fields[key] === '0' || fields[key] === '1') fields[key] = Number(fields[key]);
+      else return c.json({ code: 400, message: "Invalid field type" }, 400);
+    }
+    if (fields[key] !== undefined && !['is_pinned', 'is_featured', 'blogger_liked'].includes(key) && typeof fields[key] !== 'string') {
       return c.json({ code: 400, message: "Invalid field type" }, 400);
     }
   }

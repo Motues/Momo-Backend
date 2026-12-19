@@ -124,14 +124,17 @@ func (h *CommentHandler) PostComment(c *gin.Context) {
 	// 3. 检查评论频率控制 (60秒冷却，管理员邮箱不限流)
 	clientIP := utils.GetClientIP(c)
 	if !isAdminEmail {
-		lastComment, err := h.Repo.GetLastCommentByIP(c.Request.Context(), clientIP)
-		if err == nil && lastComment != nil && lastComment.PubDate > 0 {
-			if time.Now().UnixMilli()-lastComment.PubDate < 60000 {
-				c.JSON(http.StatusTooManyRequests, gin.H{
-					"code":    429,
-					"message": "Time limit exceeded. Please wait.",
-				})
-				return
+		cooldownSeconds := utils.ResolveCommentCooldownSeconds(utils.GetSetting(utils.CommentCooldownSecondsKey))
+		if cooldownSeconds > 0 {
+			lastComment, err := h.Repo.GetLastCommentByIP(c.Request.Context(), clientIP)
+			if err == nil && lastComment != nil && lastComment.PubDate > 0 {
+				if time.Now().UnixMilli()-lastComment.PubDate < int64(cooldownSeconds)*1000 {
+					c.JSON(http.StatusTooManyRequests, gin.H{
+						"code":    429,
+						"message": "Time limit exceeded. Please wait.",
+					})
+					return
+				}
 			}
 		}
 	}
@@ -281,6 +284,16 @@ func (h *CommentHandler) PostComment(c *gin.Context) {
 	}
 
 	// 发送邮件通知（正文用渲染后的 HTML：净化过的 content_html + 短代码水合，见 doc/mail.md）
+	if req.NotifyReply != nil {
+		if err := utils.SetReplyNotifyOptOut(req.Email, !*req.NotifyReply); err != nil {
+			log.Printf("[WARN] 记录回复通知偏好失败: %v", err)
+		}
+	}
+	go utils.SendWebhookEvent(
+		map[bool]string{true: "pending_comment", false: "new_comment"}[comment.Status == "pending"],
+		map[bool]string{true: "有新评论待审核", false: "有新评论"}[comment.Status == "pending"],
+		fmt.Sprintf("文章：%s\n作者：%s\n内容：%s", sanitizedPostTitle, sanitizedAuthor, sanitizedContent),
+	)
 	// 同样先在请求协程里解析好服务实例，goroutine 里就不再读设置表
 	notificationService := utils.GetService()
 	if notificationService.IsAvailable() && utils.IsEmailEnabled() {
@@ -293,7 +306,8 @@ func (h *CommentHandler) PostComment(c *gin.Context) {
 					log.Printf("Failed to fetch parent comment: %v", err)
 					return
 				}
-				if parentComment.Email != req.Email {
+				if parentComment.Email != req.Email && !utils.IsReplyNotifyOptedOut(parentComment.Email) {
+					unsubscribeURL, _ := utils.BuildReplyUnsubscribeURL(resolvePublicBaseURL(c), parentComment.Email)
 					err = notificationService.SendCommentReplyNotification(
 						parentComment.Email,
 						parentComment.Author,
@@ -304,6 +318,7 @@ func (h *CommentHandler) PostComment(c *gin.Context) {
 						sanitizedPostURL,
 						utils.HydrateEmailEmoji(parentComment.ContentHTML),
 						utils.HydrateEmailEmoji(comment.ContentHTML),
+						unsubscribeURL,
 					)
 					if err != nil {
 						log.Printf("Failed to send reply notification: %v", err)
@@ -359,7 +374,9 @@ const (
 
 func (h *CommentHandler) GetComments(c *gin.Context) {
 	clientIP := utils.GetClientIP(c)
-	if !utils.AllowRequest("comments:get:"+clientIP, commentsGetRateLimit, commentsGetRateWindow) {
+	listRateLimit := utils.ResolveCommentListRateLimit(utils.GetSetting(utils.CommentListRateLimitKey))
+	listRateWindow := time.Duration(utils.ResolveCommentListRateWindowSeconds(utils.GetSetting(utils.CommentListRateWindowSecondsKey))) * time.Second
+	if listRateLimit > 0 && !utils.AllowRequest("comments:get:"+clientIP, listRateLimit, listRateWindow) {
 		c.JSON(http.StatusTooManyRequests, gin.H{
 			"code":    429,
 			"message": "Too many requests. Please slow down.",
@@ -535,6 +552,9 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	}
 
 	var allResponses []*model.CommentResponse
+	pinEnabled := utils.NormalizeCommentSwitch(setting(utils.CommentPinEnabledKey)) == "true"
+	featuredEnabled := utils.NormalizeCommentSwitch(setting(utils.CommentFeaturedEnabledKey)) == "true"
+	bloggerLikeEnabled := utils.NormalizeCommentSwitch(setting(utils.BloggerLikeEnabledKey)) == "true"
 	// 评论 id → 归一化邮箱：公开响应不下发 email，休眠提醒要按身份定位收件人，
 	// 因此在这里顺手记一份反查表（不改变任何响应字段）。
 	emailsByCommentID := make(map[int64]string, len(allComments))
@@ -547,16 +567,19 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 			_, trusted = trustedLinks[utils.TrustedLinkKey(comm.Email, *comm.URL)]
 		}
 		res := &model.CommentResponse{
-			ID:          comm.ID,
-			Author:      comm.Author,
-			URL:         comm.URL,
-			Avatar:      utils.ResolveAvatarURL(avatarEnabled, avatarConfig, comm.Email, comm.Author),
-			ContentText: comm.ContentText,
-			ContentHTML: comm.ContentHTML,
-			PubDate:     time.UnixMilli(comm.PubDate).UTC().Format("2006-01-02T15:04:05.000Z"),
-			ParentID:    comm.ParentID,
-			Replies:     []*model.CommentResponse{},
-			IsBlogger:   utils.IsAdminEmail(comm.Email, admins),
+			ID:           comm.ID,
+			Author:       comm.Author,
+			URL:          comm.URL,
+			Avatar:       utils.ResolveAvatarURL(avatarEnabled, avatarConfig, comm.Email, comm.Author),
+			ContentText:  comm.ContentText,
+			ContentHTML:  comm.ContentHTML,
+			PubDate:      time.UnixMilli(comm.PubDate).UTC().Format("2006-01-02T15:04:05.000Z"),
+			ParentID:     comm.ParentID,
+			Replies:      []*model.CommentResponse{},
+			IsBlogger:    utils.IsAdminEmail(comm.Email, admins),
+			IsPinned:     pinEnabled && comm.IsPinned == 1,
+			IsFeatured:   featuredEnabled && comm.IsFeatured == 1,
+			BloggerLiked: bloggerLikeEnabled && comm.BloggerLiked == 1,
 			UrlDormant: utils.IsUrlDormant(
 				linkSecurityEnabled, hasURL, linkDormantDays, nowMillisValue-lastAt, known, trusted),
 		}
@@ -571,6 +594,9 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		tree := buildCommentTree(allResponses)
 		// 根评论按所选顺序排序；回复已在建树时按升序挂好，不参与根排序（对话顺序不受根排序影响）
 		sortCommentResponses(tree, pubDateByID, sortOrder, hotLikeCounts)
+		if pinEnabled {
+			tree = partitionPinnedResponses(tree)
+		}
 		total = len(tree)
 
 		start, end := slicePagination(total, page, limit)
@@ -579,6 +605,9 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		// 扁平模式：整个列表按所选排序，再对已排序结果切片分页
 		flat := append([]*model.CommentResponse(nil), allResponses...)
 		sortCommentResponses(flat, pubDateByID, sortOrder, hotLikeCounts)
+		if pinEnabled {
+			flat = partitionPinnedResponses(flat)
+		}
 		total = len(flat)
 		start, end := slicePagination(total, page, limit)
 		result = flat[start:end]
