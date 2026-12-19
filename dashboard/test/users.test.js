@@ -295,7 +295,7 @@ describe('Users - 人工确认休眠链接（确认安全 / 撤销）', () => {
 
 	it('确认失败时提示错误且不刷新', async () => {
 		await mountUsers([makeUser({ url: URL_, urlDormant: true })]);
-		requestMock.post.mockRejectedValue(new Error('boom'));
+		requestMock.post.mockRejectedValue(new Error(''));
 
 		await trustButton().trigger('click');
 		await flushPromises();

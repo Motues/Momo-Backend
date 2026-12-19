@@ -11,7 +11,7 @@ import { createTestRouter, AdminLayoutStub } from './support/harness.js';
 const EXPECTED_CARDS = [
 	{ href: '/settings/basic', title: '基本设置', keywords: ['站点名称', 'API 地址', '管理员邮箱', '管理员评论密钥', '评论审核', '邮箱验证', '博主标识', '占位符'] },
 	{ href: '/settings/account', title: '账户安全' },
-	{ href: '/settings/email', title: '邮件通知', keywords: ['SMTP'] },
+	{ href: '/settings/email', title: '通知设置', keywords: ['SMTP', '通知事件', 'Webhook'] },
 	{ href: '/settings/security', title: '访问控制', keywords: ['来源白名单', 'IP', '邮箱黑名单', '真实 IP 识别'] },
 	{ href: '/settings/link', title: '链接安全', keywords: ['休眠链接', '历史'] },
 	{ href: '/settings/verify', title: '人机验证', keywords: ['工作量证明', '环境质询', '来源域名绑定', '认证记录保留'] },

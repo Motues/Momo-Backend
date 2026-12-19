@@ -22,6 +22,10 @@ function show(message, type = 'info', duration = 3000) {
   el.id = id;
   // 颜色走样式类（同一处维护浅色/深色两套）
   el.className = `momo-toast momo-toast-${type}`;
+  // 读屏可感知：错误用 alert / assertive，其余用 status / polite
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
+  el.setAttribute('aria-atomic', 'true');
   // 使用 textContent 而非 innerHTML：message 可能来自服务端响应，
   // 直接 innerHTML 会形成 DOM XSS 注入点。
   const icon = document.createElement('i');

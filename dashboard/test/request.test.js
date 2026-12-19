@@ -266,19 +266,68 @@ describe('响应拦截器 - HTTP 错误分支', () => {
 		expect(toastMock.error).not.toHaveBeenCalled();
 	});
 
-	it('HTTP 401 但响应体没有 code 时拒绝且不清 token', async () => {
-		localStorage.setItem('token', 'valid');
+	it('HTTP 401 且响应体没有 code 时按会话过期处理', async () => {
+		localStorage.setItem('token', 'expired');
 		const error = { response: { status: 401, data: { message: '登录失效' } } };
-		await expect(runResponseError(error)).rejects.toThrow('登录失效');
-		// 已记录：该分支只依赖响应体 code，不会清理本地 token
-		expect(localStorage.getItem('token')).toBe('valid');
-		expect(pushSpy).not.toHaveBeenCalled();
+		await expect(runResponseError(error)).rejects.toBe(error);
+		expect(localStorage.getItem('token')).toBeNull();
+		expect(pushSpy).toHaveBeenCalledWith('/login');
+		expect(toastMock.error).toHaveBeenCalledWith('登录已过期或凭证无效，请重新登录');
 	});
 
 	it('HTTP 400 但响应体没有 code 时走通用错误提示', async () => {
 		const error = { response: { status: 400, data: {} }, message: 'Request failed' };
-		await expect(runResponseError(error)).rejects.toBe(error);
+		await expect(runResponseError(error)).rejects.toThrow('Request failed');
 		expect(toastMock.error).toHaveBeenCalledWith('Request failed');
+	});
+
+	it('登录接口 401 不当作会话过期：不清 token、不跳登录', async () => {
+		localStorage.setItem('token', 'valid');
+		const error = {
+			config: { url: '/admin/login' },
+			response: { status: 401, data: { code: 401, message: 'Invalid username or password' } },
+		};
+		await expect(runResponseError(error)).rejects.toThrow('用户名或密码错误');
+		expect(localStorage.getItem('token')).toBe('valid');
+		expect(pushSpy).not.toHaveBeenCalled();
+		expect(toastMock.error).not.toHaveBeenCalled();
+	});
+
+	it('改密接口 401 不做全局会话过期处理，由页面展示原因', async () => {
+		localStorage.setItem('token', 'valid');
+		const error = {
+			config: { url: '/admin/password' },
+			response: { status: 401, data: { code: 401, message: 'Current credentials are incorrect' } },
+		};
+		await expect(runResponseError(error)).rejects.toThrow('当前用户名或密码不正确');
+		expect(localStorage.getItem('token')).toBe('valid');
+		expect(pushSpy).not.toHaveBeenCalled();
+		expect(toastMock.error).not.toHaveBeenCalled();
+	});
+
+	it('HTTP 400 保留后端 data.errors 供页面展示', async () => {
+		const error = {
+			response: {
+				status: 400,
+				data: { code: 400, message: '导入失败', data: { errors: ['第 1 条缺少正文'] } },
+			},
+		};
+		await expect(runResponseError(error)).rejects.toMatchObject({
+			message: '导入失败',
+			data: { errors: ['第 1 条缺少正文'] },
+		});
+		expect(toastMock.error).not.toHaveBeenCalled();
+	});
+
+	it('HTTP 500 展示后端原因并标记已提示，避免页面重复弹 toast', async () => {
+		const error = { response: { status: 500, data: { code: 500, message: '数据库错误' } } };
+		try {
+			await runResponseError(error);
+		} catch (err) {
+			expect(err.momoToastShown).toBe(true);
+		}
+		expect(toastMock.error).toHaveBeenCalledTimes(1);
+		expect(toastMock.error).toHaveBeenCalledWith('数据库错误');
 	});
 
 	it('无响应体的 HTTP 500 走通用错误提示', async () => {

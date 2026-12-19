@@ -52,7 +52,7 @@ const PAGES = [
 		forbidden: ['text-blue-500', 'focus:ring-blue-500'],
 	},
 	{
-		name: '邮件通知',
+		name: '通知设置',
 		component: EmailSettings,
 		path: '/settings/email',
 		hue: 'teal',

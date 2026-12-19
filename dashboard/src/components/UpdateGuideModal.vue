@@ -2,7 +2,7 @@
   <Teleport to="body">
     <div
       v-if="visible"
-      class="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      class="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-guide-title"
@@ -13,9 +13,9 @@
       <div
         ref="dialogEl"
         tabindex="-1"
-        class="relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl focus:outline-none"
+        class="relative flex max-h-[95dvh] sm:max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl focus:outline-none"
       >
-        <header class="flex shrink-0 items-start gap-3 border-b border-slate-100 px-5 py-4">
+        <header class="flex shrink-0 items-start gap-3 border-b border-slate-100 px-4 sm:px-5 py-3 sm:py-4">
           <div
             class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50"
             aria-hidden="true"
@@ -24,11 +24,11 @@
           </div>
           <div class="min-w-0 flex-1">
             <h3 id="update-guide-title" class="text-sm font-semibold text-slate-800">
-              发现新版本
+              {{ t('guides.update.title') }}
               <span class="font-mono text-blue-600">v{{ latestVersion }}</span>
             </h3>
             <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-              <span>当前版本</span>
+              <span>{{ t('guides.update.currentVersion') }}</span>
               <span class="font-mono">v{{ currentVersion }}</span>
               <i class="fa-solid fa-arrow-right text-[9px] text-slate-300" aria-hidden="true"></i>
               <span class="font-mono font-medium text-blue-600">v{{ latestVersion }}</span>
@@ -37,7 +37,7 @@
           <button
             type="button"
             class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-            aria-label="关闭升级提示"
+            :aria-label="t('guides.update.closeAria')"
             data-test="update-guide-close"
             @click="close"
           >
@@ -45,10 +45,10 @@
           </button>
         </header>
 
-        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 sm:px-5 py-4">
           <section>
             <h4 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-              数据库变更
+              {{ t('guides.update.databaseChanges') }}
             </h4>
 
             <div
@@ -70,14 +70,13 @@
                       v-if="change.manual"
                       class="ml-1 inline-block rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-700"
                     >
-                      需手动迁移
+                      {{ t('guides.update.manualMigration') }}
                     </span>
                   </span>
                 </li>
               </ul>
               <p class="mt-2 border-t border-amber-200/70 pt-2 text-[11px] leading-relaxed text-amber-800">
-                除标注「需手动迁移」的项外，Node.js / Go 会在启动时、Worker 会在首次请求时自动补表 /
-                补列。升级前建议先备份数据库。
+                {{ t('guides.update.databaseHint') }}
               </p>
             </div>
 
@@ -90,8 +89,7 @@
                 aria-hidden="true"
               ></i>
               <p class="text-xs leading-relaxed text-emerald-800">
-                本次升级不涉及已知的数据库结构变更，替换文件并重启即可；如有变更请以 Release
-                说明为准。升级前仍建议备份数据库。
+                {{ t('guides.update.noDatabaseChanges') }}
               </p>
             </div>
           </section>
@@ -99,7 +97,7 @@
           <section>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h4 class="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                升级步骤
+                {{ t('guides.update.upgradeSteps') }}
               </h4>
               <span
                 v-if="deploymentBadge"
@@ -116,7 +114,7 @@
               data-test="update-guide-detecting"
             >
               <i class="fa-solid fa-arrows-rotate fa-spin" aria-hidden="true"></i>
-              正在识别当前部署方式…
+              {{ t('guides.update.detecting') }}
             </div>
 
             <div
@@ -124,9 +122,9 @@
               class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5"
               data-test="update-guide-manual"
             >
-              <p class="text-xs font-medium text-amber-900">无法自动识别部署方式</p>
+              <p class="text-xs font-medium text-amber-900">{{ t('guides.update.detectFailedTitle') }}</p>
               <p class="mt-1 text-[11px] leading-relaxed text-amber-800">
-                {{ runtimeError || '当前后端没有返回运行时信息，可能是旧版本；请手动选择。' }}
+                {{ runtimeError || t('guides.update.runtimeFallback') }}
               </p>
               <div class="mt-2 grid grid-cols-2 gap-2">
                 <button
@@ -146,17 +144,17 @@
                 v-if="runtimeError && !runtimeInfo"
                 class="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-slate-400"
               >
-                <span>自动识别失败，当前按手动选择显示。</span>
+                <span>{{ t('guides.update.detectFailed') }}</span>
                 <button
                   type="button"
                   class="text-blue-500 hover:underline"
                   @click="detectDeployment"
                 >
-                  重新识别
+                  {{ t('guides.update.redetect') }}
                 </button>
                 <span aria-hidden="true">·</span>
                 <button type="button" class="text-blue-500 hover:underline" @click="clearManual">
-                  重新选择
+                  {{ t('guides.update.reselect') }}
                 </button>
               </div>
 
@@ -198,20 +196,20 @@
           </section>
 
           <p class="text-[11px] leading-relaxed text-slate-400">
-            面板与后端请一起升级；评论组件按需替换 CDN 引用。完整步骤见
+            {{ t('guides.update.footerPrefix') }}
             <a
               :href="UPDATE_DOC_URL"
               target="_blank"
               rel="noopener noreferrer"
               class="text-blue-500 hover:underline"
             >
-              更新文档
+              {{ t('guides.update.docLink') }}
             </a>。
           </p>
         </div>
 
         <footer
-          class="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3"
+          class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 sm:px-5 py-3"
         >
           <a
             :href="UPDATE_DOC_URL"
@@ -219,7 +217,7 @@
             rel="noopener noreferrer"
             class="text-[11px] text-slate-500 transition-colors hover:text-blue-600 hover:underline"
           >
-            完整更新文档
+            {{ t('guides.update.fullDocLink') }}
           </a>
           <div class="flex items-center gap-2">
             <button
@@ -227,7 +225,7 @@
               class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100"
               @click="close"
             >
-              稍后
+              {{ t('guides.update.later') }}
             </button>
             <a
               :href="releaseHref"
@@ -237,7 +235,7 @@
               data-test="update-guide-release-link"
             >
               <i class="fa-brands fa-github" aria-hidden="true"></i>
-              查看 Release 页面
+              {{ t('guides.update.releasePage') }}
             </a>
           </div>
         </footer>
@@ -248,6 +246,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { t } from '../i18n';
 import { releaseTagUrl } from '../utils/version';
 import {
   DEPLOYMENT_LABELS,
@@ -289,8 +288,8 @@ const deploymentDetail = computed(() => {
   const info = runtimeInfo.value;
   if (deployment.value === 'worker') return '';
   if (deployment.value === 'docker') {
-    if (info.runtime === 'node') return 'Node.js 镜像';
-    if (info.runtime === 'go') return 'Go 镜像';
+    if (info.runtime === 'node') return t('guides.update.nodeImage');
+    if (info.runtime === 'go') return t('guides.update.goImage');
     return '';
   }
   return `${info.os} / ${info.arch}`;
@@ -302,7 +301,7 @@ const deploymentBadge = computed(() => {
     ? deploymentDetail.value
       ? ` · ${deploymentDetail.value}`
       : ''
-    : ' · 手动选择';
+    : ` · ${t('guides.update.manualChoice')}`;
   return `${deploymentLabel.value}${suffix}`;
 });
 
@@ -351,7 +350,7 @@ async function detectDeployment() {
     runtimeInfo.value = await fetchRuntimeInfo();
   } catch (error) {
     runtimeInfo.value = null;
-    runtimeError.value = error?.message || '无法自动识别部署方式';
+    runtimeError.value = error?.message || t('guides.update.detectErrorFallback');
   } finally {
     runtimeLoading.value = false;
   }
@@ -359,9 +358,39 @@ async function detectDeployment() {
 
 const close = () => emit('close');
 
-/** Esc 关闭：浮窗覆盖了整个页面，键盘用户不应该只能去点右上角 */
+const FOCUSABLE_SELECTOR = [
+  'input:not([disabled])',
+  'button:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'a[href]',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+/** Esc 关闭 + Tab 焦点陷阱：浮窗覆盖了整个页面，键盘用户不应把焦点跑到背景 */
 function onKeydown(event) {
-  if (event.key === 'Escape' && props.visible) close();
+  if (!props.visible) return;
+  if (event.key === 'Escape') {
+    close();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const dialog = dialogEl.value;
+  if (!dialog) return;
+  const items = Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR));
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey) {
+    if (active === first || !dialog.contains(active)) {
+      event.preventDefault();
+      last.focus();
+    }
+  } else if (active === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown));

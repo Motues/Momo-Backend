@@ -1,4 +1,5 @@
 import { normalizeApiUrl } from './apiUrl';
+import { t } from '../i18n';
 
 /**
  * 读取后端 /health 的运行时字段并判断部署方式。
@@ -116,7 +117,7 @@ export async function fetchRuntimeInfo(options = {}) {
 		baseUrl = resolveApiBaseUrl(),
 		timeoutMs = 5000,
 	} = options;
-	if (typeof fetchImpl !== 'function') throw new Error('当前环境不支持 fetch');
+	if (typeof fetchImpl !== 'function') throw new Error(t('common.fetchUnsupported'));
 
 	const controller = typeof AbortController === 'function' ? new AbortController() : null;
 	const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -131,11 +132,11 @@ export async function fetchRuntimeInfo(options = {}) {
 		try {
 			body = await res.json();
 		} catch {
-			throw new Error('健康检查响应不是 JSON');
+			throw new Error(t('common.runtime.invalidJson'));
 		}
 
 		const info = normalizeRuntimeInfo(body?.data);
-		if (!info) throw new Error('当前后端未返回部署方式');
+		if (!info) throw new Error(t('common.runtime.missingRuntime'));
 		return info;
 	} finally {
 		if (timer) clearTimeout(timer);

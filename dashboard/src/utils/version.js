@@ -7,6 +7,7 @@
  *   2. 失败回退 jsDelivr 上的 npm 包版本（国内可达性更好）
  *   3. 两者都失败则抛错，由调用方决定是否沿用旧缓存
  */
+import { t } from '../i18n';
 
 /** 构建期由 vite define 注入；在未注入的环境（如直接跑源码）回退为 dev 版本 */
 export const APP_VERSION = (() => {
@@ -131,7 +132,7 @@ async function requestJson(url, fetchImpl, timeoutMs) {
 			signal: controller ? controller.signal : undefined,
 			headers: { Accept: 'application/json' },
 		});
-		if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? '未知'}`);
+		if (!res || !res.ok) throw new Error(`HTTP ${res?.status ?? t('common.unknown')}`);
 		return await res.json();
 	} finally {
 		if (timer) clearTimeout(timer);
@@ -158,7 +159,7 @@ const VERSION_SOURCES = [
  */
 export async function fetchLatestVersion(options = {}) {
 	const { fetchImpl = globalThis.fetch, timeoutMs = REQUEST_TIMEOUT_MS } = options;
-	if (typeof fetchImpl !== 'function') throw new Error('当前环境不支持 fetch');
+	if (typeof fetchImpl !== 'function') throw new Error(t('common.fetchUnsupported'));
 
 	let lastError = null;
 	for (const source of VERSION_SOURCES) {
@@ -166,11 +167,11 @@ export async function fetchLatestVersion(options = {}) {
 			const data = await requestJson(source.url, fetchImpl, timeoutMs);
 			const picked = source.pick(data);
 			const version = normalizeVersion(picked?.version);
-			if (!version) throw new Error('响应中缺少版本号');
+			if (!version) throw new Error(t('common.version.missingVersion'));
 			return { version, url: picked.url || RELEASE_PAGE_URL, source: source.name };
 		} catch (error) {
 			lastError = error;
 		}
 	}
-	throw lastError ?? new Error('检查更新失败');
+	throw lastError ?? new Error(t('common.version.checkFailed'));
 }

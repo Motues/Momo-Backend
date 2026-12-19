@@ -24,11 +24,11 @@
       v-if="hasUpdate"
       type="button"
       class="text-[10px] text-blue-600 hover:underline"
-      title="查看升级指南"
+      :title="t('shell.version.viewGuide')"
       data-test="version-update-button"
       @click="openGuide"
     >
-      发现新版本 v{{ latestVersion }}
+      {{ t('shell.version.updateAvailable', { version: latestVersion }) }}
     </button>
     <button
       v-else-if="error"
@@ -37,7 +37,7 @@
       data-test="version-error"
       @click="checkNow"
     >
-      检查更新失败，点击重试
+      {{ t('shell.version.retry') }}
     </button>
 
     <UpdateGuideModal
@@ -54,6 +54,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useVersionCheck } from '../composables/useVersionCheck';
 import { releaseTagUrl } from '../utils/version';
+import { t } from '../i18n';
 import UpdateGuideModal from './UpdateGuideModal.vue';
 
 const props = defineProps({
@@ -68,9 +69,9 @@ const linkUrl = computed(() => releaseUrl.value || releaseTagUrl(latestVersion.v
 const showGuide = ref(false);
 
 const title = computed(() => {
-  if (hasUpdate.value) return `发现新版本 v${latestVersion.value}，点击查看升级指南`;
-  if (checking.value) return '正在检查更新...';
-  return '点击检查更新';
+  if (hasUpdate.value) return t('shell.version.updateTitle', { version: latestVersion.value });
+  if (checking.value) return t('shell.version.checking');
+  return t('shell.version.clickToCheck');
 });
 
 const openGuide = () => {

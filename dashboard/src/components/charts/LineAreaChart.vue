@@ -6,7 +6,7 @@
       :height="height"
       class="block"
       role="img"
-      aria-label="评论趋势折线图"
+      :aria-label="t('common.chart.lineAriaLabel')"
       @mousemove="onMove"
       @mouseleave="clearHover"
     >
@@ -50,7 +50,7 @@
 
       <text v-if="points.length === 0" :x="width / 2" :y="height / 2" text-anchor="middle" font-size="12"
         :style="{ fill: 'var(--chart-empty)' }">
-        暂无数据
+        {{ t('common.chart.noData') }}
       </text>
 
       <template v-else>
@@ -93,7 +93,7 @@
       :style="tooltipStyle"
     >
       <div>{{ rawLabels[hoverIndex] }}</div>
-      <div>评论数: {{ values[hoverIndex] }}</div>
+      <div>{{ t('common.chart.commentCount', { count: values[hoverIndex] }) }}</div>
     </div>
   </div>
 </template>
@@ -112,6 +112,7 @@
 import { computed, ref, useId } from 'vue';
 import { useElementSize } from '../../composables/useElementSize';
 import { buildScale, buildXLabels, closeAreaPath, smoothLine } from '../../utils/chart';
+import { t } from '../../i18n';
 
 const props = defineProps({
   labels: { type: Array, default: () => [] },

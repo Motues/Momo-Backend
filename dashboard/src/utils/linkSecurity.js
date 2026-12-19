@@ -9,6 +9,8 @@
  * 绝不会因为一个脏值把全站链接拦起来。
  */
 
+import { t } from '../i18n';
+
 /** 休眠天数默认值（`doc/link_security.md` 第 1 节） */
 export const DEFAULT_LINK_DORMANT_DAYS = 30;
 
@@ -17,7 +19,10 @@ export const MIN_LINK_DORMANT_DAYS = 1;
 export const MAX_LINK_DORMANT_DAYS = 3650;
 
 /** 非法休眠天数的错误文案（与 `doc/vectors/link-security-v1.json` 的 errors 逐字一致） */
-export const LINK_DORMANT_DAYS_ERROR = `link_dormant_days 必须是 ${MIN_LINK_DORMANT_DAYS}-${MAX_LINK_DORMANT_DAYS} 之间的整数`;
+export const LINK_DORMANT_DAYS_ERROR = t('settingsAdvanced.linkSecurity.dormantDaysError', {
+	min: MIN_LINK_DORMANT_DAYS,
+	max: MAX_LINK_DORMANT_DAYS,
+});
 
 /** 归一化开关：只有 true（大小写/空格无关）才是 `'true'`，其余 fail-closed 为 `'false'` */
 export function normalizeLinkSwitch(value) {

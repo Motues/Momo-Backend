@@ -150,7 +150,8 @@ const scrollToHash = (hash) =>
   })
 
 const router = createRouter({
-  history: createWebHistory(),
+  // 支持子路径部署：构建时由 Vite 的 base（DASHBOARD_BASE）注入 BASE_URL
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition

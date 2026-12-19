@@ -231,7 +231,7 @@ describe('Stats - 数据加载', () => {
 	});
 
 	it('请求失败时提示加载失败并结束加载态', async () => {
-		requestMock.get.mockRejectedValue(new Error('boom'));
+		requestMock.get.mockRejectedValue(new Error(''));
 		router = await createTestRouter('/');
 		wrapper = mount(Stats, {
 			global: { plugins: [router], stubs: { AdminLayout: AdminLayoutStub } },

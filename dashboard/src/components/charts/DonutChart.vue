@@ -6,7 +6,7 @@
       :height="height"
       class="block"
       role="img"
-      aria-label="评论状态分布环形图"
+      :aria-label="t('common.chart.donutAriaLabel')"
       @mouseleave="clearHover"
     >
       <!-- 无数据：灰色占位环 -->
@@ -20,7 +20,7 @@
           :stroke-width="outerRadius - innerRadius"
         />
         <text :x="cx" :y="cy + 4" text-anchor="middle" font-size="12"
-          :style="{ fill: 'var(--chart-empty)' }">暂无数据</text>
+          :style="{ fill: 'var(--chart-empty)' }">{{ t('common.chart.noData') }}</text>
       </template>
 
       <template v-else>
@@ -82,6 +82,7 @@
  */
 import { computed, ref } from 'vue';
 import { useElementSize } from '../../composables/useElementSize';
+import { t } from '../../i18n';
 
 const props = defineProps({
   /** [{ name, value, color }] */

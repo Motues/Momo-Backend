@@ -22,11 +22,39 @@
         <span v-if="currentSlug"
           class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-100 text-blue-700 text-xs">
           <i class="fa-solid fa-file-lines"></i>
-          <span class="font-mono truncate max-w-[240px]" :title="currentSlug">{{ currentSlug }}</span>
-          <button @click="clearSlugFilter" class="text-blue-500 hover:text-blue-700" title="清除文章筛选">
+          <span class="font-mono truncate max-w-[150px] sm:max-w-[240px]" :title="currentSlug">{{ currentSlug }}</span>
+          <button @click="clearSlugFilter" class="text-blue-500 hover:text-blue-700" :title="t('pages.dashboard.clearSlugFilter')" :aria-label="t('pages.dashboard.clearSlugFilter')">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </span>
+      </div>
+
+      <!-- 关键词 / 时间范围 / 排序筛选（同步到 URL 查询参数，便于分享与刷新保持） -->
+      <div class="flex flex-wrap items-center gap-2 mb-4" data-test="comment-filters">
+        <input v-model="keywordInput" type="search" :placeholder="t('pages.dashboard.searchPlaceholder')"
+          :aria-label="t('pages.dashboard.keywordSearchAria')" data-test="comment-keyword"
+          @keydown.enter.prevent="applyFilters"
+          class="flex-1 min-w-[180px] sm:max-w-xs px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+        <label class="flex items-center gap-1 text-xs text-gray-500">
+          {{ t('pages.dashboard.from') }}
+          <DatePicker v-model="fromInput" :aria-label="t('pages.dashboard.startDateAria')" data-test="comment-from"
+            :max="toInput || undefined" class="w-32" @change="applyFilters" />
+        </label>
+        <label class="flex items-center gap-1 text-xs text-gray-500">
+          {{ t('pages.dashboard.to') }}
+          <DatePicker v-model="toInput" :aria-label="t('pages.dashboard.endDateAria')" data-test="comment-to"
+            :min="fromInput || undefined" class="w-32" @change="applyFilters" />
+        </label>
+        <SelectMenu v-model="sortInput" class="w-32" :options="sortOptions" :title="t('pages.dashboard.sortTitle')"
+          @update:model-value="applyFilters" />
+        <button @click="applyFilters"
+          class="px-3 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+          {{ t('pages.dashboard.filterButton') }}
+        </button>
+        <button v-if="hasFilters" @click="clearFilters"
+          class="px-3 py-2 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 transition-colors">
+          {{ t('pages.dashboard.clearFilters') }}
+        </button>
       </div>
 
       <CommentList
@@ -40,18 +68,25 @@
         @batch-update="handleBatchUpdate"
         @filter-slug="applySlugFilter"
         @view-user="viewUserComments"
+        @batch-export="handleBatchExport"
+        @reply="postReply"
       />
     </template>
   </AdminLayout>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import request from '../utils/request';
 import toast from '../utils/toast';
+import { notifyError } from '../utils/apiError';
+import { t } from '../i18n';
 import AdminLayout from '../components/AdminLayout.vue';
 import CommentList from '../components/CommentList.vue';
+import SelectMenu from '../components/SelectMenu.vue';
+import DatePicker from '../components/DatePicker.vue';
+import { buildCommentExportFile } from '../utils/commentExport';
 import {
   BATCH_CASCADE_STATUSES,
   BATCH_STATUS_LABELS,
@@ -69,13 +104,48 @@ const currentStatus = ref('');
 const currentSlug = ref('');
 const batchLoading = ref(false);
 const commentListRef = ref(null);
+const keywordInput = ref('');
+const fromInput = ref('');
+const toInput = ref('');
+const sortInput = ref('newest');
+const sortOptions = [
+  { label: t('pages.dashboard.sortNewest'), value: 'newest' },
+  { label: t('pages.dashboard.sortOldest'), value: 'oldest' },
+];
+const hasFilters = computed(() =>
+  Boolean(keywordInput.value.trim() || fromInput.value || toInput.value || sortInput.value === 'oldest')
+);
 
 const statusTabs = [
-  { label: '全部', value: '' },
-  { label: '已通过', value: 'approved' },
-  { label: '待审核', value: 'pending' },
-  { label: '已删除', value: 'deleted' }
+  { label: t('pages.dashboard.tabAll'), value: '' },
+  { label: t('pages.dashboard.tabApproved'), value: 'approved' },
+  { label: t('pages.dashboard.tabPending'), value: 'pending' },
+  { label: t('pages.dashboard.tabDeleted'), value: 'deleted' }
 ];
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const toStartMs = (value) => {
+  if (!DATE_RE.test(value || '')) return undefined;
+  const ms = new Date(`${value}T00:00:00`).getTime();
+  return Number.isFinite(ms) ? ms : undefined;
+};
+const toEndMs = (value) => {
+  if (!DATE_RE.test(value || '')) return undefined;
+  const ms = new Date(`${value}T23:59:59.999`).getTime();
+  return Number.isFinite(ms) ? ms : undefined;
+};
+
+/** 把当前筛选条件同步到地址栏（刷新/分享可保持） */
+const syncQuery = () => {
+  const query = {};
+  if (currentStatus.value) query.status = currentStatus.value;
+  if (currentSlug.value) query.slug = currentSlug.value;
+  if (keywordInput.value.trim()) query.keyword = keywordInput.value.trim();
+  if (fromInput.value) query.from = fromInput.value;
+  if (toInput.value) query.to = toInput.value;
+  if (sortInput.value === 'oldest') query.sort = 'oldest';
+  router.replace({ path: '/comments', query });
+};
 
 const fetchComments = async (page = 1) => {
   loading.value = true;
@@ -87,13 +157,21 @@ const fetchComments = async (page = 1) => {
     if (currentSlug.value) {
       params.postSlug = currentSlug.value;
     }
+    if (keywordInput.value.trim()) {
+      params.keyword = keywordInput.value.trim();
+    }
+    const from = toStartMs(fromInput.value);
+    const to = toEndMs(toInput.value);
+    if (from !== undefined) params.from = from;
+    if (to !== undefined) params.to = to;
+    if (sortInput.value && sortInput.value !== 'newest') params.sort = sortInput.value;
     const res = await request.get('/admin/comments/list', { params });
     if (res.data) {
       tableData.value = res.data.comments || [];
       pagination.value = res.data.pagination || { page: 1, limit: 10, totalPage: 1 };
     }
   } catch (error) {
-    toast.error('加载失败');
+    notifyError(error, t('pages.dashboard.loadFailed'));
   } finally {
     loading.value = false;
   }
@@ -102,6 +180,7 @@ const fetchComments = async (page = 1) => {
 const switchFilter = (status) => {
   currentStatus.value = status;
   pagination.value.page = 1;
+  syncQuery();
   fetchComments(1);
 };
 
@@ -115,7 +194,7 @@ const applySlugFilter = (slug) => {
   currentSlug.value = value;
   pagination.value.page = 1;
   const query = { ...(currentStatus.value ? { status: currentStatus.value } : {}), slug: value };
-  router.replace({ path: '/comments', query });
+  syncQuery();
   fetchComments(1);
 };
 
@@ -123,17 +202,65 @@ const applySlugFilter = (slug) => {
 const clearSlugFilter = () => {
   currentSlug.value = '';
   const query = currentStatus.value ? { status: currentStatus.value } : {};
-  router.replace({ path: '/comments', query });
+  syncQuery();
   fetchComments(1);
+};
+
+const applyFilters = () => {
+  pagination.value.page = 1;
+  syncQuery();
+  fetchComments(1);
+};
+
+const clearFilters = () => {
+  keywordInput.value = '';
+  fromInput.value = '';
+  toInput.value = '';
+  sortInput.value = 'newest';
+  applyFilters();
+};
+
+const downloadTextFile = (content, filename, mime) => {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+const handleBatchExport = ({ format, comments }) => {
+  if (!comments || comments.length === 0) return;
+  const file = buildCommentExportFile(format, comments);
+  const stamp = new Date().toISOString().slice(0, 10);
+  downloadTextFile(file.content, `momo-comments-selected-${stamp}.${file.extension}`, file.mime);
+  toast.success(t('pages.dashboard.exportedSelected', { count: comments.length }));
+};
+
+const postReply = async ({ parentId, postSlug, content }) => {
+  try {
+    await request.post('/admin/comments/reply', {
+      post_slug: postSlug,
+      content,
+      parent_id: parentId,
+    });
+    toast.success(t('pages.dashboard.replyPublished'));
+    fetchComments(pagination.value.page);
+  } catch (error) {
+    notifyError(error, t('pages.dashboard.replyFailed'));
+  }
 };
 
 const updateStatus = async (id, status) => {
   try {
     await request.put(`/admin/comments/status?id=${id}&status=${status}`);
-    toast.success('操作成功');
+    toast.success(t('pages.dashboard.operationSuccess'));
     fetchComments(pagination.value.page);
   } catch (error) {
-    toast.error('更新失败');
+    notifyError(error, t('pages.dashboard.updateFailed'));
   }
 };
 
@@ -145,18 +272,24 @@ const handleBatchUpdate = async (ids, status) => {
   if (!ids || ids.length === 0) return;
   const label = BATCH_STATUS_LABELS[status] || status;
   const cascadeTip = BATCH_CASCADE_STATUSES.includes(status)
-    ? `\n\n注意：${label}会连同这些评论下的所有回复一起生效。`
+    ? t('pages.dashboard.batchCascadeTip', { label })
     : '';
-  if (!window.confirm(`确定批量${label}选中的 ${ids.length} 条评论吗？${cascadeTip}`)) return;
+  if (!window.confirm(t('pages.dashboard.batchConfirm', { label, count: ids.length, cascade: cascadeTip }))) return;
 
   batchLoading.value = true;
   try {
     const result = await updateCommentsStatus(ids, status);
     if (result.succeeded > 0) {
-      const failedTip = result.failed.length > 0 ? `，${result.failed.length} 条失败` : '';
-      toast.success(`已${label} ${result.succeeded} 条${failedTip}`);
+      const failedTip = result.failed.length > 0
+        ? t('pages.dashboard.batchFailedSuffix', { count: result.failed.length })
+        : '';
+      toast.success(t('pages.dashboard.batchSuccess', {
+        label,
+        count: result.succeeded,
+        failedTip,
+      }));
     } else {
-      toast.error(`批量${label}失败，请重试`);
+      toast.error(t('pages.dashboard.batchFailed', { label }));
     }
     await fetchComments(pagination.value.page);
     // 刷新时列表被 loading 占位替换过，等新列表挂载后再回填「失败项」
@@ -170,10 +303,10 @@ const handleBatchUpdate = async (ids, status) => {
 const editComment = async (payload) => {
   try {
     await request.put('/admin/comments/edit', payload);
-    toast.success('修改成功');
+    toast.success(t('pages.dashboard.editSuccess'));
     fetchComments(pagination.value.page);
   } catch (error) {
-    toast.error('修改失败');
+    notifyError(error, t('pages.dashboard.editFailed'));
   }
 };
 
@@ -207,6 +340,14 @@ onMounted(() => {
   if (typeof slugParam === 'string' && slugParam.trim()) {
     currentSlug.value = slugParam.trim();
   }
+  const keywordParam = route.query.keyword;
+  if (typeof keywordParam === 'string') keywordInput.value = keywordParam.trim();
+  const fromParam = route.query.from;
+  if (typeof fromParam === 'string' && DATE_RE.test(fromParam)) fromInput.value = fromParam;
+  const toParam = route.query.to;
+  if (typeof toParam === 'string' && DATE_RE.test(toParam)) toInput.value = toParam;
+  const sortParam = route.query.sort;
+  if (sortParam === 'oldest') sortInput.value = 'oldest';
   fetchComments(1);
 });
 </script>

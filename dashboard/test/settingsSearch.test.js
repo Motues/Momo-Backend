@@ -98,6 +98,10 @@ describe('settingsCatalog —— 搜索匹配', () => {
 		expect(searchSettings('mail_log_retention_days').map((entry) => entry.id)).toContain(
 			'setting-mail-log'
 		);
+		expect(searchSettings('email_notify_new_comment').map((entry) => entry.id)).toContain(
+			'setting-notifications'
+		);
+		expect(searchSettings('webhook_url').map((entry) => entry.id)).toContain('setting-webhook');
 	});
 
 	it('多个关键词是 AND 关系，大小写不敏感', () => {

@@ -59,6 +59,16 @@ describe('toast 渲染与分级', () => {
 		expect(lastToast().querySelector('i').className).toContain('fa-circle-info');
 	});
 
+	it('读屏语义：错误用 alert/assertive，其余用 status/polite', () => {
+		toast.error('出错了');
+		expect(lastToast().getAttribute('role')).toBe('alert');
+		expect(lastToast().getAttribute('aria-live')).toBe('assertive');
+		toast.success('成功');
+		expect(lastToast().getAttribute('role')).toBe('status');
+		expect(lastToast().getAttribute('aria-live')).toBe('polite');
+		expect(lastToast().getAttribute('aria-atomic')).toBe('true');
+	});
+
 	it('不同级别的配色类互不相同', () => {
 		const classes = new Map();
 		for (const level of ['success', 'error', 'warning', 'info']) {

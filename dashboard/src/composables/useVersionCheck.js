@@ -7,6 +7,7 @@ import {
 	readCache,
 	writeCache,
 } from '../utils/version';
+import { t } from '../i18n';
 
 /** storage 不可用（隐私模式 / 站点数据被屏蔽）时退化为一次性内存存储 */
 function safeStorage() {
@@ -78,7 +79,7 @@ export function useVersionCheck(options = {}) {
 			apply(entry);
 			return hasUpdate.value;
 		} catch (e) {
-			error.value = e?.message || '检查更新失败';
+			error.value = e?.message || t('common.version.checkFailed');
 			return hasUpdate.value;
 		} finally {
 			checking.value = false;

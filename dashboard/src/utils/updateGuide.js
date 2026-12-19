@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { compareVersions, normalizeVersion } from './version';
 
 /**
@@ -95,21 +96,21 @@ export function buildUpgradeSteps({ deployment, runtime = '', os = 'unknown', ar
 function workerSteps() {
 	return [
 		{
-			title: '下载升级包',
+			title: t('guides.update.step.download'),
 			text: '从 Release 页面下载 Worker 的升级包。',
 			command: 'worker.zip',
 		},
 		{
-			title: '替换文件',
+			title: t('guides.update.step.replaceFiles'),
 			text: '解压后覆盖旧项目中的 src、schemas、public、package.json 和 pnpm-lock.yaml。',
 			note: '保留 wrangler.jsonc 和 .dev.vars；发布包里只有 wrangler.example.jsonc，它是示例，不是你的线上配置。',
 		},
 		{
-			title: '安装依赖并部署',
+			title: t('guides.update.step.installAndDeploy'),
 			command: 'pnpm install && pnpm run deploy',
 		},
 		{
-			title: '确认数据库',
+			title: t('guides.update.step.confirmDatabase'),
 			text: 'Worker 会在首次请求时自动迁移数据库，通常无需手工执行 SQL。',
 			note: '如果部署后报数据库错误，可在 D1 控制台执行 worker/schemas/comment.sql。',
 		},
@@ -119,25 +120,25 @@ function workerSteps() {
 function nodeSteps() {
 	return [
 		{
-			title: '下载升级包',
+			title: t('guides.update.step.download'),
 			text: '从 Release 页面下载 Node.js 的升级包。',
 			command: 'nodejs.zip',
 		},
 		{
-			title: '替换代码与静态资源',
+			title: t('guides.update.step.replaceCodeAssets'),
 			text: '解压后覆盖 src、public、package.json、pnpm-lock.yaml；scripts、vendor 有更新时一并替换。',
 		},
 		{
-			title: '保留配置与数据',
+			title: t('guides.update.step.keepConfigData'),
 			text: '保留 .env 和 data/ 数据库目录，不要用发布包覆盖。',
 			note: '.env 里是端口、DATABASE_URL 等本机配置；如果改过数据库路径，以实际路径为准。',
 		},
 		{
-			title: '安装依赖并构建',
+			title: t('guides.update.step.installAndBuild'),
 			command: 'pnpm install && pnpm build',
 		},
 		{
-			title: '重启进程',
+			title: t('guides.update.step.restartProcess'),
 			text: '用原来的方式重启，例如 pnpm start、pm2 restart 或 systemd restart。',
 		},
 	];
@@ -149,7 +150,7 @@ function goSteps(os, arch) {
 
 	if (target.supported) {
 		steps.push({
-			title: '下载升级包',
+			title: t('guides.update.step.download'),
 			text: '从 Release 页面下载与服务器匹配的压缩包。',
 			command: target.asset,
 			note: target.windows
@@ -157,28 +158,28 @@ function goSteps(os, arch) {
 				: 'Linux 包解压后直接是二进制、momo.bash 和 public/。',
 		});
 		steps.push({
-			title: '替换程序与静态资源',
+			title: t('guides.update.step.replaceProgramAssets'),
 			text: `替换旧的 ${target.binary} 和 public/ 目录。`,
 		});
 	} else {
 		steps.push({
-			title: '下载升级包',
+			title: t('guides.update.step.download'),
 			text: '当前 Release 只提供 Linux / Windows 的 amd64 包；请下载与服务器匹配的包，或按仓库文档自行编译。',
 			command: 'go-linux-amd64.tar.gz / go-windows-amd64.zip',
 		});
 		steps.push({
-			title: '替换程序与静态资源',
+			title: t('guides.update.step.replaceProgramAssets'),
 			text: '替换旧的二进制文件和 public/ 目录。',
 		});
 	}
 
 	steps.push({
-		title: '保留配置与数据',
+		title: t('guides.update.step.keepConfigData'),
 		text: '保留 config/config.yaml 和 data/ 数据库目录，不要用发布包覆盖。',
 		note: 'config/config.yaml 里是 PORT 等配置；data/ 是 SQLite 数据库。',
 	});
 	steps.push({
-		title: '重启服务',
+		title: t('guides.update.step.restartService'),
 		text: target.windows
 			? '重新启动 momo-backend-windows-amd64.exe 或对应的 Windows 服务。'
 			: target.supported
@@ -196,16 +197,16 @@ function dockerSteps(runtime) {
 
 	return [
 		{
-			title: '拉取新镜像',
+			title: t('guides.update.step.pullImage'),
 			command: 'docker compose pull',
 		},
 		{
-			title: '重建容器',
+			title: t('guides.update.step.recreateContainer'),
 			command: 'docker compose up -d',
 			note,
 		},
 		{
-			title: '确认状态',
+			title: t('guides.update.step.checkStatus'),
 			text: '稍等片刻后检查容器状态和健康检查结果。',
 			command: 'docker compose ps',
 		},

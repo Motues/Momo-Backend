@@ -50,7 +50,7 @@
           <span class="flex-1 text-left leading-snug break-words">{{ opt.label }}</span>
           <i v-if="opt.value === modelValue" class="fa-solid fa-check text-xs mt-0.5 shrink-0" :class="accent.text"></i>
         </li>
-        <li v-if="normalizedOptions.length === 0" class="px-3 py-2 text-xs text-gray-400">无可选项</li>
+        <li v-if="normalizedOptions.length === 0" class="px-3 py-2 text-xs text-gray-400">{{ t('common.select.empty') }}</li>
       </ul>
     </Transition>
   </div>
@@ -70,12 +70,13 @@
  * 支持键盘操作：↑/↓ 移动高亮、Enter/Space 选中、Esc 关闭、点击空白处关闭。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { t } from '../i18n';
 
 const props = defineProps({
   modelValue: { type: [String, Number, Boolean], default: '' },
   /** 支持字符串数组，或 { label, value } 对象数组 */
   options: { type: Array, default: () => [] },
-  placeholder: { type: String, default: '请选择' },
+  placeholder: { type: String, default: () => t('common.select.placeholder') },
   disabled: { type: Boolean, default: false },
   /** 自定义 tooltip；默认展示当前选中项全文 */
   title: { type: String, default: '' },

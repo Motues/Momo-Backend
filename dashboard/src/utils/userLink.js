@@ -9,7 +9,9 @@
  * - 'normal'  正常链接
  */
 
-export const LINK_UNKNOWN_TITLE = '后端版本过旧，未下发该字段（请升级/重启后端）';
+import { t } from '../i18n/index.js';
+
+export const LINK_UNKNOWN_TITLE = t('pages.userLink.unknownTitle');
 
 const formatDateTime = (str) => {
   if (!str) return '-';
@@ -29,6 +31,11 @@ export const linkStatus = (user) => {
  * （后端用 urlTrustedSource 区分，老后端不下发该字段时按人工确认展示）。
  */
 export const trustTitle = (user) => {
-  const who = user?.urlTrustedSource === 'self' ? '本人已确认仍在使用' : '已人工确认安全';
-  return `${who}，${formatDateTime(user?.urlTrustedUntil)} 到期；到期后若无新评论会自动恢复休眠`;
+  const who = user?.urlTrustedSource === 'self'
+    ? t('pages.userLink.trustSourceSelf')
+    : t('pages.userLink.trustSourceAdmin');
+  return t('pages.userLink.trustTitle', {
+    who,
+    until: formatDateTime(user?.urlTrustedUntil),
+  });
 };

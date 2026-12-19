@@ -11,6 +11,7 @@
  * 换算后展示的就是这个起点的本地时间。跨时区时「一个 UTC 日」并不等于「一个本地日」，
  * 因此标签只表示该分桶起点在本地时区的位置。
  */
+import { t } from '../i18n/index.js';
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -72,8 +73,8 @@ export function bucketAxisLabel(key) {
       return `${pad(date.getHours())}:00`;
     case 'month': {
       const month = date.getMonth() + 1;
-      if (month === 1) return `${String(date.getFullYear()).slice(2)}年`;
-      return `${month}月`;
+      if (month === 1) return t('pages.time.yearLabel', { year: String(date.getFullYear()).slice(2) });
+      return t('pages.time.monthLabel', { month });
     }
     default:
       return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;

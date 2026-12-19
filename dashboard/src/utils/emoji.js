@@ -10,6 +10,8 @@
  * 服务端刻意不抓取第三方地址（避免 SSRF 与保存延迟）。
  */
 
+import { t } from '../i18n';
+
 /** 默认表情来源（OwO 格式，见 doc/emoji.md 第 2 节） */
 export const DEFAULT_EMOJI_CDN_URL = 'https://open.motues.top/emoji/owo.json';
 
@@ -20,13 +22,13 @@ export const EMOJI_MAX_CDN_URL_LENGTH = 500;
 export const EMOJI_MAX_CDN_URLS = 5;
 
 /** 面板侧「来源过多」的提示文案（与后端 `emoji_cdn_urls 最多 5 个地址` 是两层口径） */
-export const EMOJI_TOO_MANY_SOURCES = `最多只能配置 ${EMOJI_MAX_CDN_URLS} 个表情来源`;
+export const EMOJI_TOO_MANY_SOURCES = t('settingsAdvanced.emoji.tooManySources', { max: EMOJI_MAX_CDN_URLS });
 
 /** 面板侧文案：地址不合法（列表编辑器的通用提示） */
-export const EMOJI_SOURCE_INVALID = '请输入合法的 http/https 地址';
+export const EMOJI_SOURCE_INVALID = t('settingsAdvanced.emoji.sourceInvalid');
 
 /** 面板侧文案：地址重复（trim 后精确匹配） */
-export const EMOJI_SOURCE_DUPLICATE = '该地址已在列表中';
+export const EMOJI_SOURCE_DUPLICATE = t('settingsAdvanced.emoji.sourceDuplicate');
 
 /** owo.json 里 `type` 的合法取值；缺省按 image 处理 */
 export const EMOJI_TYPES = ['emoji', 'emoticon', 'image'];
@@ -60,9 +62,9 @@ export function validateCdnUrl(raw) {
 	const url = String(raw ?? '').trim();
 	if (url === '') return '';
 	if (codePointLength(url) > EMOJI_MAX_CDN_URL_LENGTH) {
-		return `地址不能超过 ${EMOJI_MAX_CDN_URL_LENGTH} 个字符`;
+		return t('settingsAdvanced.emoji.urlTooLong', { max: EMOJI_MAX_CDN_URL_LENGTH });
 	}
-	if (!CDN_URL_RE.test(url)) return '只允许 http/https 地址';
+	if (!CDN_URL_RE.test(url)) return t('settingsAdvanced.emoji.onlyHttp');
 	return '';
 }
 
@@ -131,7 +133,11 @@ export function validateCdnUrls(list) {
 
 	for (let index = 0; index < urls.length; index += 1) {
 		const error = validateCdnUrl(urls[index]);
-		if (error) return urls.length > 1 ? `第 ${index + 1} 条：${error}` : error;
+		if (error) {
+			return urls.length > 1
+				? t('settingsAdvanced.emoji.check.itemError', { index: index + 1, message: error })
+				: error;
+		}
 	}
 	return '';
 }
@@ -154,7 +160,10 @@ export function addEmojiCdnUrl(list, raw) {
 
 	const invalid = validateCdnUrl(url);
 	if (invalid) {
-		return { list: current, error: invalid === '只允许 http/https 地址' ? EMOJI_SOURCE_INVALID : invalid };
+		return {
+			list: current,
+			error: invalid === t('settingsAdvanced.emoji.onlyHttp') ? EMOJI_SOURCE_INVALID : invalid,
+		};
 	}
 	if (current.some((item) => String(item ?? '').trim() === url)) {
 		return { list: current, error: EMOJI_SOURCE_DUPLICATE };
@@ -169,18 +178,22 @@ function isPlainObject(value) {
 
 /** 校验单个表情项，返回错误文案或空串 */
 function validateOwoItem(item, tabName, index) {
-	const at = `标签「${tabName}」第 ${index + 1} 项`;
-	if (!isPlainObject(item)) return `${at}不是对象`;
-	if (typeof item.icon !== 'string' || item.icon.trim() === '') return `${at}缺少 icon`;
+	const params = { tab: tabName, index: index + 1 };
+	if (!isPlainObject(item)) return t('settingsAdvanced.emoji.owo.itemNotObject', params);
+	if (typeof item.icon !== 'string' || item.icon.trim() === '') {
+		return t('settingsAdvanced.emoji.owo.itemMissingIcon', params);
+	}
 	return '';
 }
 
 /** 校验单个标签，返回错误文案或空串 */
 function validateOwoTab(tab, tabName) {
-	if (!isPlainObject(tab)) return `标签「${tabName}」不是对象`;
-	if (!Array.isArray(tab.container)) return `标签「${tabName}」的 container 不是数组`;
+	if (!isPlainObject(tab)) return t('settingsAdvanced.emoji.owo.tabNotObject', { tab: tabName });
+	if (!Array.isArray(tab.container)) {
+		return t('settingsAdvanced.emoji.owo.tabContainerNotArray', { tab: tabName });
+	}
 	if (tab.type !== undefined && !EMOJI_TYPES.includes(tab.type)) {
-		return `标签「${tabName}」的 type 不支持`;
+		return t('settingsAdvanced.emoji.owo.tabTypeUnsupported', { tab: tabName });
 	}
 	for (let index = 0; index < tab.container.length; index += 1) {
 		const error = validateOwoItem(tab.container[index], tabName, index);
@@ -200,11 +213,11 @@ function validateOwoTab(tab, tabName) {
  */
 export function validateOwoSource(payload) {
 	if (!isPlainObject(payload)) {
-		return { ok: false, reason: '不是 owo.json：顶层必须是「标签名 → 包」的对象' };
+		return { ok: false, reason: t('settingsAdvanced.emoji.owo.notObject') };
 	}
 
 	const entries = Object.entries(payload);
-	if (entries.length === 0) return { ok: false, reason: '没有可用的标签' };
+	if (entries.length === 0) return { ok: false, reason: t('settingsAdvanced.emoji.owo.noTabs') };
 
 	let tabs = 0;
 	let items = 0;
@@ -220,13 +233,13 @@ export function validateOwoSource(payload) {
 		items += tab.container.length;
 	}
 
-	if (tabs === 0) return { ok: false, reason: firstReason || '没有可用的标签' };
+	if (tabs === 0) return { ok: false, reason: firstReason || t('settingsAdvanced.emoji.owo.noTabs') };
 	return { ok: true, tabs, items };
 }
 
 function errorMessage(error) {
 	if (error instanceof Error && error.message) return error.message;
-	return String(error ?? '未知错误');
+	return String(error ?? t('settingsAdvanced.emoji.error.unknown'));
 }
 
 /**
@@ -239,7 +252,7 @@ function errorMessage(error) {
  */
 async function checkSingleOwoSource(url, fetchImpl) {
 	const target = String(url ?? '').trim();
-	if (target === '') return { status: 'unreachable', reason: '地址为空，无法在线校验' };
+	if (target === '') return { status: 'unreachable', reason: t('settingsAdvanced.emoji.check.emptyUrl') };
 
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), EMOJI_CHECK_TIMEOUT_MS);
@@ -252,7 +265,10 @@ async function checkSingleOwoSource(url, fetchImpl) {
 			signal: controller.signal,
 		});
 	} catch (error) {
-		return { status: 'unreachable', reason: `无法访问该地址：${errorMessage(error)}` };
+		return {
+			status: 'unreachable',
+			reason: t('settingsAdvanced.emoji.check.fetchFailed', { message: errorMessage(error) }),
+		};
 	} finally {
 		clearTimeout(timer);
 	}
@@ -261,7 +277,9 @@ async function checkSingleOwoSource(url, fetchImpl) {
 		const status = Number(response?.status);
 		return {
 			status: 'unreachable',
-			reason: status ? `地址返回 HTTP ${status}` : '无法访问该地址',
+			reason: status
+				? t('settingsAdvanced.emoji.check.httpStatus', { status })
+				: t('settingsAdvanced.emoji.check.unreachableNoDetail'),
 		};
 	}
 
@@ -269,14 +287,17 @@ async function checkSingleOwoSource(url, fetchImpl) {
 	try {
 		text = await response.text();
 	} catch (error) {
-		return { status: 'unreachable', reason: `读取响应失败：${errorMessage(error)}` };
+		return {
+			status: 'unreachable',
+			reason: t('settingsAdvanced.emoji.check.readFailed', { message: errorMessage(error) }),
+		};
 	}
 
 	let payload;
 	try {
 		payload = JSON.parse(String(text ?? ''));
 	} catch {
-		return { status: 'invalid', reason: '返回的内容不是合法 JSON' };
+		return { status: 'invalid', reason: t('settingsAdvanced.emoji.check.invalidJson') };
 	}
 
 	const result = validateOwoSource(payload);
@@ -303,7 +324,7 @@ export async function checkOwoSource(urls, fetchImpl = globalThis.fetch) {
 		.map((url) => String(url ?? '').trim())
 		.filter((url) => url !== '');
 	if (list.length === 0) {
-		return { status: 'unreachable', index: 0, reason: '地址为空，无法在线校验' };
+		return { status: 'unreachable', index: 0, reason: t('settingsAdvanced.emoji.check.emptyUrl') };
 	}
 
 	// 并发拉取（顺序由 results 保证），避免 N 个来源串行超时叠加

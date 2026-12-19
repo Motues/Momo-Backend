@@ -10,9 +10,24 @@
  *    本模块负责运行期切换与监听，initTheme() 幂等。
  */
 
+import { t } from '../i18n';
+
 export const THEME_STORAGE_KEY = 'momo_dashboard_theme';
 
 export const THEME_PREFERENCES = ['light', 'dark', 'system'];
+
+/** 三种偏好的中文名称与循环顺序：light → dark → system → light */
+export const THEME_LABELS = {
+  get light() { return t('shell.theme.light'); },
+  get dark() { return t('shell.theme.dark'); },
+  get system() { return t('shell.theme.system'); },
+};
+
+/** 返回下一个主题偏好（非法值按 system 处理后再循环） */
+export const getNextThemePreference = (preference) => {
+  const current = THEME_PREFERENCES.includes(preference) ? preference : 'system';
+  return THEME_PREFERENCES[(THEME_PREFERENCES.indexOf(current) + 1) % THEME_PREFERENCES.length];
+};
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -51,9 +66,10 @@ export const applyTheme = (preference) => {
   }
   // 广播给需要同步 UI 的组件（如 AdminLayout 的月亮/太阳图标）：
   // system 模式下系统主题变化时 data-theme 会被本模块改写，按钮图标要跟着变。
+  const normalizedPreference = THEME_PREFERENCES.includes(preference) ? preference : 'system';
   try {
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('momo-theme-change', { detail: { theme: resolved } }));
+      window.dispatchEvent(new CustomEvent('momo-theme-change', { detail: { theme: resolved, preference: normalizedPreference } }));
     }
   } catch {
     // 事件派发失败不影响主题本身
@@ -137,4 +153,6 @@ export default {
   setThemePreference,
   getResolvedTheme,
   initTheme,
+  THEME_LABELS,
+  getNextThemePreference,
 };

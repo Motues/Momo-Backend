@@ -106,6 +106,33 @@ describe('theme - 偏好读写', () => {
 		expect(theme.setThemePreference('nosuch')).toBe('system');
 		expect(localStorage.getItem('momo_dashboard_theme')).toBe('system');
 	});
+
+	it('三态循环：light → dark → system → light', async () => {
+		const theme = await loadTheme();
+		expect(theme.getNextThemePreference('light')).toBe('dark');
+		expect(theme.getNextThemePreference('dark')).toBe('system');
+		expect(theme.getNextThemePreference('system')).toBe('light');
+		expect(theme.getNextThemePreference('unknown')).toBe('light');
+		expect(theme.THEME_LABELS).toEqual({ light: '浅色', dark: '深色', system: '跟随系统' });
+	});
+
+	it('applyTheme 广播有效主题与归一化偏好', async () => {
+		stubMatchMedia(false);
+		const events = [];
+		const listener = (event) => events.push(event.detail);
+		window.addEventListener('momo-theme-change', listener);
+		try {
+			const theme = await loadTheme();
+			theme.applyTheme('system');
+			theme.applyTheme('invalid');
+			expect(events).toEqual([
+				{ theme: 'light', preference: 'system' },
+				{ theme: 'light', preference: 'system' },
+			]);
+		} finally {
+			window.removeEventListener('momo-theme-change', listener);
+		}
+	});
 });
 
 describe('theme - 有效主题与 data-theme', () => {

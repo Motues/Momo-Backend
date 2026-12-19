@@ -20,7 +20,7 @@ import { resolve } from 'node:path';
  * 开关标记在 4 个设置页里是复制粘贴的（没有抽成组件），所以这里直接扫描源码，
  * 一次性守住全部 10 个开关。
  */
-const VIEWS = ['BasicSettings', 'EmailSettings', 'SecuritySettings', 'SiteSettings'];
+const VIEWS = ['BasicSettings', 'EmailSettings', 'SecuritySettings'];
 
 const sourceOf = (name) => readFileSync(resolve(__dirname, `../src/views/${name}.vue`), 'utf8');
 

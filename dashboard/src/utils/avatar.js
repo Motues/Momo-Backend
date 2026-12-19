@@ -6,6 +6,8 @@
  * 这里只做「保存前」的即时提示；最终判定仍以后端为准。
  */
 
+import { t } from '../i18n';
+
 export const AVATAR_ENABLED_KEY = 'avatar_enabled';
 export const AVATAR_SOURCE_KEY = 'avatar_source';
 export const AVATAR_CUSTOM_URL_KEY = 'avatar_custom_url';
@@ -33,42 +35,42 @@ export const AVATAR_TEMPLATES = {
 export const AVATAR_PLACEHOLDERS = ['{hash}', '{email}', '{author}', '{qq}'];
 
 export const AVATAR_ERRORS = {
-	notString: 'avatar_custom_url 必须是字符串',
-	badSource: 'avatar_source 只能是 default / gravatar / cravatar / qq / custom',
-	badScheme: 'avatar_custom_url 只允许 http/https 地址',
-	tooLong: `avatar_custom_url 不能超过 ${AVATAR_URL_MAX_LENGTH} 个字符`,
-	controlChar: 'avatar_custom_url 不能包含控制字符',
-	badPlaceholder: 'avatar_custom_url 包含不支持的占位符',
-	emptyCustom: '选择自定义头像来源时必须填写头像地址',
-	badEnabled: 'avatar_enabled 只能是 true 或 false',
+	notString: t('settingsAdvanced.avatar.errors.notString'),
+	badSource: t('settingsAdvanced.avatar.errors.badSource'),
+	badScheme: t('settingsAdvanced.avatar.errors.badScheme'),
+	tooLong: t('settingsAdvanced.avatar.errors.tooLong', { max: AVATAR_URL_MAX_LENGTH }),
+	controlChar: t('settingsAdvanced.avatar.errors.controlChar'),
+	badPlaceholder: t('settingsAdvanced.avatar.errors.badPlaceholder'),
+	emptyCustom: t('settingsAdvanced.avatar.errors.emptyCustom'),
+	badEnabled: t('settingsAdvanced.avatar.errors.badEnabled'),
 };
 
 /** 来源展示信息（面板卡片文案） */
 export const AVATAR_SOURCE_OPTIONS = [
 	{
 		value: 'default',
-		label: '内置默认源',
-		hint: '与历史行为一致：open.motues.top 的 Cravatar + beam 变体',
+		label: t('settingsAdvanced.avatar.sources.default.label'),
+		hint: t('settingsAdvanced.avatar.sources.default.hint'),
 	},
 	{
 		value: 'gravatar',
-		label: 'Gravatar',
-		hint: 'gravatar.com 官方头像服务',
+		label: t('settingsAdvanced.avatar.sources.gravatar.label'),
+		hint: t('settingsAdvanced.avatar.sources.gravatar.hint'),
 	},
 	{
 		value: 'cravatar',
-		label: 'Cravatar',
-		hint: 'cravatar.cn（国内可访问的 Gravatar 镜像）',
+		label: t('settingsAdvanced.avatar.sources.cravatar.label'),
+		hint: t('settingsAdvanced.avatar.sources.cravatar.hint'),
 	},
 	{
 		value: 'qq',
-		label: 'QQ 邮箱头像',
-		hint: '仅对「数字@qq.com」生效，其它邮箱自动回落内置默认源',
+		label: t('settingsAdvanced.avatar.sources.qq.label'),
+		hint: t('settingsAdvanced.avatar.sources.qq.hint'),
 	},
 	{
 		value: 'custom',
-		label: '自定义地址模板',
-		hint: '自己填写 URL 模板，支持 {hash} / {email} / {author} / {qq}',
+		label: t('settingsAdvanced.avatar.sources.custom.label'),
+		hint: t('settingsAdvanced.avatar.sources.custom.hint'),
 	},
 ];
 

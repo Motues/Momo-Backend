@@ -6,7 +6,7 @@
       :height="height"
       class="block"
       role="img"
-      aria-label="多序列趋势折线图"
+      :aria-label="t('common.chart.multiLineAriaLabel')"
       @mousemove="onMove"
       @mouseleave="clearHover"
     >
@@ -43,7 +43,7 @@
 
       <text v-if="!hasData" :x="width / 2" :y="height / 2" text-anchor="middle" font-size="12"
         :style="{ fill: 'var(--chart-empty)' }">
-        暂无数据
+        {{ t('common.chart.noData') }}
       </text>
 
       <template v-else>
@@ -114,6 +114,7 @@
 import { computed, ref } from 'vue';
 import { useElementSize } from '../../composables/useElementSize';
 import { buildScale, buildXLabels, smoothLine } from '../../utils/chart';
+import { t } from '../../i18n';
 
 const props = defineProps({
   labels: { type: Array, default: () => [] },

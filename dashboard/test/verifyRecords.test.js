@@ -396,7 +396,7 @@ describe('VerifyRecords - 时间范围与窗口平移', () => {
 
 	it('总览请求失败时弹出错误提示但不影响页面渲染', async () => {
 		requestMock.get.mockImplementation((url) => {
-			if (url === '/admin/verify/overview') return Promise.reject(new Error('boom'));
+			if (url === '/admin/verify/overview') return Promise.reject(new Error(''));
 			return Promise.resolve(makeRecords());
 		});
 		router = await createTestRouter('/');
