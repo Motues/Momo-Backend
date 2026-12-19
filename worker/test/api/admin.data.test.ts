@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { adminToken, api, bearer } from '../helpers/http';
 import { allComments, createSchema, getComment, rawSettings, seedComment, seedSettings, testEnv } from '../helpers/db';
 import pkg from '../../package.json';
+import settingsExportFixture from '../../../doc/vectors/settings-export-v1.json';
 
 let token: string;
 
@@ -56,7 +57,7 @@ describe('GET /admin/data/export/settings', () => {
 		const res = await api('/admin/data/export/settings', { headers: authed() });
 		const settings = res.body.data.settings as Record<string, string>;
 
-		expect(Object.keys(settings)).toHaveLength(55);
+		expect(Object.keys(settings)).toHaveLength(Object.keys(settingsExportFixture.defaults).length);
 		// 从没在面板里保存过表情设置 —— 过去这里完全没有 emoji_*
 		expect(settings.emoji_enabled).toBe('true');
 		expect(JSON.parse(settings.emoji_cdn_urls)).toEqual([
@@ -72,7 +73,7 @@ describe('GET /admin/data/export/settings', () => {
 		const res = await api('/admin/data/export/settings', { headers: authed() });
 		expect(res.body.data.settings.emoji_enabled).toBe('false');
 		expect(res.body.data.settings.emoji_cdn_urls).toBe('["https://cdn.example.com/owo.json"]');
-		expect(Object.keys(res.body.data.settings)).toHaveLength(55);
+		expect(Object.keys(res.body.data.settings)).toHaveLength(Object.keys(settingsExportFixture.defaults).length);
 	});
 
 	it('comment_verify_domain_enabled 在导出白名单内（导出 → 导入往返一致）', async () => {
@@ -344,6 +345,22 @@ describe('POST /admin/data/import/comments', () => {
 			],
 		});
 		expect((await getComment(2))?.parent_id).toBe(1);
+	});
+
+	it('导出 → 导入按源 id 重映射 parentId（子先于父也能还原）', async () => {
+		const res = await importComments({
+			comments: [
+				{ id: 100, postSlug: '/remap', author: 'child', email: 'c@b.c', contentText: 'child', parentId: 200 },
+				{ id: 200, postSlug: '/remap', author: 'parent', email: 'p@b.c', contentText: 'parent' },
+			],
+		});
+		expect(res.status).toBe(200);
+		expect(res.body.data.imported).toBe(2);
+		const rows = await allComments();
+		const parent = rows.find((r) => r.author === 'parent')!;
+		const child = rows.find((r) => r.author === 'child')!;
+		expect(parent.id).not.toBe(200);
+		expect(child.parent_id).toBe(parent.id);
 	});
 });
 

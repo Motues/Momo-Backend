@@ -46,14 +46,15 @@
 
 > 导出系统设置，不含 `admin_password`/`comment_verify_secret`。
 >
-> **导出的是完整快照**：全部 55 个可写设置键都会出现在 `settings` 里。数据库里没有的键
+> **导出的是完整快照**：全部可写设置键（当前 80 个）都会出现在 `settings` 里。数据库里没有的键
 > （从没在面板保存过）按**生效默认值**补全 —— 例如表情的三个键即使从未保存过，
 > 也会以 `emoji_enabled: "true"`、`emoji_cdn_urls: ["https://open.motues.top/emoji/owo.json"]`
 > 出现在文件里，备份能看出实际生效的配置。默认值口径由
 > [`vectors/settings-export-v1.json`](../vectors/settings-export-v1.json) 在三端钉死
 > （默认值是后端读取该键时的实际行为，**不是**面板输入框的初值，例如 `email_secure` 缺省为 `"false"`）。
 >
-> **敏感字段会被置空**：`email_password` 与 `admin_comment_key` 出于安全考虑统一导出为空字符串，
+> **敏感字段会被置空**：`email_password`、`admin_comment_key`、`comment_verify_turnstile_secret_key`、
+> `comment_verify_hcaptcha_secret_key` 与 `comment_verify_cap_secret_key` 出于安全考虑统一导出为空字符串，
 > 响应中的 `sensitiveOmitted` 会列出被置空的字段名，导入后需要手工补填。
 >
 > `admin_name`（管理员用户名）会正常导出，保证「导出 → 导入」往返后管理员身份不丢失。
@@ -68,12 +69,18 @@
 ```json
 {
   "code": 200,
-  "message": "Settings exported. Sensitive fields (email_password, admin_comment_key) are blanked; please fill them in manually after importing.",
+  "message": "Settings exported. Sensitive fields (email_password, admin_comment_key, comment_verify_turnstile_secret_key, comment_verify_hcaptcha_secret_key, comment_verify_cap_secret_key) are blanked; please fill them in manually after importing.",
   "data": {
     "exportedAt": "2026-05-02T10:00:00.000Z",
     "type": "settings",
     "version": "1.0",
-    "sensitiveOmitted": ["email_password", "admin_comment_key"],
+    "sensitiveOmitted": [
+      "email_password",
+      "admin_comment_key",
+      "comment_verify_turnstile_secret_key",
+      "comment_verify_hcaptcha_secret_key",
+      "comment_verify_cap_secret_key"
+    ],
     "settings": {
       "site_name": "Momo Blog",
       "admin_email": "admin@example.com",
@@ -105,13 +112,23 @@
       "comment_sort_switchable": "true",
       "comment_sort_options": "newest,oldest",
       "admin_token_ttl_minutes": "60",
-      "...": "其余键按默认值补全，共 55 个"
+      "comment_verify_provider": "pow",
+      "comment_verify_turnstile_site_key": "",
+      "comment_verify_turnstile_secret_key": "",
+      "comment_verify_hcaptcha_site_key": "",
+      "comment_verify_hcaptcha_secret_key": "",
+      "comment_verify_cap_instance_url": "",
+      "comment_verify_cap_site_key": "",
+      "comment_verify_cap_secret_key": "",
+      "comment_verify_cap_widget_url": "",
+      "...": "其余键按默认值补全，共 80 个"
     }
   }
 }
 ```
 
-> 导入时，`email_password` / `admin_comment_key` 为空字符串表示「未修改」，不会覆盖数据库中已有的值；
+> 导入时，`email_password` / `admin_comment_key` / `comment_verify_turnstile_secret_key` /
+> `comment_verify_hcaptcha_secret_key` / `comment_verify_cap_secret_key` 为空字符串表示「未修改」，不会覆盖数据库中已有的值；
 > 其余键只写文件里出现的（导入端不补默认值，也不删除文件里没有的键）。
 
 ---
@@ -129,7 +146,9 @@
 > - `pubDate`：同时接受毫秒整数（`1712345678901`）与 ISO 字符串（`2025-10-23T10:00:00.000Z`）；
 >   无法解析时使用当前时间。
 > - `status`：缺省为 `pending`（与三端表默认值一致，最安全）。
-> - `parentId`：用于还原回复关系，导出文件中已包含。
+> - `id` / `parentId`：导出文件同时包含源评论 `id` 与父评论 `parentId`。导入会在目标库重新分配
+>   自增 id，并建立「源 `id` → 新 id」映射后回填 `parentId`（子评论排在父评论前面也能还原）；
+>   找不到映射时保留原 `parentId`（兼容只导入部分评论或引用目标库已有 id 的旧文件）。
 
 **请求体**：
 ```json
@@ -182,8 +201,9 @@
 >
 > **字段契约**（三端一致）：
 > - 只有白名单内的键会被写入，其余键被忽略。
-> - 空字符串**会照写**（用于清空某项配置）；例外是 `email_password` 与 `admin_comment_key`，
->   它们留空表示「未修改」（导出时这两个字段固定为空串）。
+> - 空字符串**会照写**（用于清空某项配置）；例外是 `email_password`、`admin_comment_key`、
+>   `comment_verify_turnstile_secret_key`、`comment_verify_hcaptcha_secret_key` 与 `comment_verify_cap_secret_key`，
+>   它们留空表示「未修改」（导出时这些字段固定为空串）。
 > - `ip_blacklist` 必须是合法的 IP/CIDR JSON 数组，否则整个请求返回 400。
 
 **请求体**：

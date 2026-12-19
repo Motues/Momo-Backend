@@ -7,13 +7,13 @@ import pkg from '../../../package.json';
 
 export const exportSettings = async (c: Context<{ Bindings: Bindings }>) => {
   const all = await getAllSettings(c.env);
-  // 完整快照：全部 54 个可写设置键，库里没有的键按生效默认值补全
+  // 完整快照：全部 80 个可写设置键，库里没有的键按生效默认值补全
   // （口径见 utils/settings/settingsExport.ts 与 doc/vectors/settings-export-v1.json）
   const { settings, sensitiveOmitted } = buildExportedSettings(all);
 
   return c.json({
     code: 200,
-    message: "Settings exported. Sensitive fields (email_password, admin_comment_key) are blanked; please fill them in manually after importing.",
+    message: "Settings exported. Sensitive fields (email_password, admin_comment_key, comment_verify_turnstile_secret_key, comment_verify_hcaptcha_secret_key, comment_verify_cap_secret_key) are blanked; please fill them in manually after importing.",
     data: {
       exportedAt: new Date().toISOString(),
       type: "settings",

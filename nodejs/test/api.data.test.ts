@@ -5,6 +5,7 @@ import { db } from "../src/orm/client";
 import { setSetting, getSetting, getAllSettings } from "../src/utils/settings/settings";
 import { isTrustProxyEnabled } from "../src/utils/security/ip";
 import { api, json, loginToken, seedComment, useTrustProxy, resetTables, clearSettings } from "./helpers";
+import { SETTINGS_EXPORT_DEFAULTS } from "../src/utils/settings/settingsExport";
 
 const RESET_KEYS = [
   "site_name",
@@ -353,11 +354,47 @@ describe("POST /admin/data/import/comments", () => {
     expect(afterParent.contentHtml).toContain("&lt;b&gt;x&lt;/b&gt;"); // 由 content_text 重新渲染
     expect(afterChild.contentHtml).toContain("子");
 
-    // ⚠️ 已知缺陷：导入按原样复制 parentId，但重新插入后 id 会变化，
-    // 因此「导出 → 导入」无法恢复回复关系（子评论指向已不存在的旧 id）。
-    // 三端实现（Node/Go/Worker）行为一致，详见最终报告。
-    expect(afterChild.parentId).toBe(before.data.comments.find((c: any) => c.author === "乙").parentId);
-    expect(afterChild.parentId).not.toBe(afterParent.id);
+    // 导入按源 id → 新自增 id 重映射 parentId，往返后回复关系仍然指向新的父评论。
+    expect(afterChild.parentId).toBe(afterParent.id);
+  });
+
+  it("子评论排在父评论前面时也能按源 id 还原 parentId", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { id: 100, postSlug: "/remap", author: "child", email: "c@x.com", contentText: "子", parentId: 200 },
+          { id: 200, postSlug: "/remap", author: "parent", email: "p@x.com", contentText: "父" },
+        ],
+      },
+    });
+    expect((await json(res)).data.imported).toBe(2);
+    const parent = db.get(sql`SELECT * FROM "Comment" WHERE post_slug = '/remap' AND author = 'parent'`) as any;
+    const child = db.get(sql`SELECT * FROM "Comment" WHERE post_slug = '/remap' AND author = 'child'`) as any;
+    expect(parent.id).not.toBe(200);
+    expect(child.parent_id).toBe(parent.id);
+  });
+
+  it("导入到已有数据的库时 parentId 映射到导入后的新父 id", async () => {
+    const token = await loginToken();
+    seedComment({ post_slug: "/existing", status: "approved", content_text: "原有" });
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { id: 10, postSlug: "/remap-existing", author: "parent", email: "p@x.com", contentText: "父" },
+          { id: 20, postSlug: "/remap-existing", author: "child", email: "c@x.com", contentText: "子", parentId: 10 },
+        ],
+      },
+    });
+    expect((await json(res)).data.imported).toBe(2);
+    const parent = db.get(sql`SELECT * FROM "Comment" WHERE post_slug = '/remap-existing' AND author = 'parent'`) as any;
+    const child = db.get(sql`SELECT * FROM "Comment" WHERE post_slug = '/remap-existing' AND author = 'child'`) as any;
+    expect(parent.id).not.toBe(10);
+    expect(child.parent_id).toBe(parent.id);
   });
 });
 
@@ -397,7 +434,7 @@ describe("GET /admin/data/export/settings", () => {
     const body = await json(await api("/admin/data/export/settings", { token }));
     const settings = body.data.settings as Record<string, string>;
 
-    expect(Object.keys(settings)).toHaveLength(55);
+    expect(Object.keys(settings)).toHaveLength(Object.keys(SETTINGS_EXPORT_DEFAULTS).length);
     // 从没在面板里保存过表情设置 —— 过去这里完全没有 emoji_*，备份看不出表情状态
     expect(settings.emoji_enabled).toBe("true");
     expect(JSON.parse(settings.emoji_cdn_urls)).toEqual([
@@ -417,7 +454,7 @@ describe("GET /admin/data/export/settings", () => {
     const body = await json(await api("/admin/data/export/settings", { token }));
     expect(body.data.settings.emoji_enabled).toBe("false");
     expect(body.data.settings.emoji_cdn_urls).toBe('["https://cdn.example.com/owo.json"]');
-    expect(Object.keys(body.data.settings)).toHaveLength(55);
+    expect(Object.keys(body.data.settings)).toHaveLength(Object.keys(SETTINGS_EXPORT_DEFAULTS).length);
   });
 });
 

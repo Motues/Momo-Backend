@@ -34,13 +34,29 @@ import {
   validateMailLogRetentionDays,
 } from '../../utils/mail/mailLog';
 import {
+  CAP_INSTANCE_URL_KEY,
+  CAP_SECRET_KEY,
+  CAP_SITE_KEY,
+  CAP_WIDGET_URL_KEY,
+  HCAPTCHA_SECRET_KEY,
+  HCAPTCHA_SITE_KEY,
   EMAIL_VERIFY_ENABLED_KEY,
+  TURNSTILE_SECRET_KEY,
+  TURNSTILE_SITE_KEY,
   VERIFY_BASE_URL_KEY,
+  VERIFY_PROVIDER_KEY,
   hasApiUrlDependencyKey,
+  hasVerifyProviderDependencyKey,
   normalizeEmailVerifyEnabled,
   normalizeVerifyBaseUrl,
+  normalizeVerifyProvider,
+  normalizeVerifyProviderKey,
   validateApiUrlDependents,
+  validateCapInstanceUrl,
+  validateCapWidgetUrl,
   validateEmailVerifyEnabled,
+  validateVerifyProvider,
+  validateVerifyProviderDependents,
   validateVerifyBaseUrl,
 } from '../../utils/verify/verifySettings';
 import {
@@ -49,6 +65,9 @@ import {
   COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_PIN_ENABLED_KEY,
+  COMMENT_FEATURED_ENABLED_KEY,
+  BLOGGER_LIKE_ENABLED_KEY,
   COMMENT_SWITCH_KEYS,
   normalizeAdminTokenTtl,
   normalizeCommentSortOptions,
@@ -56,9 +75,39 @@ import {
   normalizeCommentSwitch,
   validateCommentFeatureSettings,
 } from '../../utils/comment/commentFeatures';
+import {
+  RATE_LIMIT_SETTINGS,
+  normalizeRateLimitSetting,
+  validateRateLimitSettings,
+} from '../../utils/security/rateLimitConfig';
+import {
+  NOTIFICATION_SETTINGS,
+  normalizeNotificationSetting,
+  validateNotificationSettings,
+} from '../../utils/mail/notificationConfig';
 
 // 导入时不允许用空值覆盖已有值的敏感字段
-const SENSITIVE_SETTINGS = new Set(["email_password", "admin_comment_key"]);
+const SENSITIVE_SETTINGS = new Set([
+  "email_password",
+  "admin_comment_key",
+  TURNSTILE_SECRET_KEY,
+  HCAPTCHA_SECRET_KEY,
+  CAP_SECRET_KEY,
+]);
+
+/** 导入文件里的评论/父评论 id：正整数（数字或纯数字字符串），无效返回 null */
+function parseImportId(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^\d+$/.test(text)) return null;
+    const parsed = Number(text);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
 
 export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
   const body = await c.req.json<{ comments: Record<string, any>[] }>();
@@ -68,6 +117,9 @@ export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
 
   let imported = 0;
   const errors: string[] = [];
+  // 导出文件里的 id 是旧库 id：导入后自增 id 会变化，回复必须按源 id → 新 id 重映射。
+  const sourceIdToNewId = new Map<string, number>();
+  const inserted: { index: number; newId: number; parentRef: number | null }[] = [];
 
   for (let i = 0; i < body.comments.length; i++) {
     const item = body.comments[i];
@@ -76,6 +128,17 @@ export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
       if (!item.author) { errors.push(`第 ${i + 1} 条缺少 author`); continue; }
       if (!item.email) { errors.push(`第 ${i + 1} 条缺少 email`); continue; }
       if (!item.contentText && !item.content_text) { errors.push(`第 ${i + 1} 条缺少 contentText`); continue; }
+
+      const sourceId = parseImportId(item.id);
+      const rawParentRef = item.parentId || item.parent_id;
+      let parentRef: number | null = null;
+      if (rawParentRef) {
+        parentRef = parseImportId(rawParentRef);
+        if (parentRef === null) {
+          errors.push(`第 ${i + 1} 条导入失败，请检查数据格式`);
+          continue;
+        }
+      }
 
       // 导入路径同样必须净化：数据可能来自不可信文件
       const postSlug = checkContent(String(item.postSlug || item.post_slug));
@@ -101,22 +164,46 @@ export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
       const pubDate = toMillis(item.pubDate ?? item.pub_date) ?? Date.now();
       // 缺省状态与三端表默认值对齐：pending（最安全）
       const status = item.status || 'pending';
-      const parentId = item.parentId || item.parent_id || null;
       const url = sanitizeUrl(item.url) || null;
       const ipAddress = item.ipAddress || item.ip_address || null;
       const os = item.os || null;
       const browser = item.browser || null;
 
-      await c.env.MOMO_DB.prepare(
+      const result = await c.env.MOMO_DB.prepare(
         `INSERT INTO Comment (post_slug, author, email, url, ip_address, os, browser, content_text, content_html, parent_id, status, pub_date)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(postSlug, author, email, url, ipAddress, os, browser, contentText, contentHtml, parentId, status, pubDate).run();
+      ).bind(postSlug, author, email, url, ipAddress, os, browser, contentText, contentHtml, null, status, pubDate).run();
 
-      imported++;
+      const newId = Number((result.meta as any)?.last_row_id ?? 0);
+      if (sourceId !== null) sourceIdToNewId.set(String(sourceId), newId);
+      inserted.push({ index: i, newId, parentRef });
     } catch (e: any) {
       console.error(`Import failed for comment #${i + 1}:`, e);
       errors.push(`第 ${i + 1} 条导入失败，请检查数据格式`);
     }
+  }
+
+  // 两阶段写入：全部行先以 parent_id = NULL 落库，再按源 id 映射回填父评论，
+  // 这样子评论排在父评论前面也能还原回复关系；无法回填的行删除并计为失败。
+  for (const rec of inserted) {
+    if (rec.parentRef !== null) {
+      const target = sourceIdToNewId.get(String(rec.parentRef)) ?? rec.parentRef;
+      try {
+        await c.env.MOMO_DB.prepare('UPDATE Comment SET parent_id = ? WHERE id = ?')
+          .bind(target, rec.newId)
+          .run();
+      } catch (e: any) {
+        console.error(`Import failed for comment #${rec.index + 1}:`, e);
+        errors.push(`第 ${rec.index + 1} 条导入失败，请检查数据格式`);
+        try {
+          await c.env.MOMO_DB.prepare('DELETE FROM Comment WHERE id = ?').bind(rec.newId).run();
+        } catch {
+          /* 回滚失败只保留错误记录 */
+        }
+        continue;
+      }
+    }
+    imported++;
   }
 
   return c.json({
@@ -160,6 +247,15 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     "comment_verify_difficulty",
     "comment_verify_instr_enabled",
     "comment_verify_block_automated",
+    "comment_verify_provider",
+    "comment_verify_turnstile_site_key",
+    "comment_verify_turnstile_secret_key",
+    "comment_verify_hcaptcha_site_key",
+    "comment_verify_hcaptcha_secret_key",
+    "comment_verify_cap_instance_url",
+    "comment_verify_cap_site_key",
+    "comment_verify_cap_secret_key",
+    "comment_verify_cap_widget_url",
     "comment_verify_domain_enabled",
     "comment_verify_retention_days",
     "comment_verify_log_challenge",
@@ -179,7 +275,12 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     COMMENT_SORT_ORDER_KEY,
     COMMENT_SORT_SWITCHABLE_KEY,
     COMMENT_SORT_OPTIONS_KEY,
+    COMMENT_PIN_ENABLED_KEY,
+    COMMENT_FEATURED_ENABLED_KEY,
+    BLOGGER_LIKE_ENABLED_KEY,
     ADMIN_TOKEN_TTL_MINUTES_KEY,
+    ...RATE_LIMIT_SETTINGS,
+    ...NOTIFICATION_SETTINGS,
   ]);
 
   if ("ip_blacklist" in body && !isValidIpBlacklistJson(String(body.ip_blacklist ?? ""))) {
@@ -258,6 +359,35 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     }
   }
 
+  // 第三方人机验证（Turnstile / hCaptcha）：与 PUT /admin/settings 同一套校验
+  if (VERIFY_PROVIDER_KEY in body) {
+    const providerError = validateVerifyProvider(body[VERIFY_PROVIDER_KEY]);
+    if (providerError) {
+      return c.json({ code: 400, message: providerError }, 400);
+    }
+  }
+  if (hasVerifyProviderDependencyKey(body)) {
+    const providerDependencyError = validateVerifyProviderDependents(
+      body,
+      await getAllSettings(c.env)
+    );
+    if (providerDependencyError) {
+      return c.json({ code: 400, message: providerDependencyError }, 400);
+    }
+  }
+  if (CAP_INSTANCE_URL_KEY in body) {
+    const capInstanceError = validateCapInstanceUrl(body[CAP_INSTANCE_URL_KEY]);
+    if (capInstanceError) {
+      return c.json({ code: 400, message: capInstanceError }, 400);
+    }
+  }
+  if (CAP_WIDGET_URL_KEY in body) {
+    const capWidgetError = validateCapWidgetUrl(body[CAP_WIDGET_URL_KEY]);
+    if (capWidgetError) {
+      return c.json({ code: 400, message: capWidgetError }, 400);
+    }
+  }
+
   // 邮件日志保留天数：与 PUT /admin/settings 同一套校验（0–3650，0 = 永久保留）
   if ("mail_log_retention_days" in body) {
     const retentionError = validateMailLogRetentionDays(body.mail_log_retention_days);
@@ -270,6 +400,14 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
   const commentFeatureError = validateCommentFeatureSettings(body);
   if (commentFeatureError) {
     return c.json({ code: 400, message: commentFeatureError }, 400);
+  }
+  const rateLimitError = validateRateLimitSettings(body);
+  if (rateLimitError) {
+    return c.json({ code: 400, message: rateLimitError }, 400);
+  }
+  const notificationError = validateNotificationSettings(body);
+  if (notificationError) {
+    return c.json({ code: 400, message: notificationError }, 400);
   }
 
   // 多管理员邮箱：与 PUT /admin/settings 同一套校验（口径见 doc/admin_emails.md）
@@ -300,6 +438,16 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
       await setSetting(c.env, key, String(resolveMailLogRetentionDays(value)));
     } else if (key === VERIFY_BASE_URL_KEY) await setSetting(c.env, key, normalizeVerifyBaseUrl(value));
     else if (key === EMAIL_VERIFY_ENABLED_KEY) await setSetting(c.env, key, normalizeEmailVerifyEnabled(value));
+    else if (key === VERIFY_PROVIDER_KEY) await setSetting(c.env, key, normalizeVerifyProvider(value));
+    else if (key === CAP_INSTANCE_URL_KEY) await setSetting(c.env, key, normalizeVerifyBaseUrl(value));
+    else if (key === CAP_WIDGET_URL_KEY) await setSetting(c.env, key, normalizeVerifyProviderKey(value));
+    else if (key === TURNSTILE_SITE_KEY || key === HCAPTCHA_SITE_KEY || key === CAP_SITE_KEY) {
+      await setSetting(c.env, key, normalizeVerifyProviderKey(value));
+    } else if (key === TURNSTILE_SECRET_KEY || key === HCAPTCHA_SECRET_KEY || key === CAP_SECRET_KEY) {
+      const secret = normalizeVerifyProviderKey(value);
+      if (secret === '') continue;
+      await setSetting(c.env, key, secret);
+    }
     else if (COMMENT_SWITCH_KEYS.includes(key as (typeof COMMENT_SWITCH_KEYS)[number])) {
       await setSetting(c.env, key, normalizeCommentSwitch(value));
     } else if (key === COMMENT_SORT_ORDER_KEY) {
@@ -308,6 +456,10 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
       await setSetting(c.env, key, normalizeCommentSortOptions(value));
     } else if (key === ADMIN_TOKEN_TTL_MINUTES_KEY) {
       await setSetting(c.env, key, normalizeAdminTokenTtl(value));
+    } else if (normalizeRateLimitSetting(key, value) !== null) {
+      await setSetting(c.env, key, normalizeRateLimitSetting(key, value)!);
+    } else if (normalizeNotificationSetting(key, value) !== null) {
+      await setSetting(c.env, key, normalizeNotificationSetting(key, value)!);
     } else if (key === "admin_email") await setSetting(c.env, key, String(value));
     else await setSetting(c.env, key, String(value));
     updated.push(key);

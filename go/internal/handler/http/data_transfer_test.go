@@ -215,12 +215,45 @@ func TestExportImportCommentsRoundTrip(t *testing.T) {
 	if imported[0].Status != "approved" || imported[1].Status != "pending" {
 		t.Errorf("导入应保留状态: %q / %q", imported[0].Status, imported[1].Status)
 	}
-	if imported[1].ParentID == nil || *imported[1].ParentID != root.ID {
-		t.Errorf("导入应保留 parent_id，实际 %v", imported[1].ParentID)
+	if imported[1].ParentID == nil || *imported[1].ParentID != imported[0].ID {
+		t.Errorf("导入应把 parent_id 重映射到新父评论 %d，实际 %v", imported[0].ID, imported[1].ParentID)
 	}
 	// content_html 由正文重新渲染，不允许直接信任导入文件
 	if !strings.Contains(imported[0].ContentHTML, "<strong>根评论</strong>") {
 		t.Errorf("导入应按 markdown 重新渲染 content_html，实际 %q", imported[0].ContentHTML)
+	}
+}
+
+func TestImportCommentsRemapParentID(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	body := `{"comments":[
+		{"id":100,"postSlug":"/remap","author":"child","email":"c@x.com","contentText":"子","parentId":200},
+		{"id":200,"postSlug":"/remap","author":"parent","email":"p@x.com","contentText":"父"}
+	]}`
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 200)
+
+	var result importResultPayload
+	decodeInto(t, w, &result)
+	if result.Data.Imported != 2 {
+		t.Fatalf("应导入 2 条，实际 %d 条（errors=%v）", result.Data.Imported, result.Data.Errors)
+	}
+	var imported []model.Comment
+	if err := testDB.Select(&imported, `SELECT * FROM Comment WHERE post_slug = '/remap' ORDER BY id`); err != nil {
+		t.Fatalf("查询导入结果失败: %v", err)
+	}
+	if len(imported) != 2 {
+		t.Fatalf("应查询到 2 条导入记录，实际 %d 条", len(imported))
+	}
+	parent := imported[1]
+	child := imported[0]
+	if parent.ID == 200 {
+		t.Errorf("父评论应使用新自增 id，不应保留源 id 200")
+	}
+	if child.ParentID == nil || *child.ParentID != parent.ID {
+		t.Errorf("子评论 parent_id 应重映射为新父 id %d，实际 %v", parent.ID, child.ParentID)
 	}
 }
 
@@ -511,8 +544,8 @@ func TestExportSettingsIncludesDefaults(t *testing.T) {
 	var payload exportSettingsPayload
 	decodeInto(t, w, &payload)
 
-	if len(payload.Data.Settings) != 55 {
-		t.Fatalf("空库导出应包含 55 个键，实际 %d", len(payload.Data.Settings))
+	if len(payload.Data.Settings) != len(utils.SettingsExportDefaults()) {
+		t.Fatalf("空库导出应包含 %d 个键，实际 %d", len(utils.SettingsExportDefaults()), len(payload.Data.Settings))
 	}
 	if payload.Data.Settings["emoji_enabled"] != "true" {
 		t.Errorf("表情默认应为启用，实际 %q", payload.Data.Settings["emoji_enabled"])
