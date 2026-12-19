@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import {
   getCommentBySlug,
+  getCommentCount,
+  unsubscribeReply,
   postComment,
   verifyEmail,
   verifyChallenge,
@@ -16,6 +18,7 @@ import {
   getAllComments,
   changeCommentStatus,
   updateComment,
+  postReply,
   login,
   getStatsOverview,
   getUserList,
@@ -36,6 +39,8 @@ import {
   verifyOverview,
   verifyRecords,
   mailList,
+  getSecuritySessions,
+  revokeAllSessions,
   health,
 } from "../api/index"; // admin
 import fs from "fs";
@@ -49,6 +54,8 @@ router.get("/health", health);
 
 // Public API
 router.get("/api/comments", getCommentBySlug);
+router.get("/api/comments/count", getCommentCount);
+router.get("/api/comments/unsubscribe", unsubscribeReply);
 router.post("/api/comments", postComment);
 // 评论点赞（公开、无鉴权、仅限流；不做 allow_origin 来源校验）
 router.post("/api/comments/:id/like", likeComment);
@@ -73,11 +80,14 @@ router.put("/admin/settings", updateSettings);
 router.post("/admin/settings/test-email", testEmail);
 router.put("/admin/password", changePassword);
 router.post("/admin/logout", logout);
+router.get("/admin/security/sessions", getSecuritySessions);
+router.post("/admin/security/sessions/revoke-all", revokeAllSessions);
 
 // Admin comments
 router.get("/admin/comments/list", getAllComments);
 router.put("/admin/comments/status", changeCommentStatus);
 router.put("/admin/comments/edit", updateComment);
+router.post("/admin/comments/reply", postReply);
 router.post("/admin/login", login);
 
 // Admin stats

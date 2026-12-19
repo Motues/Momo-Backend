@@ -21,6 +21,9 @@
 | `content_html` | TEXT | NOT NULL | 评论内容（HTML） |
 | `parent_id` | INTEGER | REFERENCES `Comment`(`id`) ON DELETE SET NULL | 回复的父评论 ID（NULL 表示顶级评论） |
 | `status` | TEXT | DEFAULT 'pending' | `pending` / `approved` / `rejected` / `deleted` |
+| `is_pinned` | INTEGER | NOT NULL DEFAULT 0 | 管理员置顶标记（1 = 置顶；公开列表仅在 `comment_pin_enabled="true"` 时置顶优先） |
+| `is_featured` | INTEGER | NOT NULL DEFAULT 0 | 管理员精选标记（1 = 精选） |
+| `blogger_liked` | INTEGER | NOT NULL DEFAULT 0 | 管理员/博主赞标记（1 = 已标记） |
 
 > **状态默认值说明**: 三端已统一为 `'pending'`（最安全的默认值）。已有数据库的列默认值需要重建表才能生效，
 > 见 `doc/migrations/0002_status_default_pending.sql`；应用层写入时都会显式带上 `status`，不受影响。
@@ -130,6 +133,15 @@
 | `comment_verify_secret` | 无感验证签名密钥，首次启用时自动生成（敏感字段，不对外读写） |
 | `comment_verify_instr_enabled` | 是否启用第二层环境质询（Instrumentation），默认关闭。开启后挑战会下发一段随机程序，要求访客浏览器真实执行并回传环境特征 |
 | `comment_verify_block_automated` | 第二层命中自动化特征（webdriver、HeadlessChrome、无布局引擎等）时是否直接拒绝，默认关闭（只写日志、不拦截） |
+| `comment_verify_provider` | 人机验证方式：`pow`（HashWX 工作量证明，默认）/ `turnstile` / `hcaptcha` / `cap`；空串归一并读取脏值回落为 `pow`。第三方模式下难度与第二层开关不生效 |
+| `comment_verify_turnstile_site_key` | Turnstile 公开 Site Key，默认空串；启用 Turnstile 时与 secret 一起必填 |
+| `comment_verify_turnstile_secret_key` | Turnstile Secret Key（敏感字段，默认空串；读取返回空串、写入空串不修改、导出置空） |
+| `comment_verify_hcaptcha_site_key` | hCaptcha 公开 Site Key，默认空串；启用 hCaptcha 时与 secret 一起必填 |
+| `comment_verify_hcaptcha_secret_key` | hCaptcha Secret Key（敏感字段，默认空串；读取返回空串、写入空串不修改、导出置空） |
+| `comment_verify_cap_instance_url` | 自部署 Cap 实例根地址，默认空串；启用 Cap 时与 site key / secret 一起必填 |
+| `comment_verify_cap_site_key` | Cap 公开 Site Key，默认空串 |
+| `comment_verify_cap_secret_key` | Cap Secret Key（敏感字段，默认空串；读取返回空串、写入空串不修改、导出置空） |
+| `comment_verify_cap_widget_url` | Cap 组件脚本地址（可选，默认空串表示使用内置 CDN 地址） |
 | `comment_verify_domain_enabled` | 是否启用**来源域名绑定**，默认关闭。开启后挑战签发、答案兑换与评论提交三处都要求请求来源命中 `allow_origin` 白名单，并把来源域名哈希签进挑战与票据。**白名单为空或含 `*` 时 fail-closed**（一律拒绝），与只作用于写接口的普通来源校验不同 |
 | `comment_verify_retention_days` | 认证记录（`VerifyRecord`）保留天数，默认 `30`；`0` 或负数表示永久保留，上限 3650。超期记录由三端的惰性清理自动删除 |
 | `comment_verify_log_challenge` | 是否记录「签发挑战」事件（`VerifyRecord.event = 'challenge'`），默认记录（非 `"false"` 即记录）。关闭后只记录通过/失败，可显著降低写入量 |
@@ -288,9 +300,9 @@
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 自增 ID |
 | `created_at` | INTEGER | NOT NULL | 事件时间（**Unix 毫秒整数**，与 `Comment.pub_date` 口径一致） |
 | `event` | TEXT | NOT NULL | `challenge` 签发 / `pass` 校验通过 / `fail` 校验失败 |
-| `reason` | TEXT | — | 失败原因（`honeypot` / `bad signature` / `ip mismatch` / `challenge already used` / `PROTOCOL_OUTDATED` / `domain mismatch` / `domain required` / `domain:deny:*` 等），非失败事件为 NULL |
+| `reason` | TEXT | — | 失败原因（`honeypot` / `bad signature` / `ip mismatch` / `challenge already used` / `PROTOCOL_OUTDATED` / `domain mismatch` / `domain required` / `domain:deny:*` / `missing provider token` / `malformed provider token` / `provider verification failed` / `provider hostname mismatch` / `provider unavailable` 等），非失败事件为 NULL |
 | `elapsed_ms` | INTEGER | — | 客户端上报的求解耗时（仅 `pass` / `fail` 有） |
-| `difficulty` | INTEGER | — | 本次生效的**总期望哈希次数**（不是响应里 `pow.d` 的单子挑战难度） |
+| `difficulty` | INTEGER | — | 本次生效的**总期望哈希次数**（不是响应里 `pow.d` 的单子挑战难度）；第三方 provider 模式没有哈希难度，记为 NULL |
 | `challenge_id` | TEXT | — | 挑战 cid；签名校验或载荷解析就失败时为 NULL（此时无法安全取出 cid） |
 | `post_slug` | TEXT | — | 关联的文章标识 |
 | `ip_address` | TEXT | — | 访客完整 IP（仅管理后台可见，按保留天数自动清理） |
@@ -316,6 +328,26 @@
 - **平均耗时**只统计 `pass` 事件的 `elapsed_ms`；
 - **环比 `*Delta`** 与**紧邻的上一个等长窗口**比较，上一窗口为空时返回 `null`（而不是 0/100%）；
 - **Top 榜单一律按窗口内全部事件计数**（含签发），`percent` 为占窗口内总事件数的百分比。
+
+---
+
+
+## 表：`AdminLoginHistory`
+
+管理员登录历史（账号安全页展示），由登录接口在成功/失败/封禁时写入；仅保留最近记录供面板读取。
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 自增 ID |
+| `created_at` | INTEGER | NOT NULL | 记录时间（Unix 毫秒整数） |
+| `username` | TEXT | NOT NULL DEFAULT '' | 尝试登录的用户名 |
+| `ip` | TEXT | NOT NULL DEFAULT '' | 客户端 IP |
+| `user_agent` | TEXT | NOT NULL DEFAULT '' | User-Agent |
+| `success` | INTEGER | NOT NULL DEFAULT 1 | 1 = 成功，0 = 失败/封禁 |
+| `reason` | TEXT | NOT NULL DEFAULT '' | 失败原因：`invalid_credentials` / `ip_blocked`；成功为空串 |
+
+> Node 迁移 `0009_admin_login_history`，Go 迁移 `0009_admin_login_history`，Worker 迁移 `0010_admin_login_history`；新库由三端建表 DDL 直接创建。
+> 同批迁移：`0010_comment_lifecycle`（Node/Go）与 `0011_comment_lifecycle`（Worker）为 `Comment` 补置顶/精选/博主赞三列。
 
 ---
 

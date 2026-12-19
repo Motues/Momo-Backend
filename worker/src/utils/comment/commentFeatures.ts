@@ -26,6 +26,10 @@ export const COMMENT_SORT_SWITCHABLE_KEY = 'comment_sort_switchable';
 export const COMMENT_SORT_OPTIONS_KEY = 'comment_sort_options';
 /** 管理员登录 token 有效期（分钟） */
 export const ADMIN_TOKEN_TTL_MINUTES_KEY = 'admin_token_ttl_minutes';
+/** 评论置顶 / 精选 / 博主赞功能开关（fail-closed） */
+export const COMMENT_PIN_ENABLED_KEY = 'comment_pin_enabled';
+export const COMMENT_FEATURED_ENABLED_KEY = 'comment_featured_enabled';
+export const BLOGGER_LIKE_ENABLED_KEY = 'blogger_like_enabled';
 
 /** 排序取值（三端逐字一致） */
 export const COMMENT_SORT_VALUES = ['oldest', 'newest', 'hottest'] as const;
@@ -61,6 +65,9 @@ export const COMMENT_FEATURE_ERRORS = {
 export const COMMENT_SWITCH_KEYS = [
 	COMMENT_LIKES_ENABLED_KEY,
 	COMMENT_SORT_SWITCHABLE_KEY,
+	COMMENT_PIN_ENABLED_KEY,
+	COMMENT_FEATURED_ENABLED_KEY,
+	BLOGGER_LIKE_ENABLED_KEY,
 ] as const;
 
 /** 归一化布尔开关：trim + 转小写（写入路径另有合法性校验） */
@@ -83,9 +90,9 @@ export function validateCommentSwitch(raw: unknown, key: string): string | null 
 	if (raw === null || raw === undefined) return null;
 	const value = normalizeCommentSwitch(raw);
 	if (value === '' || value === 'true' || value === 'false') return null;
-	return key === COMMENT_SORT_SWITCHABLE_KEY
-		? COMMENT_FEATURE_ERRORS.sortSwitchable
-		: COMMENT_FEATURE_ERRORS.likesEnabled;
+	if (key === COMMENT_SORT_SWITCHABLE_KEY) return COMMENT_FEATURE_ERRORS.sortSwitchable;
+	if (key === COMMENT_LIKES_ENABLED_KEY) return COMMENT_FEATURE_ERRORS.likesEnabled;
+	return `${key} 只能是 true 或 false`;
 }
 
 /** 排序写入校验：归一化后只能是 "" / "oldest" / "newest" / "hottest"；null / undefined 视为未提供 */

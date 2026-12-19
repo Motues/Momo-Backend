@@ -1,4 +1,6 @@
 import getCommentBySlug from "./public/getCommentBySlug";
+import getCommentCount from "./public/commentCount";
+import unsubscribeReply from "./public/unsubscribeReply";
 import postComment from "./public/postComment";
 import verifyEmail from "./public/verifyEmail";
 import { likeComment, unlikeComment } from "./public/commentLike";
@@ -14,6 +16,7 @@ import verifySolution from "./public/verifySolution";
 import getAllComments from "./admin/getAllComments";
 import changeCommentStatus from "./admin/changeCommentStatus";
 import updateComment from "./admin/updateComment";
+import postReply from "./admin/postReply";
 import login from "./admin/login";
 import getStatsOverview from "./admin/getStatsOverview";
 import getUserList from "./admin/getUserList";
@@ -29,6 +32,7 @@ import verifyOverview from "./admin/verifyOverview";
 import verifyRecords from "./admin/verifyRecords";
 import mailList from "./admin/mailList";
 import health from "./health";
+import { getSecuritySessions, revokeAllSessions } from "./admin/adminSecurity";
 
-export { getCommentBySlug, postComment, verifyEmail, verifyChallenge, verifySolution, linkSyncConfirm, linkDormantNoticePage, linkDormantNoticeConfirm, linkDormantNoticeUpdate, likeComment, unlikeComment };
-export { getAllComments, changeCommentStatus, updateComment, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, health };
+export { getCommentBySlug, getCommentCount, unsubscribeReply, postComment, verifyEmail, verifyChallenge, verifySolution, linkSyncConfirm, linkDormantNoticePage, linkDormantNoticeConfirm, linkDormantNoticeUpdate, likeComment, unlikeComment };
+export { getAllComments, changeCommentStatus, updateComment, postReply, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, getSecuritySessions, revokeAllSessions, health };

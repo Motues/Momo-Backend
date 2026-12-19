@@ -9,9 +9,13 @@ type CommentRepository interface {
 	Create(ctx context.Context, c *model.Comment) error
 	GetByID(ctx context.Context, id int64) (*model.Comment, error)
 	GetByPostSlug(ctx context.Context, slug string) ([]*model.Comment, error)
+	CountApprovedBySlug(ctx context.Context, slug string) (int64, error)
 	List(ctx context.Context, offset, limit int, status string) ([]*model.Comment, int64, error)
+	ListFiltered(ctx context.Context, offset, limit int, filter model.CommentListFilter) ([]*model.Comment, int64, error)
 	UpdateStatus(ctx context.Context, id int64, status string) error
 	UpdateComment(ctx context.Context, id int64, fields map[string]interface{}) error
+	// SetParentID 仅用于数据导入时回填父评论（源 id 已映射为新 id）。
+	SetParentID(ctx context.Context, id, parentID int64) error
 	Delete(ctx context.Context, id int64) error
 	// Ping 健康检查用的轻量探针：只确认数据库连接可用，不查业务表。
 	// 由 GET /health 调用（容器 HEALTHCHECK / 编排探针）。
@@ -23,6 +27,8 @@ type CommentRepository interface {
 	// 因此分页由 handler 负责（见 handler/http/admin.go 的 GetUserList）。
 	GetUserList(ctx context.Context, search string, verified string) ([]*model.UserStats, error)
 	GetUserComments(ctx context.Context, author, email string, offset, limit int) ([]*model.AdminCommentResponse, int64, error)
+	RecordAdminLoginHistory(ctx context.Context, entry *model.AdminLoginHistory) error
+	ListAdminLoginHistory(ctx context.Context, limit int) ([]*model.AdminLoginHistory, error)
 	// Export
 	ListAll(ctx context.Context) ([]*model.Comment, error)
 	// Rate limiting

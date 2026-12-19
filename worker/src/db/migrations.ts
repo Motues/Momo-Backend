@@ -196,6 +196,31 @@ const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_cl_comment ON CommentLike(comment_id)`,
     ],
   },
+  {
+    id: '0010_admin_login_history',
+    description: '新增 AdminLoginHistory 表：管理员登录历史',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS AdminLoginHistory (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         created_at INTEGER NOT NULL,
+         username TEXT NOT NULL DEFAULT '',
+         ip TEXT NOT NULL DEFAULT '',
+         user_agent TEXT NOT NULL DEFAULT '',
+         success INTEGER NOT NULL DEFAULT 1,
+         reason TEXT NOT NULL DEFAULT ''
+       )`,
+      `CREATE INDEX IF NOT EXISTS idx_alh_created ON AdminLoginHistory(created_at)`,
+    ],
+  },
+  {
+    id: '0011_comment_lifecycle',
+    description: 'Comment 增加置顶 / 精选 / 博主赞标记列',
+    statements: [
+      `ALTER TABLE Comment ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE Comment ADD COLUMN is_featured INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE Comment ADD COLUMN blogger_liked INTEGER NOT NULL DEFAULT 0`,
+    ],
+  },
 ];
 
 const SCHEMA_MIGRATION_DDL = `

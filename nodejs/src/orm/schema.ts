@@ -28,6 +28,9 @@ export const comments = sqliteTable(
     content_html: text("content_html").notNull(),
     parent_id: integer("parent_id"),
     status: text("status").notNull().default("pending"),
+    is_pinned: integer("is_pinned").notNull().default(0),
+    is_featured: integer("is_featured").notNull().default(0),
+    blogger_liked: integer("blogger_liked").notNull().default(0),
   },
   (table) => ({
     postSlugIdx: index("idx_post_slug").on(table.post_slug),
@@ -66,6 +69,23 @@ export const commentLikes = sqliteTable(
       table.visitor_hash
     ),
     commentIdx: index("idx_cl_comment").on(table.comment_id),
+  })
+);
+
+/** 管理员登录历史（账号安全页展示），created_at 为 Unix 毫秒整数 */
+export const adminLoginHistory = sqliteTable(
+  "AdminLoginHistory",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    created_at: integer("created_at").notNull(),
+    username: text("username").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    user_agent: text("user_agent").notNull().default(""),
+    success: integer("success").notNull().default(1),
+    reason: text("reason").notNull().default(""),
+  },
+  (table) => ({
+    createdIdx: index("idx_alh_created").on(table.created_at),
   })
 );
 

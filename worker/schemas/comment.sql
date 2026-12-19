@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS Comment (
     parent_id INTEGER,
     -- 默认值与 Node/Go 一致：绕过应用层的写入落在最安全的 pending
     status TEXT DEFAULT 'pending',
+    is_pinned INTEGER NOT NULL DEFAULT 0,
+    is_featured INTEGER NOT NULL DEFAULT 0,
+    blogger_liked INTEGER NOT NULL DEFAULT 0,
     -- 建立自引用外键约束（父子评论关系）
     FOREIGN KEY (parent_id) REFERENCES Comment (id) ON DELETE SET NULL
 );
@@ -176,3 +179,16 @@ CREATE TABLE IF NOT EXISTS CommentLike (
 -- 幂等去重依赖该唯一索引（INSERT ... ON CONFLICT DO NOTHING）；idx_cl_comment 供按评论聚合计数
 CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON CommentLike(comment_id, visitor_hash);
 CREATE INDEX IF NOT EXISTS idx_cl_comment ON CommentLike(comment_id);
+
+-- AdminLoginHistory table：管理员登录历史（账号安全页展示）
+-- created_at 为 Unix 毫秒整数；新库靠本文件建表，已有 D1 由启动自迁移 0010_admin_login_history 补齐
+CREATE TABLE IF NOT EXISTS AdminLoginHistory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,
+    username TEXT NOT NULL DEFAULT '',
+    ip TEXT NOT NULL DEFAULT '',
+    user_agent TEXT NOT NULL DEFAULT '',
+    success INTEGER NOT NULL DEFAULT 1,
+    reason TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_alh_created ON AdminLoginHistory(created_at);

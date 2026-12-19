@@ -57,6 +57,15 @@
     "comment_verify_difficulty": "1000000",
     "comment_verify_instr_enabled": "false",
     "comment_verify_block_automated": "false",
+    "comment_verify_provider": "pow",
+    "comment_verify_turnstile_site_key": "",
+    "comment_verify_turnstile_secret_key": "",
+    "comment_verify_hcaptcha_site_key": "",
+    "comment_verify_hcaptcha_secret_key": "",
+    "comment_verify_cap_instance_url": "",
+    "comment_verify_cap_site_key": "",
+    "comment_verify_cap_secret_key": "",
+    "comment_verify_cap_widget_url": "",
     "comment_verify_domain_enabled": "false",
     "comment_verify_retention_days": "30",
     "comment_verify_log_challenge": "true",
@@ -82,7 +91,8 @@
 }
 ```
 
-> `email_password`、`admin_comment_key` 等敏感字段始终返回空字符串。
+> `email_password`、`admin_comment_key`、`comment_verify_turnstile_secret_key`、
+> `comment_verify_hcaptcha_secret_key`、`comment_verify_cap_secret_key` 等敏感字段始终返回空字符串。
 > `comment_verify_secret` 由系统自动生成，不在任何设置接口的读写白名单内。
 >
 > 当 `trust_proxy` 出现在返回结果中时，若该开关被环境变量或配置文件强制指定，
@@ -159,6 +169,15 @@
     "comment_verify_difficulty": "1000000",
     "comment_verify_instr_enabled": "false",
     "comment_verify_block_automated": "false",
+    "comment_verify_provider": "pow",
+    "comment_verify_turnstile_site_key": "",
+    "comment_verify_turnstile_secret_key": "",
+    "comment_verify_hcaptcha_site_key": "",
+    "comment_verify_hcaptcha_secret_key": "",
+    "comment_verify_cap_instance_url": "",
+    "comment_verify_cap_site_key": "",
+    "comment_verify_cap_secret_key": "",
+    "comment_verify_cap_widget_url": "",
     "comment_verify_retention_days": "30",
     "comment_verify_log_challenge": "true",
     "trust_proxy": "false"
@@ -294,6 +313,15 @@
   "comment_verify_difficulty": "1000000",
   "comment_verify_instr_enabled": "true",
   "comment_verify_block_automated": "false",
+  "comment_verify_provider": "turnstile",
+  "comment_verify_turnstile_site_key": "0x4AAAAA...",
+  "comment_verify_turnstile_secret_key": "turnstile-secret",
+  "comment_verify_hcaptcha_site_key": "",
+  "comment_verify_hcaptcha_secret_key": "",
+  "comment_verify_cap_instance_url": "",
+  "comment_verify_cap_site_key": "",
+  "comment_verify_cap_secret_key": "",
+  "comment_verify_cap_widget_url": "",
   "comment_verify_domain_enabled": "true",
   "comment_verify_retention_days": "30",
   "comment_verify_log_challenge": "true",
@@ -326,6 +354,10 @@
 > - `comment_verify_enabled` 控制评论无感验证的启用/关闭，默认 `"false"`；开启后提交评论必须携带 `verify_ticket`
 > - `comment_verify_difficulty` 是**访客需要完成的哈希计算总次数**（协议 v2 语义），默认 `"1000000"`；≤26 的历史值会按 `2^值` 自动迁移
 > - `comment_verify_instr_enabled` 开启第二层环境质询，默认 `"false"`；`comment_verify_block_automated` 控制命中自动化特征时是否拒绝，默认 `"false"`（只记录日志）
+> - `comment_verify_provider` 选择验证方式：`"pow"`（默认）、`"turnstile"`、`"hcaptcha"`、`"cap"`；写入时 trim + 转小写，空串归一为 `"pow"`，其他值返回 `400 comment_verify_provider 只能是 pow、turnstile、hcaptcha 或 cap`。读取脏值回落 `"pow"`。选择第三方后难度与第二层开关不再生效
+> - `comment_verify_turnstile_site_key` / `comment_verify_hcaptcha_site_key` / `comment_verify_cap_site_key` 是对应站点的公开 Site Key；`comment_verify_turnstile_secret_key` / `comment_verify_hcaptcha_secret_key` / `comment_verify_cap_secret_key` 是敏感 Secret Key（读取始终返回空串、写入空串不修改已有值、导入空串跳过、导出置空并登记进 `sensitiveOmitted`）
+> - `comment_verify_cap_instance_url` 是自部署 Cap 的实例根地址（如 `https://cap.example.com`，写入去首尾空格与末尾 `/`，非空时须为 http(s) 绝对地址、≤500 字符、不含 query / hash / 用户名密码）；`comment_verify_cap_widget_url` 是可选的 Cap 组件脚本地址（留空使用内置 CDN 默认值，非空时同样要求 http(s) 绝对地址，允许 query、不允许 hash / 用户名密码）
+> - **第三方验证跨键校验**：生效的 `comment_verify_enabled` 为 `"true"` 且 provider 为 `turnstile` 时，Turnstile 的 Site Key 与 Secret Key 均不能为空（Secret Key 请求体留空时按库中已有值判断），否则整批返回 `400 Turnstile 验证开启时必须填写 Site Key 和 Secret Key`；provider 为 `hcaptcha` 时文案为 `hCaptcha 验证开启时必须填写 Site Key 和 Secret Key`；provider 为 `cap` 时实例地址、Site Key、Secret Key 均不能为空，否则返回 `400 Cap 验证开启时必须填写实例地址、Site Key 和 Secret Key`。关闭总开关或 provider 为 `pow` 时不要求这些 key
 > - `comment_verify_domain_enabled` 开启**来源域名绑定**，默认 `"false"`：挑战签发、答案兑换与评论提交都要求来源命中 `allow_origin` 白名单，白名单为空或含 `*` 时一律拒绝（fail-closed）。它挡的是浏览器侧跨域滥用与跨站点搬运凭证，**挡不住伪造请求头的服务端转发**（见「人机验证」章节第六节）
 > - `comment_verify_retention_days` 是认证记录（`VerifyRecord`）的保留天数，默认 `"30"`；`"0"` 表示永久保留，上限 3650
 > - `mail_log_retention_days` 是外发邮件日志（`MailLog`）的保留天数，默认 `"30"`；`"0"` 表示永久保留，
@@ -454,3 +486,46 @@
 ```
 
 ---
+
+---
+
+## 可配置限流、评论生命周期与通知配置
+
+> 下列设置键均同时出现在系统设置导出快照（`doc/vectors/settings-export-v1.json` 当前 76 键）中，三端读写口径一致。
+
+### `security` 组：限流与登录保护
+
+| 键 | 默认 | 范围/说明 |
+| --- | --- | --- |
+| `comment_cooldown_seconds` | `"60"` | 0–86400；评论提交冷却秒数，0 关闭冷却 |
+| `comment_list_rate_limit` | `"120"` | 0–100000；公开列表（含 count）限流次数，0 不限流 |
+| `comment_list_rate_window_seconds` | `"60"` | 1–86400 |
+| `comment_like_rate_limit` | `"30"` | 0–100000；点赞/取消点赞限流次数，0 不限流 |
+| `comment_like_rate_window_seconds` | `"60"` | 1–86400 |
+| `login_attempt_limit` | `"5"` | 1–100；登录失败封禁阈值 |
+| `login_lockout_minutes` | `"30"` | 1–1440；封禁时长 |
+| `login_attempt_window_minutes` | `"10"` | 1–1440；失败计数窗口（距上次失败超过窗口重新计数） |
+
+写入校验：必须是对应范围内的十进制整数（多余前导零会归一化），否则返回 `400 <key> 必须是 min-max 之间的整数`；读取路径脏值回落默认、越界夹取。
+
+### `basic` 组：评论生命周期
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `comment_pin_enabled` | `"false"` | 置顶功能开关（fail-closed）；公开列表置顶优先 |
+| `comment_featured_enabled` | `"false"` | 精选标识功能开关（fail-closed） |
+| `blogger_like_enabled` | `"false"` | 博主赞/标记功能开关（fail-closed）；标记 `blogger_liked=1` 的评论 `likeCount` 额外 +1 |
+
+写入只接受 `true` / `false` / 空串，非法值返回 `400 <key> 只能是 true 或 false`；关闭时公开列表不展示对应标记（已保存数据保留）。
+
+### `email` 组：事件通知与 Webhook
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `email_notify_new_comment` | `"true"` | 新评论通知邮件事件开关（fail-open，仅 `"false"` 关闭） |
+| `email_notify_reply` | `"true"` | 回复通知邮件事件开关（fail-open） |
+| `webhook_url` | `""` | 空串关闭；非空必须是长度 ≤500 的 http/https 绝对 URL、不能含控制字符 |
+| `webhook_type` | `"auto"` | `auto` / `feishu` / `dingtalk` / `discord` / `telegram` |
+| `webhook_events` | `"new_comment,pending_comment,verify_failed,mail_failed"` | 逗号分隔的事件集合；归一化按固定顺序输出 |
+
+错误文案：`webhook_url 只允许 http/https 地址` / `webhook_url 不能超过 500 个字符` / `webhook_url 不能包含控制字符` / `webhook_type 只能是 auto / feishu / dingtalk / discord / telegram` / `webhook_events 只能包含 new_comment / pending_comment / verify_failed / mail_failed`。详见 [notifications.md](../notifications.md)。

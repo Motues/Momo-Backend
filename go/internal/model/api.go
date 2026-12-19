@@ -14,6 +14,7 @@ type CommentRequest struct {
 	PostTitle    string `json:"post_title"`
 	AdminKey     string `json:"admin_key"`
 	VerifyTicket string `json:"verify_ticket"`
+	NotifyReply  *bool  `json:"notify_reply"`
 }
 
 // LoginRequest 登录请求体
@@ -24,16 +25,19 @@ type LoginRequest struct {
 
 // CommentResponse 评论响应体
 type CommentResponse struct {
-	ID          int64              `json:"id"`
-	Author      string             `json:"author"`
-	URL         *string            `json:"url"`
-	Avatar      string             `json:"avatar"`
-	ContentText string             `json:"contentText"`
-	ContentHTML string             `json:"contentHtml"`
-	PubDate     string             `json:"pubDate"`
-	ParentID    *int64             `json:"parentId,omitempty"`
-	Replies     []*CommentResponse `json:"replies,omitempty"`
-	IsBlogger   bool               `json:"isBlogger"`
+	ID           int64              `json:"id"`
+	Author       string             `json:"author"`
+	URL          *string            `json:"url"`
+	Avatar       string             `json:"avatar"`
+	ContentText  string             `json:"contentText"`
+	ContentHTML  string             `json:"contentHtml"`
+	PubDate      string             `json:"pubDate"`
+	ParentID     *int64             `json:"parentId,omitempty"`
+	Replies      []*CommentResponse `json:"replies,omitempty"`
+	IsBlogger    bool               `json:"isBlogger"`
+	IsPinned     bool               `json:"isPinned"`
+	IsFeatured   bool               `json:"isFeatured"`
+	BloggerLiked bool               `json:"bloggerLiked"`
 	// UrlDormant 该评论的个人网址是否处于休眠（见 doc/link_security.md 第 2.2 节）。
 	// 功能关闭、无网址、无法判定时恒为 false（字段始终存在，形状稳定）。
 	UrlDormant bool `json:"urlDormant"`
@@ -62,7 +66,10 @@ type AdminCommentResponse struct {
 	Status      string  `json:"status"`
 	// LikeCount 管理端评论列表的点赞数（无论点赞开关是否开启都下发，无点赞为 0）。
 	// 对当页评论做**一次**聚合查询填充（见 doc/comment_features.md 第 5 节）。
-	LikeCount int64 `json:"likeCount"`
+	LikeCount    int64 `json:"likeCount"`
+	IsPinned     bool  `json:"isPinned"`
+	IsFeatured   bool  `json:"isFeatured"`
+	BloggerLiked bool  `json:"bloggerLiked"`
 }
 
 // Pagination 分页元数据

@@ -142,6 +142,31 @@ var migrations = []Migration{
 			`CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id")`,
 		},
 	},
+	{
+		ID:          "0009_admin_login_history",
+		Description: "新增 AdminLoginHistory 表（管理员登录历史）",
+		Statements: []string{
+			`CREATE TABLE IF NOT EXISTS AdminLoginHistory (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				created_at INTEGER NOT NULL,
+				username TEXT NOT NULL DEFAULT '',
+				ip TEXT NOT NULL DEFAULT '',
+				user_agent TEXT NOT NULL DEFAULT '',
+				success INTEGER NOT NULL DEFAULT 1,
+				reason TEXT NOT NULL DEFAULT ''
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_alh_created ON AdminLoginHistory(created_at)`,
+		},
+	},
+	{
+		ID:          "0010_comment_lifecycle",
+		Description: "Comment 增加置顶 / 精选 / 博主赞标记列",
+		Statements: []string{
+			`ALTER TABLE Comment ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE Comment ADD COLUMN is_featured INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE Comment ADD COLUMN blogger_liked INTEGER NOT NULL DEFAULT 0`,
+		},
+	},
 }
 
 const schemaMigrationDDL = `

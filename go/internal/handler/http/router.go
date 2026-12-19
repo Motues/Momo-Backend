@@ -45,6 +45,8 @@ func RegisterRoutes(r *gin.Engine, h *CommentHandler) {
 	{
 		api.POST("/comments", h.PostComment)
 		api.GET("/comments", h.GetComments)
+		api.GET("/comments/count", h.GetCommentCount)
+		api.GET("/comments/unsubscribe", h.UnsubscribeReply)
 		// 评论点赞（公开、无鉴权；身份 = sha256(客户端 IP)，见 doc/comment_features.md 第 3 节）
 		api.POST("/comments/:id/like", h.LikeComment)
 		api.DELETE("/comments/:id/like", h.UnlikeComment)
@@ -74,9 +76,12 @@ func RegisterRoutes(r *gin.Engine, h *CommentHandler) {
 			auth.POST("/settings/test-email", h.TestEmail)
 			auth.PUT("/password", h.ChangePassword)
 			auth.POST("/logout", h.Logout)
+			auth.GET("/security/sessions", h.GetSecuritySessions)
+			auth.POST("/security/sessions/revoke-all", h.RevokeAllSessions)
 			auth.GET("/comments/list", h.ListAllComments)
 			auth.PUT("/comments/status", h.UpdateCommentStatus)
 			auth.PUT("/comments/edit", h.UpdateComment)
+			auth.POST("/comments/reply", h.PostReply)
 			auth.GET("/stats/overview", h.GetStatsOverview)
 			// 认证记录（无感验证的签发/通过/失败统计与明细）
 			auth.GET("/verify/overview", h.GetVerifyOverview)

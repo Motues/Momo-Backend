@@ -93,3 +93,18 @@ export async function changeAdminPassword(
   await setSetting("admin_password", hashed);
   await setSetting("password_changed", "true");
 }
+
+/**
+ * 仅修改管理员用户名，保留现有密码与 password_changed 状态。
+ * 若当前仍使用默认密码（admin_password 未落库），把已校验通过的 currentPassword 以哈希写入，
+ * 否则修改用户名后默认凭据会继续按旧用户名判定，导致新用户名无法登录。
+ */
+export async function changeAdminName(name: string, currentPassword = ""): Promise<void> {
+  const existing = await getSetting("admin_password");
+  if (!existing && currentPassword) {
+    const salt = await genSalt(10);
+    const hashed = await hash(currentPassword, salt);
+    await setSetting("admin_password", hashed);
+  }
+  await setSetting("admin_name", name);
+}

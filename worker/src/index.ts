@@ -6,6 +6,8 @@ import { adminAuth } from './utils/security/auth'
 import { ensureMigrated } from './db/migrations'
 
 import { getComments } from './api/public/getComments'
+import { getCommentCount } from './api/public/commentCount'
+import { unsubscribeReply } from './api/public/unsubscribeReply'
 import { postComment } from './api/public/postComment'
 import { likeComment, unlikeComment } from './api/public/commentLike'
 import { verifyEmail } from './api/public/verifyEmail'
@@ -19,6 +21,8 @@ import { changePassword, adminLogout } from './api/admin/password'
 import { listComments } from './api/admin/listComments'
 import { updateStatus } from './api/admin/updateStatus'
 import { updateComment } from './api/admin/updateComment'
+import { postReply } from './api/admin/postReply'
+import { getSecuritySessions, revokeAllSessions } from './api/admin/adminSecurity'
 import { statsOverview } from './api/admin/statsOverview'
 import { verifyOverview } from './api/admin/verifyOverview'
 import { verifyRecords } from './api/admin/verifyRecords'
@@ -51,6 +55,8 @@ app.use('/api/*', async (c, next) => {
 
 // API
 app.get('/api/comments', getComments)
+app.get('/api/comments/count', getCommentCount)
+app.get('/api/comments/unsubscribe', unsubscribeReply)
 app.post('/api/comments', postComment)
 // 评论点赞 / 取消点赞（公开、无鉴权；只限流，不做 allow_origin 来源校验）
 app.post('/api/comments/:id/like', likeComment)
@@ -74,9 +80,12 @@ app.put('/admin/settings', updateSettings);
 app.post('/admin/settings/test-email', testEmail);
 app.put('/admin/password', changePassword);
 app.post('/admin/logout', adminLogout);
+app.get('/admin/security/sessions', getSecuritySessions);
+app.post('/admin/security/sessions/revoke-all', revokeAllSessions);
 app.get('/admin/comments/list', listComments);
 app.put('/admin/comments/status', updateStatus);
 app.put('/admin/comments/edit', updateComment);
+app.post('/admin/comments/reply', postReply);
 app.get('/admin/stats/overview', statsOverview);
 // 认证记录（无感验证的签发/通过/失败统计与明细）
 app.get('/admin/verify/overview', verifyOverview);

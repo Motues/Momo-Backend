@@ -35,11 +35,17 @@ func (h *CommentHandler) Login(c *gin.Context) {
 	ip := utils.GetClientIP(c)
 
 	// 1. 检查 IP 封禁状态
+	utils.Limiter.Configure(utils.ResolveLoginRateLimitPolicy(
+		utils.GetSetting(utils.LoginAttemptLimitKey),
+		utils.GetSetting(utils.LoginLockoutMinutesKey),
+		utils.GetSetting(utils.LoginAttemptWindowMinutesKey),
+	))
 	if utils.Limiter.IsIPBlocked(ip) {
 		log.Printf("[WARN] Blocked IP attempted to login: %s", ip)
+		h.recordLoginHistory(c, "", false, "ip_blocked")
 		c.JSON(http.StatusForbidden, gin.H{
 			"code":    403,
-			"message": "IP is blocked due to multiple failed"})
+			"message": "IP is blocked due to multiple failed login attempts"})
 		return
 	}
 
@@ -55,11 +61,12 @@ func (h *CommentHandler) Login(c *gin.Context) {
 	if !utils.CheckAdminCredentials(req.Name, req.Password) {
 		isBlocked := utils.Limiter.RecordAttempt(ip)
 		log.Printf("[WARN] Login failed for IP: %s", ip)
+		h.recordLoginHistory(c, req.Name, false, "invalid_credentials")
 
 		if isBlocked {
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":    403,
-				"message": "IP is blocked due to multiple failed"})
+				"message": "IP is blocked due to multiple failed login attempts"})
 		} else {
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"code":    401,
@@ -71,11 +78,12 @@ func (h *CommentHandler) Login(c *gin.Context) {
 	// 3. 登录成功处理
 	utils.Limiter.ResetAttempt(ip)
 	log.Printf("[INFO] Login successful for IP: %s", ip)
+	h.recordLoginHistory(c, req.Name, true, "")
 
 	// 生成密钥并按文档格式返回。
 	// 有效期取设置 admin_token_ttl_minutes（越界/脏值回落 60，夹取 1–43200；见 doc/comment_features.md 第 6 节）
 	ttlMinutes := utils.ResolveAdminTokenTTLMinutes(utils.GetSetting(utils.AdminTokenTTLMinutesKey))
-	tempKey := utils.GenerateTempKey(req.Name, time.Duration(ttlMinutes)*time.Minute)
+	tempKey := utils.GenerateTempKeyWithMeta(req.Name, time.Duration(ttlMinutes)*time.Minute, ip, c.GetHeader("User-Agent"))
 	needChangePassword := utils.IsDefaultAdmin()
 	c.JSON(http.StatusOK, gin.H{
 		"code":               200,
@@ -89,18 +97,21 @@ func (h *CommentHandler) GetSettings(c *gin.Context) {
 	all := utils.GetAllSettings()
 
 	sensitiveKeys := map[string]bool{
-		"admin_password":    true,
-		"email_password":    true,
-		"admin_comment_key": true,
+		"admin_password":                      true,
+		"email_password":                      true,
+		"admin_comment_key":                   true,
+		"comment_verify_turnstile_secret_key": true,
+		"comment_verify_hcaptcha_secret_key":  true,
+		"comment_verify_cap_secret_key":       true,
 	}
 
 	// 白名单的唯一数据源在 utils/settings/settings.go（IsAllowedSetting / AllowedSettingKeys）
 
 	// 按模块分组
 	settingsGroups := map[string][]string{
-		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
-		"email":    {"smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"},
-		"security": {"allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"},
+		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_pin_enabled", "comment_featured_enabled", "blogger_like_enabled", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
+		"email":    {"smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template", "email_notify_new_comment", "email_notify_reply", "webhook_url", "webhook_type", "webhook_events"},
+		"security": {"allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_provider", "comment_verify_turnstile_site_key", "comment_verify_turnstile_secret_key", "comment_verify_hcaptcha_site_key", "comment_verify_hcaptcha_secret_key", "comment_verify_cap_instance_url", "comment_verify_cap_site_key", "comment_verify_cap_secret_key", "comment_verify_cap_widget_url", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy", "comment_cooldown_seconds", "comment_list_rate_limit", "comment_list_rate_window_seconds", "comment_like_rate_limit", "comment_like_rate_window_seconds", "login_attempt_limit", "login_lockout_minutes", "login_attempt_window_minutes"},
 		// account 分组：管理员凭据相关（登录有效期也归在这里，见 doc/comment_features.md 第 1 节）
 		"account": {"admin_name", "admin_token_ttl_minutes"},
 		// 表情设置：是否启用 + OwO 来源地址数组（外加兼容用的旧单地址键，见 doc/emoji.md）
@@ -187,7 +198,9 @@ func (h *CommentHandler) UpdateSettings(c *gin.Context) {
 
 	for key, value := range normalized {
 		// Bug fix: 邮箱密码为空时不覆盖已有密码
-		if key == "email_password" && value == "" {
+		if (key == "email_password" ||
+			key == utils.TurnstileSecretKey ||
+			key == utils.HCaptchaSecretKey) && value == "" {
 			continue
 		}
 		if err := utils.SetSetting(key, value); err != nil {
@@ -275,7 +288,7 @@ func (h *CommentHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	if req.OldName == "" || req.OldPassword == "" || req.NewName == "" || req.NewPassword == "" {
+	if req.OldName == "" || req.OldPassword == "" || req.NewName == "" {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
 			"message": "old_name, old_password, new_name, new_password are required",
@@ -283,7 +296,25 @@ func (h *CommentHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	if len(req.NewPassword) < 8 {
+	// new_password 可留空：仅修改用户名时保留原密码（历史短密码不会被误拒）。
+	changingPassword := req.NewPassword != ""
+	if !changingPassword && req.NewName == req.OldName {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": "old_name, old_password, new_name, new_password are required",
+		})
+		return
+	}
+
+	if changingPassword && (req.NewPassword == utils.DefaultAdminPassword || req.NewPassword == req.NewName || req.NewPassword == req.OldName) {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"code":    400,
+			"message": "New password must not be the default password or the username",
+		})
+		return
+	}
+
+	if changingPassword && len(req.NewPassword) < 8 {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"code":    400,
 			"message": "New password must be at least 8 characters",
@@ -300,7 +331,13 @@ func (h *CommentHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 
-	if err := utils.ChangeAdminPassword(req.NewName, req.NewPassword); err != nil {
+	var err error
+	if changingPassword {
+		err = utils.ChangeAdminPassword(req.NewName, req.NewPassword)
+	} else {
+		err = utils.ChangeAdminName(req.NewName, req.OldPassword)
+	}
+	if err != nil {
 		log.Printf("[ERROR] Failed to change password: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"code":    500,
@@ -344,11 +381,40 @@ func (h *CommentHandler) ListAllComments(c *gin.Context) {
 	}
 
 	status := c.DefaultQuery("status", "")
+	postSlug := strings.TrimSpace(c.DefaultQuery("postSlug", ""))
+	keyword := strings.TrimSpace(c.DefaultQuery("keyword", ""))
+	// from / to 为 Unix 毫秒；非法值忽略（与 Node/Worker 一致）
+	parseOptionalMillis := func(raw string) int64 {
+		text := strings.TrimSpace(raw)
+		if text == "" {
+			return 0
+		}
+		for i := 0; i < len(text); i++ {
+			if text[i] < '0' || text[i] > '9' {
+				return 0
+			}
+		}
+		value, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || value <= 0 {
+			return 0
+		}
+		return value
+	}
+	from := parseOptionalMillis(c.Query("from"))
+	to := parseOptionalMillis(c.Query("to"))
+	sort := strings.ToLower(strings.TrimSpace(c.DefaultQuery("sort", "newest")))
 	limit := 10
 	offset := (page - 1) * limit
 
 	// 2. 从 Repo 调用获取数据
-	comments, total, err := h.Repo.List(c.Request.Context(), offset, limit, status)
+	comments, total, err := h.Repo.ListFiltered(c.Request.Context(), offset, limit, model.CommentListFilter{
+		Status:   status,
+		PostSlug: postSlug,
+		Keyword:  keyword,
+		From:     from,
+		To:       to,
+		Sort:     sort,
+	})
 	if err != nil {
 		log.Printf("[ERROR] Failed to list comments: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -383,20 +449,23 @@ func (h *CommentHandler) ListAllComments(c *gin.Context) {
 	respComments := make([]model.AdminCommentResponse, 0)
 	for _, comm := range comments {
 		respComments = append(respComments, model.AdminCommentResponse{
-			ID:          comm.ID,
-			PubDate:     time.UnixMilli(comm.PubDate).UTC().Format("2006-01-02T15:04:05.000Z"),
-			PostSlug:    comm.PostSlug,
-			Author:      comm.Author,
-			Email:       comm.Email,
-			URL:         comm.URL,
-			Avatar:      utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author),
-			IPAddress:   comm.IPAddress,
-			OS:          comm.OS,
-			Browser:     comm.Browser,
-			ContentText: comm.ContentText,
-			ContentHtml: comm.ContentHTML,
-			Status:      comm.Status,
-			LikeCount:   likeCounts[comm.ID],
+			ID:           comm.ID,
+			PubDate:      time.UnixMilli(comm.PubDate).UTC().Format("2006-01-02T15:04:05.000Z"),
+			PostSlug:     comm.PostSlug,
+			Author:       comm.Author,
+			Email:        comm.Email,
+			URL:          comm.URL,
+			Avatar:       utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author),
+			IPAddress:    comm.IPAddress,
+			OS:           comm.OS,
+			Browser:      comm.Browser,
+			ContentText:  comm.ContentText,
+			ContentHtml:  comm.ContentHTML,
+			Status:       comm.Status,
+			LikeCount:    likeCounts[comm.ID],
+			IsPinned:     comm.IsPinned == 1,
+			IsFeatured:   comm.IsFeatured == 1,
+			BloggerLiked: comm.BloggerLiked == 1,
 		})
 	}
 
@@ -464,12 +533,15 @@ func (h *CommentHandler) UpdateCommentStatus(c *gin.Context) {
 // UpdateComment 修改评论内容
 func (h *CommentHandler) UpdateComment(c *gin.Context) {
 	var req struct {
-		ID          int64   `json:"id" binding:"required"`
-		Author      *string `json:"author"`
-		Email       *string `json:"email"`
-		ContentText *string `json:"content_text"`
-		ContentHtml *string `json:"content_html"`
-		URL         *string `json:"url"`
+		ID           int64   `json:"id" binding:"required"`
+		Author       *string `json:"author"`
+		Email        *string `json:"email"`
+		ContentText  *string `json:"content_text"`
+		ContentHtml  *string `json:"content_html"`
+		URL          *string `json:"url"`
+		IsPinned     *bool   `json:"is_pinned"`
+		IsFeatured   *bool   `json:"is_featured"`
+		BloggerLiked *bool   `json:"blogger_liked"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Invalid request parameters"})
@@ -498,6 +570,27 @@ func (h *CommentHandler) UpdateComment(c *gin.Context) {
 	if req.URL != nil {
 		// url 走协议白名单（只允许 http/https/mailto 与相对路径）
 		fields["url"] = utils.SanitizeUrl(*req.URL)
+	}
+	if req.IsPinned != nil {
+		if *req.IsPinned {
+			fields["is_pinned"] = 1
+		} else {
+			fields["is_pinned"] = 0
+		}
+	}
+	if req.IsFeatured != nil {
+		if *req.IsFeatured {
+			fields["is_featured"] = 1
+		} else {
+			fields["is_featured"] = 0
+		}
+	}
+	if req.BloggerLiked != nil {
+		if *req.BloggerLiked {
+			fields["blogger_liked"] = 1
+		} else {
+			fields["blogger_liked"] = 0
+		}
 	}
 	if len(fields) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "No fields to update"})
@@ -877,19 +970,22 @@ func parseImportedPubDate(raw json.RawMessage) int64 {
 // 字段（点赞数只在 /admin/comments/list 下发）。单独定义而不是复用 AdminCommentResponse，
 // 避免多序列化一个恒为 0 的字段、保证三端该接口响应一致。
 type adminUserCommentResponse struct {
-	ID          int64   `json:"id"`
-	PubDate     string  `json:"pubDate"`
-	PostSlug    string  `json:"postSlug"`
-	Author      string  `json:"author"`
-	Email       string  `json:"email"`
-	URL         *string `json:"url"`
-	Avatar      string  `json:"avatar"`
-	IPAddress   *string `json:"ipAddress"`
-	OS          *string `json:"os"`
-	Browser     *string `json:"browser"`
-	ContentText string  `json:"contentText"`
-	ContentHtml string  `json:"contentHtml"`
-	Status      string  `json:"status"`
+	ID           int64   `json:"id"`
+	PubDate      string  `json:"pubDate"`
+	PostSlug     string  `json:"postSlug"`
+	Author       string  `json:"author"`
+	Email        string  `json:"email"`
+	URL          *string `json:"url"`
+	Avatar       string  `json:"avatar"`
+	IPAddress    *string `json:"ipAddress"`
+	OS           *string `json:"os"`
+	Browser      *string `json:"browser"`
+	ContentText  string  `json:"contentText"`
+	ContentHtml  string  `json:"contentHtml"`
+	Status       string  `json:"status"`
+	IsPinned     bool    `json:"isPinned"`
+	IsFeatured   bool    `json:"isFeatured"`
+	BloggerLiked bool    `json:"bloggerLiked"`
 }
 
 // GetUserComments 获取指定用户的评论
@@ -929,19 +1025,22 @@ func (h *CommentHandler) GetUserComments(c *gin.Context) {
 	respComments := make([]adminUserCommentResponse, 0, len(comments))
 	for _, comm := range comments {
 		respComments = append(respComments, adminUserCommentResponse{
-			ID:          comm.ID,
-			PubDate:     comm.PubDate,
-			PostSlug:    comm.PostSlug,
-			Author:      comm.Author,
-			Email:       comm.Email,
-			URL:         comm.URL,
-			Avatar:      utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author),
-			IPAddress:   comm.IPAddress,
-			OS:          comm.OS,
-			Browser:     comm.Browser,
-			ContentText: comm.ContentText,
-			ContentHtml: comm.ContentHtml,
-			Status:      comm.Status,
+			ID:           comm.ID,
+			PubDate:      comm.PubDate,
+			PostSlug:     comm.PostSlug,
+			Author:       comm.Author,
+			Email:        comm.Email,
+			URL:          comm.URL,
+			Avatar:       utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author),
+			IPAddress:    comm.IPAddress,
+			OS:           comm.OS,
+			Browser:      comm.Browser,
+			ContentText:  comm.ContentText,
+			ContentHtml:  comm.ContentHtml,
+			Status:       comm.Status,
+			IsPinned:     comm.IsPinned,
+			IsFeatured:   comm.IsFeatured,
+			BloggerLiked: comm.BloggerLiked,
 		})
 	}
 
@@ -1110,6 +1209,41 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 		}
 	}
 
+	// 第三方人机验证（Turnstile / hCaptcha）：provider 取值 + 开启时所需的 site/secret key
+	if raw, ok := body[utils.VerifyProviderKey]; ok {
+		if msg := utils.ValidateVerifyProvider(raw); msg != "" {
+			return nil, msg
+		}
+		normalized[utils.VerifyProviderKey] = utils.NormalizeVerifyProvider(raw)
+	}
+	if raw, ok := body[utils.CapInstanceURLKey]; ok {
+		if msg := utils.ValidateCapInstanceURL(raw); msg != "" {
+			return nil, msg
+		}
+		normalized[utils.CapInstanceURLKey] = utils.NormalizeVerifyBaseURL(raw)
+	}
+	if raw, ok := body[utils.CapWidgetURLKey]; ok {
+		if msg := utils.ValidateCapWidgetURL(raw); msg != "" {
+			return nil, msg
+		}
+		normalized[utils.CapWidgetURLKey] = utils.NormalizeVerifyProviderKey(raw)
+	}
+	for _, key := range []string{utils.TurnstileSiteKey, utils.HCaptchaSiteKey, utils.CapSiteKey} {
+		if raw, ok := body[key]; ok {
+			normalized[key] = utils.NormalizeVerifyProviderKey(raw)
+		}
+	}
+	for _, key := range []string{utils.TurnstileSecretKey, utils.HCaptchaSecretKey, utils.CapSecretKey} {
+		if raw, ok := body[key]; ok {
+			normalized[key] = utils.NormalizeVerifyProviderKey(raw)
+		}
+	}
+	if utils.HasVerifyProviderDependencyKey(body) {
+		if msg := utils.ValidateVerifyProviderDependents(body); msg != "" {
+			return nil, msg
+		}
+	}
+
 	// 邮件日志保留天数：0–3650 的整数（0 = 永久保留），存规范化后的十进制
 	if raw, ok := body[utils.MailLogRetentionKey]; ok {
 		value, msg := utils.ValidateMailLogRetentionDays(raw)
@@ -1121,7 +1255,7 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 
 	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序（见 doc/comment_features.md 第 1 节）。
 	// 开关类归一化后只允许 ""/true/false，排序只允许 ""/oldest/newest，错误文案三端逐字一致。
-	for _, key := range []string{utils.CommentLikesEnabledKey, utils.CommentSortSwitchableKey} {
+	for _, key := range []string{utils.CommentLikesEnabledKey, utils.CommentSortSwitchableKey, utils.CommentPinEnabledKey, utils.CommentFeaturedEnabledKey, utils.BloggerLikeEnabledKey} {
 		if raw, ok := body[key]; ok {
 			if msg := utils.ValidateCommentSwitch(key, raw); msg != "" {
 				return nil, msg
@@ -1150,12 +1284,43 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 		normalized[utils.AdminTokenTTLMinutesKey] = utils.NormalizeAdminTokenTTLMinutes(raw)
 	}
 
+	// 可配置限流与登录保护策略：三端同一校验/归一化/错误文案
+	if msg := utils.ValidateRateLimitSettings(body); msg != "" {
+		return nil, msg
+	}
+	if msg := utils.ValidateNotificationSettings(body); msg != "" {
+		return nil, msg
+	}
+	for _, key := range utils.NotificationSettings {
+		if raw, ok := body[key]; ok {
+			if value, ok2 := utils.NormalizeNotificationSetting(key, raw); ok2 {
+				normalized[key] = value
+			}
+		}
+	}
+	for _, key := range []string{
+		utils.CommentCooldownSecondsKey,
+		utils.CommentListRateLimitKey,
+		utils.CommentListRateWindowSecondsKey,
+		utils.CommentLikeRateLimitKey,
+		utils.CommentLikeRateWindowSecondsKey,
+		utils.LoginAttemptLimitKey,
+		utils.LoginLockoutMinutesKey,
+		utils.LoginAttemptWindowMinutesKey,
+	} {
+		if raw, ok := body[key]; ok {
+			if value, ok2 := utils.NormalizeRateLimitSetting(key, raw); ok2 {
+				normalized[key] = value
+			}
+		}
+	}
+
 	return normalized, ""
 }
 
 // ExportSettings 导出系统设置（含 admin_name 与置空后的 email_password/admin_comment_key，不含 admin_password）
 //
-// 导出的是**完整快照**：全部 55 个可写设置键都会出现，库里没有的键按生效默认值补全
+// 导出的是**完整快照**：全部可写设置键都会出现，库里没有的键按生效默认值补全
 // （口径见 utils/settings/settings_export.go 与 doc/vectors/settings-export-v1.json）。
 func (h *CommentHandler) ExportSettings(c *gin.Context) {
 	// 完整快照：先铺全部键的生效默认值，再用库里的值覆盖，最后置空敏感键
@@ -1163,7 +1328,7 @@ func (h *CommentHandler) ExportSettings(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
-		"message": "Settings exported. Sensitive fields (email_password, admin_comment_key) are blanked; please fill them in manually after importing.",
+		"message": "Settings exported. Sensitive fields (email_password, admin_comment_key, comment_verify_turnstile_secret_key, comment_verify_hcaptcha_secret_key, comment_verify_cap_secret_key) are blanked; please fill them in manually after importing.",
 		"data": gin.H{
 			"exportedAt":       time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 			"type":             "settings",
@@ -1236,6 +1401,7 @@ func (h *CommentHandler) ExportComments(c *gin.Context) {
 func (h *CommentHandler) ImportComments(c *gin.Context) {
 	var body struct {
 		Comments []struct {
+			ID          *int64          `json:"id"`
 			PostSlug    string          `json:"postSlug"`
 			Author      string          `json:"author"`
 			Email       string          `json:"email"`
@@ -1257,6 +1423,13 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 
 	imported := 0
 	var errors []string
+	type pendingParentImport struct {
+		index     int
+		newID     int64
+		parentRef int64
+	}
+	sourceIDToNewID := map[int64]int64{}
+	var pendingParents []pendingParentImport
 	for i, cData := range body.Comments {
 		if cData.PostSlug == "" || cData.Author == "" || cData.Email == "" || cData.ContentText == "" {
 			errors = append(errors, "第 "+strconv.Itoa(i+1)+" 条缺少必填字段")
@@ -1293,7 +1466,8 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 			ContentText: safeText,
 			// 不信任导入文件中的 contentHtml：统一由正文重新渲染并净化
 			ContentHTML: utils.SanitizeHtml(utils.ParseMarkdown(safeText)),
-			ParentID:    cData.ParentID,
+			// 先不写 parent_id：源 id 在目标库会变，全部导入后再按映射回填
+			ParentID:    nil,
 			// 缺省状态与三端表默认值对齐：pending（最安全，C11/C12）
 			Status:  "pending",
 			PubDate: pubDate,
@@ -1306,7 +1480,31 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 			errors = append(errors, "第 "+strconv.Itoa(i+1)+" 条导入失败，请检查数据格式")
 			continue
 		}
+		if cData.ID != nil && *cData.ID > 0 {
+			sourceIDToNewID[*cData.ID] = comment.ID
+		}
+		if cData.ParentID != nil {
+			pendingParents = append(pendingParents, pendingParentImport{
+				index: i, newID: comment.ID, parentRef: *cData.ParentID,
+			})
+		}
 		imported++
+	}
+
+	// 两阶段回填 parent_id：源 id 命中导入映射则指向新父 id，否则保留原值（兼容旧文件）。
+	for _, pending := range pendingParents {
+		target := pending.parentRef
+		if mapped, ok := sourceIDToNewID[pending.parentRef]; ok {
+			target = mapped
+		}
+		if err := h.Repo.SetParentID(c.Request.Context(), pending.newID, target); err != nil {
+			log.Printf("[ERROR] Import failed for comment #%d: %v", pending.index+1, err)
+			errors = append(errors, "第 "+strconv.Itoa(pending.index+1)+" 条导入失败，请检查数据格式")
+			if delErr := h.Repo.Delete(c.Request.Context(), pending.newID); delErr != nil {
+				log.Printf("[WARN] 回滚导入评论 #%d 失败: %v", pending.newID, delErr)
+			}
+			imported--
+		}
 	}
 
 	resp := gin.H{"imported": imported}
@@ -1348,22 +1546,31 @@ func (h *CommentHandler) ImportSettings(c *gin.Context) {
 		"email_verify_enabled":  true,
 		"verify_base_url":       true,
 		// 外发邮件日志保留天数（非敏感）：0 = 永久保留
-		"mail_log_retention_days":        true,
-		"comment_auto_approve":           true,
-		"comment_spam_keywords":          true,
-		"comment_spam_max_links":         true,
-		"comment_spam_min_length":        true,
-		"comment_spam_duplicate_window":  true,
-		"admin_comment_key_enabled":      true,
-		"comment_verify_enabled":         true,
-		"comment_verify_difficulty":      true,
-		"comment_verify_instr_enabled":   true,
-		"comment_verify_block_automated": true,
-		"comment_verify_domain_enabled":  true,
-		"comment_verify_retention_days":  true,
-		"comment_verify_log_challenge":   true,
-		"trust_proxy":                    true,
-		"allow_origin":                   true, "email_enabled": true,
+		"mail_log_retention_days":             true,
+		"comment_auto_approve":                true,
+		"comment_spam_keywords":               true,
+		"comment_spam_max_links":              true,
+		"comment_spam_min_length":             true,
+		"comment_spam_duplicate_window":       true,
+		"admin_comment_key_enabled":           true,
+		"comment_verify_enabled":              true,
+		"comment_verify_difficulty":           true,
+		"comment_verify_instr_enabled":        true,
+		"comment_verify_block_automated":      true,
+		"comment_verify_provider":             true,
+		"comment_verify_turnstile_site_key":   true,
+		"comment_verify_turnstile_secret_key": true,
+		"comment_verify_hcaptcha_site_key":    true,
+		"comment_verify_hcaptcha_secret_key":  true,
+		"comment_verify_cap_instance_url":     true,
+		"comment_verify_cap_site_key":         true,
+		"comment_verify_cap_secret_key":       true,
+		"comment_verify_cap_widget_url":       true,
+		"comment_verify_domain_enabled":       true,
+		"comment_verify_retention_days":       true,
+		"comment_verify_log_challenge":        true,
+		"trust_proxy":                         true,
+		"allow_origin":                        true, "email_enabled": true,
 		"reply_template": true, "notification_template": true,
 		// 表情设置：是否启用 + 来源地址数组（+ 兼容用的旧单地址键），非敏感，正常导入
 		"emoji_cdn_urls": true, "emoji_cdn_url": true, "emoji_enabled": true,
@@ -1375,6 +1582,13 @@ func (h *CommentHandler) ImportSettings(c *gin.Context) {
 		// 评论区与登录有效期（见 doc/comment_features.md 第 1 节）
 		"comment_likes_enabled": true, "comment_sort_order": true, "comment_sort_switchable": true,
 		"comment_sort_options": true, "admin_token_ttl_minutes": true,
+		"comment_pin_enabled": true, "comment_featured_enabled": true, "blogger_like_enabled": true,
+		// 可配置限流与登录保护策略
+		"comment_cooldown_seconds": true, "comment_list_rate_limit": true, "comment_list_rate_window_seconds": true,
+		"comment_like_rate_limit": true, "comment_like_rate_window_seconds": true,
+		"login_attempt_limit": true, "login_lockout_minutes": true, "login_attempt_window_minutes": true,
+		"email_notify_new_comment": true, "email_notify_reply": true,
+		"webhook_url": true, "webhook_type": true, "webhook_events": true,
 	}
 
 	// 导入文件可能来自不可信来源：先按白名单过滤（未知键静默忽略），
@@ -1396,7 +1610,8 @@ func (h *CommentHandler) ImportSettings(c *gin.Context) {
 	// 仅导出时被置空的敏感字段留空表示「未修改」
 	updated := make([]string, 0)
 	for key, value := range normalized {
-		if (key == "email_password" || key == "admin_comment_key") && value == "" {
+		if (key == "email_password" || key == "admin_comment_key" ||
+			key == utils.TurnstileSecretKey || key == utils.HCaptchaSecretKey || key == utils.CapSecretKey) && value == "" {
 			continue
 		}
 		if err := utils.SetSetting(key, value); err == nil {

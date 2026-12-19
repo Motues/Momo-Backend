@@ -22,7 +22,10 @@ const SCHEMA_DDL = `
     "parent_id" INTEGER,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "os" TEXT,
-    "user_agent" TEXT
+    "user_agent" TEXT,
+    "is_pinned" INTEGER NOT NULL DEFAULT 0,
+    "is_featured" INTEGER NOT NULL DEFAULT 0,
+    "blogger_liked" INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_post_slug ON "Comment"("post_slug");
   CREATE INDEX IF NOT EXISTS idx_status ON "Comment"("status");
@@ -143,6 +146,18 @@ const SCHEMA_DDL = `
   -- 唯一索引同时是「重复点赞幂等」的落点（INSERT OR IGNORE）
   CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
   CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
+
+  -- 管理员登录历史（账号安全页展示）：记录登录成功/失败/封禁尝试
+  CREATE TABLE IF NOT EXISTS "AdminLoginHistory" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "created_at" INTEGER NOT NULL,
+    "username" TEXT NOT NULL DEFAULT '',
+    "ip" TEXT NOT NULL DEFAULT '',
+    "user_agent" TEXT NOT NULL DEFAULT '',
+    "success" INTEGER NOT NULL DEFAULT 1,
+    "reason" TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_alh_created ON "AdminLoginHistory"("created_at");
 `;
 
 /**
@@ -272,6 +287,31 @@ const MIGRATIONS: Migration[] = [
       );
       CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
       CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
+    `,
+  },
+  {
+    id: "0009_admin_login_history",
+    description: "新增 AdminLoginHistory 表（管理员登录历史）",
+    sql: `
+      CREATE TABLE IF NOT EXISTS "AdminLoginHistory" (
+        "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+        "created_at" INTEGER NOT NULL,
+        "username" TEXT NOT NULL DEFAULT '',
+        "ip" TEXT NOT NULL DEFAULT '',
+        "user_agent" TEXT NOT NULL DEFAULT '',
+        "success" INTEGER NOT NULL DEFAULT 1,
+        "reason" TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_alh_created ON "AdminLoginHistory"("created_at");
+    `,
+  },
+  {
+    id: "0010_comment_lifecycle",
+    description: "Comment 增加置顶 / 精选 / 博主赞标记列",
+    sql: `
+      ALTER TABLE "Comment" ADD COLUMN "is_pinned" INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE "Comment" ADD COLUMN "is_featured" INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE "Comment" ADD COLUMN "blogger_liked" INTEGER NOT NULL DEFAULT 0;
     `,
   },
 ];

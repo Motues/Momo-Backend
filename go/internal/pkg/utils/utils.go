@@ -30,6 +30,7 @@ var (
 
 // ---- security：类型别名 ----
 type (
+	AdminSession       = security.AdminSession
 	AllowedOriginEntry = security.AllowedOriginEntry
 	AllowedOriginList  = security.AllowedOriginList
 	DomainLockResult   = security.DomainLockResult
@@ -40,6 +41,11 @@ type (
 
 // ---- security：常量 ----
 const (
+	CommentCooldownSecondsKey         = security.CommentCooldownSecondsKey
+	CommentLikeRateLimitKey           = security.CommentLikeRateLimitKey
+	CommentLikeRateWindowSecondsKey   = security.CommentLikeRateWindowSecondsKey
+	CommentListRateLimitKey           = security.CommentListRateLimitKey
+	CommentListRateWindowSecondsKey   = security.CommentListRateWindowSecondsKey
 	DefaultAdminTokenTTL              = security.DefaultAdminTokenTTL
 	DomainLockDecisionDenyNoWhitelist = security.DomainLockDecisionDenyNoWhitelist
 	DomainLockDecisionDisabled        = security.DomainLockDecisionDisabled
@@ -48,6 +54,9 @@ const (
 	OriginDecisionDenyNoSource        = security.OriginDecisionDenyNoSource
 	OriginDecisionDenyNotAllowed      = security.OriginDecisionDenyNotAllowed
 	OriginDecisionSkip                = security.OriginDecisionSkip
+	LoginAttemptLimitKey              = security.LoginAttemptLimitKey
+	LoginAttemptWindowMinutesKey      = security.LoginAttemptWindowMinutesKey
+	LoginLockoutMinutesKey            = security.LoginLockoutMinutesKey
 )
 
 // ---- security：变量 ----
@@ -58,28 +67,39 @@ var (
 
 // ---- security：函数（以变量形式转发，签名与子包一致） ----
 var (
-	AllowRequest             = security.AllowRequest
-	CheckContent             = security.CheckContent
-	CheckDomainLock          = security.CheckDomainLock
-	CheckRequestSource       = security.CheckRequestSource
-	CleanupExpiredTokens     = security.CleanupExpiredTokens
-	ClearAllTokens           = security.ClearAllTokens
-	GenerateTempKey          = security.GenerateTempKey
-	GetClientIP              = security.GetClientIP
-	IsSourceDenied           = security.IsSourceDenied
-	IsTokenValid             = security.IsTokenValid
-	MatchesAllowedOrigin     = security.MatchesAllowedOrigin
-	ParseAllowedOrigins      = security.ParseAllowedOrigins
-	ParseMarkdown            = security.ParseMarkdown
-	ParseOriginLike          = security.ParseOriginLike
-	PickBoundOrigin          = security.PickBoundOrigin
-	RevokeToken              = security.RevokeToken
-	SanitizeHtml             = security.SanitizeHtml
-	SanitizeUrl              = security.SanitizeUrl
-	SetTrustProxyOverride    = security.SetTrustProxyOverride
-	StartTokenJanitor        = security.StartTokenJanitor
-	TrustProxyEnabled        = security.TrustProxyEnabled
-	TrustProxyOverrideSource = security.TrustProxyOverrideSource
+	AllowRequest                        = security.AllowRequest
+	DefaultLoginRateLimitPolicy         = security.DefaultLoginRateLimitPolicy
+	CheckContent                        = security.CheckContent
+	CheckDomainLock                     = security.CheckDomainLock
+	CheckRequestSource                  = security.CheckRequestSource
+	CleanupExpiredTokens                = security.CleanupExpiredTokens
+	ClearAllTokens                      = security.ClearAllTokens
+	GenerateTempKey                     = security.GenerateTempKey
+	GenerateTempKeyWithMeta             = security.GenerateTempKeyWithMeta
+	ListAdminSessions                   = security.ListAdminSessions
+	GetClientIP                         = security.GetClientIP
+	IsSourceDenied                      = security.IsSourceDenied
+	IsTokenValid                        = security.IsTokenValid
+	MatchesAllowedOrigin                = security.MatchesAllowedOrigin
+	ParseAllowedOrigins                 = security.ParseAllowedOrigins
+	ParseMarkdown                       = security.ParseMarkdown
+	ParseOriginLike                     = security.ParseOriginLike
+	PickBoundOrigin                     = security.PickBoundOrigin
+	RevokeToken                         = security.RevokeToken
+	ResolveCommentCooldownSeconds       = security.ResolveCommentCooldownSeconds
+	ResolveCommentLikeRateLimit         = security.ResolveCommentLikeRateLimit
+	ResolveCommentLikeRateWindowSeconds = security.ResolveCommentLikeRateWindowSeconds
+	ResolveCommentListRateLimit         = security.ResolveCommentListRateLimit
+	ResolveCommentListRateWindowSeconds = security.ResolveCommentListRateWindowSeconds
+	ResolveLoginRateLimitPolicy         = security.ResolveLoginRateLimitPolicy
+	ValidateRateLimitSettings           = security.ValidateRateLimitSettings
+	NormalizeRateLimitSetting           = security.NormalizeRateLimitSetting
+	SanitizeHtml                        = security.SanitizeHtml
+	SanitizeUrl                         = security.SanitizeUrl
+	SetTrustProxyOverride               = security.SetTrustProxyOverride
+	StartTokenJanitor                   = security.StartTokenJanitor
+	TrustProxyEnabled                   = security.TrustProxyEnabled
+	TrustProxyOverrideSource            = security.TrustProxyOverrideSource
 )
 
 // ---- settings：常量 ----
@@ -110,6 +130,7 @@ var (
 	AdminEmailHashes               = settings.AdminEmailHashes
 	AllowedSettingKeys             = settings.AllowedSettingKeys
 	BuildExportedSettings          = settings.BuildExportedSettings
+	ChangeAdminName                = settings.ChangeAdminName
 	ChangeAdminPassword            = settings.ChangeAdminPassword
 	CheckAdminCredentials          = settings.CheckAdminCredentials
 	CheckEmailBlacklist            = settings.CheckEmailBlacklist
@@ -173,6 +194,9 @@ const (
 	AvatarSourceKey               = comment.AvatarSourceKey
 	AvatarURLMaxLength            = comment.AvatarURLMaxLength
 	CommentLikesEnabledKey        = comment.CommentLikesEnabledKey
+	CommentPinEnabledKey          = comment.CommentPinEnabledKey
+	CommentFeaturedEnabledKey     = comment.CommentFeaturedEnabledKey
+	BloggerLikeEnabledKey         = comment.BloggerLikeEnabledKey
 	CommentSortHottest            = comment.CommentSortHottest
 	CommentSortNewest             = comment.CommentSortNewest
 	CommentSortOldest             = comment.CommentSortOldest
@@ -267,6 +291,11 @@ var (
 	ValidateLinkDormantDays          = comment.ValidateLinkDormantDays
 	ValidateLinkSwitch               = comment.ValidateLinkSwitch
 	ValidateSpamSetting              = comment.ValidateSpamSetting
+	IsReplyNotifyOptedOut            = comment.IsReplyNotifyOptedOut
+	SetReplyNotifyOptOut             = comment.SetReplyNotifyOptOut
+	CreateReplyUnsubscribeToken      = comment.CreateReplyUnsubscribeToken
+	VerifyReplyUnsubscribeToken      = comment.VerifyReplyUnsubscribeToken
+	BuildReplyUnsubscribeURL         = comment.BuildReplyUnsubscribeURL
 )
 
 // ---- mail：类型别名 ----
@@ -276,18 +305,23 @@ type (
 
 // ---- mail：常量 ----
 const (
-	EmojiMaxRemoteURLLength = mail.EmojiMaxRemoteURLLength
-	MailLogRetentionDays    = mail.MailLogRetentionDays
-	MailLogRetentionKey     = mail.MailLogRetentionKey
-	MailStatusFailed        = mail.MailStatusFailed
-	MailStatusSent          = mail.MailStatusSent
-	MailTypeCommentNotify   = mail.MailTypeCommentNotify
-	MailTypeDormantNotice   = mail.MailTypeDormantNotice
-	MailTypeLinkSync        = mail.MailTypeLinkSync
-	MailTypeReplyNotify     = mail.MailTypeReplyNotify
-	MailTypeTest            = mail.MailTypeTest
-	MailTypeVerify          = mail.MailTypeVerify
-	MaxMailLogRetentionDays = mail.MaxMailLogRetentionDays
+	EmojiMaxRemoteURLLength  = mail.EmojiMaxRemoteURLLength
+	MailLogRetentionDays     = mail.MailLogRetentionDays
+	MailLogRetentionKey      = mail.MailLogRetentionKey
+	MailStatusFailed         = mail.MailStatusFailed
+	MailStatusSent           = mail.MailStatusSent
+	MailTypeCommentNotify    = mail.MailTypeCommentNotify
+	MailTypeDormantNotice    = mail.MailTypeDormantNotice
+	MailTypeLinkSync         = mail.MailTypeLinkSync
+	MailTypeReplyNotify      = mail.MailTypeReplyNotify
+	MailTypeTest             = mail.MailTypeTest
+	MailTypeVerify           = mail.MailTypeVerify
+	MaxMailLogRetentionDays  = mail.MaxMailLogRetentionDays
+	EmailNotifyNewCommentKey = mail.EmailNotifyNewCommentKey
+	EmailNotifyReplyKey      = mail.EmailNotifyReplyKey
+	WebhookURLKey            = mail.WebhookURLKey
+	WebhookTypeKey           = mail.WebhookTypeKey
+	WebhookEventsKey         = mail.WebhookEventsKey
 )
 
 // ---- mail：函数（以变量形式转发，签名与子包一致） ----
@@ -307,6 +341,13 @@ var (
 	SetNowMillisForMailLogForTest    = mail.SetNowMillisForMailLogForTest
 	SetSendMailHookForTest           = mail.SetSendMailHookForTest
 	ValidateMailLogRetentionDays     = mail.ValidateMailLogRetentionDays
+	NotificationSettings             = mail.NotificationSettings
+	ValidateNotificationSettings     = mail.ValidateNotificationSettings
+	NormalizeNotificationSetting     = mail.NormalizeNotificationSetting
+	IsEmailEventEnabled              = mail.IsEmailEventEnabled
+	BuildWebhookPayload              = mail.BuildWebhookPayload
+	SendWebhookEvent                 = mail.SendWebhookEvent
+	ProcessMailRetryQueue            = mail.ProcessMailRetryQueue
 )
 
 // ---- verify：类型别名 ----
@@ -320,6 +361,8 @@ type (
 	InstrumentationChallenge = verify.InstrumentationChallenge
 	InstrumentationProgram   = verify.InstrumentationProgram
 	InstrumentationResult    = verify.InstrumentationResult
+	ProviderConfig           = verify.ProviderConfig
+	ProviderHTTPHook         = verify.ProviderHTTPHook
 	VerifyChallenge          = verify.VerifyChallenge
 	VerifyPowSpec            = verify.VerifyPowSpec
 	VerifySolutionInput      = verify.VerifySolutionInput
@@ -328,9 +371,22 @@ type (
 // ---- verify：常量 ----
 const (
 	DormantNoticeNeedsBaseURLError = verify.DormantNoticeNeedsBaseURLError
+	CapInstanceURLKey              = verify.CapInstanceURLKey
+	CapInstanceURLError            = verify.CapInstanceURLError
+	CapInstanceURLTooLongError     = verify.CapInstanceURLTooLongError
+	CapNeedsConfigError            = verify.CapNeedsConfigError
+	CapSecretKey                   = verify.CapSecretKey
+	CapSiteKey                     = verify.CapSiteKey
+	CapWidgetURLError              = verify.CapWidgetURLError
+	CapWidgetURLKey                = verify.CapWidgetURLKey
+	CapWidgetURLTooLongError       = verify.CapWidgetURLTooLongError
+	DefaultCapWidgetURL            = verify.DefaultCapWidgetURL
 	EmailVerifyEnabledError        = verify.EmailVerifyEnabledError
 	EmailVerifyEnabledKey          = verify.EmailVerifyEnabledKey
 	EmailVerifyNeedsBaseURLError   = verify.EmailVerifyNeedsBaseURLError
+	HCaptchaNeedsKeysError         = verify.HCaptchaNeedsKeysError
+	HCaptchaSecretKey              = verify.HCaptchaSecretKey
+	HCaptchaSiteKey                = verify.HCaptchaSiteKey
 	HashwxChallengeSize            = verify.HashwxChallengeSize
 	HashwxDefaultChallengeCount    = verify.HashwxDefaultChallengeCount
 	HashwxDefaultDifficulty        = verify.HashwxDefaultDifficulty
@@ -372,10 +428,17 @@ const (
 	OpSub                          = verify.OpSub
 	OpXor                          = verify.OpXor
 	TicketTTLSeconds               = verify.TicketTTLSeconds
+	TurnstileAction                = verify.TurnstileAction
+	TurnstileNeedsKeysError        = verify.TurnstileNeedsKeysError
+	TurnstileSecretKey             = verify.TurnstileSecretKey
+	TurnstileSiteKey               = verify.TurnstileSiteKey
 	VerifyBaseURLError             = verify.VerifyBaseURLError
 	VerifyBaseURLKey               = verify.VerifyBaseURLKey
 	VerifyBaseURLTooLongError      = verify.VerifyBaseURLTooLongError
+	VerifyEnabledKey               = verify.VerifyEnabledKey
 	VerifyProtocolVersion          = verify.VerifyProtocolVersion
+	VerifyProviderError            = verify.VerifyProviderError
+	VerifyProviderKey              = verify.VerifyProviderKey
 )
 
 // ---- verify：变量 ----
@@ -386,35 +449,48 @@ var (
 
 // ---- verify：函数（以变量形式转发，签名与子包一致） ----
 var (
-	CheckVerifyDomain              = verify.CheckVerifyDomain
-	CreateInstrumentationChallenge = verify.CreateInstrumentationChallenge
-	CreateVerifyChallenge          = verify.CreateVerifyChallenge
-	CreateVerifyTicket             = verify.CreateVerifyTicket
-	EvaluateEnvVector              = verify.EvaluateEnvVector
-	GenerateProgram                = verify.GenerateProgram
-	GetPublicVerifyConfig          = verify.GetPublicVerifyConfig
-	GetVerifyDifficulty            = verify.GetVerifyDifficulty
-	HasApiURLDependencyKey         = verify.HasApiURLDependencyKey
-	HashwxBlockSeed                = verify.HashwxBlockSeed
-	HashwxHash                     = verify.HashwxHash
-	HashwxTarget                   = verify.HashwxTarget
-	InstrProgramSeed               = verify.InstrProgramSeed
-	InterpretProgram               = verify.InterpretProgram
-	IsDomainLockEnabled            = verify.IsDomainLockEnabled
-	IsInstrumentationEnabled       = verify.IsInstrumentationEnabled
-	IsVerifyEnabled                = verify.IsVerifyEnabled
-	MintHashwxSpec                 = verify.MintHashwxSpec
-	NormalizeEmailVerifyEnabled    = verify.NormalizeEmailVerifyEnabled
-	NormalizeEnvVector             = verify.NormalizeEnvVector
-	NormalizeVerifyBaseURL         = verify.NormalizeVerifyBaseURL
-	ParseHashwxChallenge           = verify.ParseHashwxChallenge
-	ParseHashwxNonce               = verify.ParseHashwxNonce
-	ShouldBlockAutomated           = verify.ShouldBlockAutomated
-	ValidateApiURLDependents       = verify.ValidateApiURLDependents
-	ValidateEmailVerifyEnabled     = verify.ValidateEmailVerifyEnabled
-	ValidateVerifyBaseURL          = verify.ValidateVerifyBaseURL
-	VerifyHashwxSolutions          = verify.VerifyHashwxSolutions
-	VerifyInstrumentation          = verify.VerifyInstrumentation
-	VerifySolution                 = verify.VerifySolution
-	VerifyTicket                   = verify.VerifyTicket
+	CheckVerifyDomain                = verify.CheckVerifyDomain
+	CapAPIEndpoint                   = verify.CapAPIEndpoint
+	CreateProviderChallengeID        = verify.CreateProviderChallengeID
+	CreateInstrumentationChallenge   = verify.CreateInstrumentationChallenge
+	CreateVerifyChallenge            = verify.CreateVerifyChallenge
+	CreateVerifyTicket               = verify.CreateVerifyTicket
+	EvaluateEnvVector                = verify.EvaluateEnvVector
+	GenerateProgram                  = verify.GenerateProgram
+	GetExpectedProviderHost          = verify.GetExpectedProviderHost
+	GetProviderConfig                = verify.GetProviderConfig
+	GetPublicVerifyConfig            = verify.GetPublicVerifyConfig
+	GetVerifyDifficulty              = verify.GetVerifyDifficulty
+	HasApiURLDependencyKey           = verify.HasApiURLDependencyKey
+	HasVerifyProviderDependencyKey   = verify.HasVerifyProviderDependencyKey
+	HashwxBlockSeed                  = verify.HashwxBlockSeed
+	HashwxHash                       = verify.HashwxHash
+	HashwxTarget                     = verify.HashwxTarget
+	InstrProgramSeed                 = verify.InstrProgramSeed
+	InterpretProgram                 = verify.InterpretProgram
+	IsDomainLockEnabled              = verify.IsDomainLockEnabled
+	IsInstrumentationEnabled         = verify.IsInstrumentationEnabled
+	IsVerifyEnabled                  = verify.IsVerifyEnabled
+	MintHashwxSpec                   = verify.MintHashwxSpec
+	NormalizeEmailVerifyEnabled      = verify.NormalizeEmailVerifyEnabled
+	NormalizeEnvVector               = verify.NormalizeEnvVector
+	NormalizeVerifyBaseURL           = verify.NormalizeVerifyBaseURL
+	NormalizeVerifyProvider          = verify.NormalizeVerifyProvider
+	NormalizeVerifyProviderKey       = verify.NormalizeVerifyProviderKey
+	ParseHashwxChallenge             = verify.ParseHashwxChallenge
+	ParseHashwxNonce                 = verify.ParseHashwxNonce
+	ShouldBlockAutomated             = verify.ShouldBlockAutomated
+	SetVerifyProviderHTTPHookForTest = verify.SetVerifyProviderHTTPHookForTest
+	ValidateApiURLDependents         = verify.ValidateApiURLDependents
+	ValidateCapInstanceURL           = verify.ValidateCapInstanceURL
+	ValidateCapWidgetURL             = verify.ValidateCapWidgetURL
+	ValidateEmailVerifyEnabled       = verify.ValidateEmailVerifyEnabled
+	ValidateVerifyBaseURL            = verify.ValidateVerifyBaseURL
+	ValidateVerifyProvider           = verify.ValidateVerifyProvider
+	ValidateVerifyProviderDependents = verify.ValidateVerifyProviderDependents
+	VerifyHashwxSolutions            = verify.VerifyHashwxSolutions
+	VerifyInstrumentation            = verify.VerifyInstrumentation
+	VerifyProviderToken              = verify.VerifyProviderToken
+	VerifySolution                   = verify.VerifySolution
+	VerifyTicket                     = verify.VerifyTicket
 )

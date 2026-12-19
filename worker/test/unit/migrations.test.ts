@@ -27,6 +27,8 @@ const MIGRATION_ID_TRUSTED_LINK_SOURCE = '0006_trusted_link_source';
 const MIGRATION_ID_MAIL_LOG = '0007_mail_log';
 const MIGRATION_ID_DORMANT_NOTICE = '0008_dormant_notice';
 const MIGRATION_ID_COMMENT_LIKE = '0009_comment_like';
+const MIGRATION_ID_ADMIN_LOGIN_HISTORY = '0010_admin_login_history';
+const MIGRATION_ID_COMMENT_LIFECYCLE = '0011_comment_lifecycle';
 /** 已发布的迁移 id 列表（顺序即执行顺序）：新增迁移时必须同步这里 */
 const MIGRATION_IDS = [
 	MIGRATION_ID,
@@ -38,6 +40,8 @@ const MIGRATION_IDS = [
 	MIGRATION_ID_MAIL_LOG,
 	MIGRATION_ID_DORMANT_NOTICE,
 	MIGRATION_ID_COMMENT_LIKE,
+	MIGRATION_ID_ADMIN_LOGIN_HISTORY,
+	MIGRATION_ID_COMMENT_LIFECYCLE,
 ];
 
 /** 读取某条评论 pub_date 的 SQLite 存储类型（integer / text / real / null） */

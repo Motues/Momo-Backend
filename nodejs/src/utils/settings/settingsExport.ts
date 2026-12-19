@@ -7,7 +7,7 @@
  * 再用库里的值覆盖，最后把敏感键置空。
  *
  * 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`（三端读同一份）：
- *  - `defaults`：55 个键各自的生效默认值（= 各端读取该键时的实际默认行为，
+ *  - `defaults`：全部可写设置键各自的生效默认值（= 各端读取该键时的实际默认行为，
  *    **不是**面板输入框的初值，例如 `email_secure` 缺省时后端视为 `"false"`）；
  *  - `sensitiveBlanked`：导出时统一置空、并登记进 `sensitiveOmitted` 的键。
  *
@@ -24,6 +24,9 @@ import { DEFAULT_COMMENT_SORT_OPTIONS } from "../comment/commentFeatures";
 export const SETTINGS_EXPORT_SENSITIVE_KEYS: readonly string[] = [
   "email_password",
   "admin_comment_key",
+  "comment_verify_turnstile_secret_key",
+  "comment_verify_hcaptcha_secret_key",
+  "comment_verify_cap_secret_key",
 ];
 
 /**
@@ -59,6 +62,9 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   comment_sort_order: "oldest",
   comment_sort_switchable: "true",
   comment_sort_options: DEFAULT_COMMENT_SORT_OPTIONS,
+  comment_pin_enabled: "false",
+  comment_featured_enabled: "false",
+  blogger_like_enabled: "false",
   comment_spam_keywords: "[]",
   comment_spam_max_links: "0",
   comment_spam_min_length: "0",
@@ -82,6 +88,15 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   comment_verify_difficulty: "1000000",
   comment_verify_instr_enabled: "false",
   comment_verify_block_automated: "false",
+  comment_verify_provider: "pow",
+  comment_verify_turnstile_site_key: "",
+  comment_verify_turnstile_secret_key: "",
+  comment_verify_hcaptcha_site_key: "",
+  comment_verify_hcaptcha_secret_key: "",
+  comment_verify_cap_instance_url: "",
+  comment_verify_cap_site_key: "",
+  comment_verify_cap_secret_key: "",
+  comment_verify_cap_widget_url: "",
   comment_verify_domain_enabled: "false",
   comment_verify_retention_days: "30",
   comment_verify_log_challenge: "true",
@@ -99,10 +114,25 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   link_dormant_days: "30",
   link_sync_enabled: "false",
   link_dormant_notice_enabled: "false",
+  // 可配置限流与登录保护策略（见 utils/security/rateLimitConfig.ts）
+  comment_cooldown_seconds: "60",
+  comment_list_rate_limit: "120",
+  comment_list_rate_window_seconds: "60",
+  comment_like_rate_limit: "30",
+  comment_like_rate_window_seconds: "60",
+  login_attempt_limit: "5",
+  login_lockout_minutes: "30",
+  login_attempt_window_minutes: "10",
+  // 邮件事件通知开关与 Webhook（见 utils/mail/notificationConfig.ts）
+  email_notify_new_comment: "true",
+  email_notify_reply: "true",
+  webhook_url: "",
+  webhook_type: "auto",
+  webhook_events: "new_comment,pending_comment,verify_failed,mail_failed",
 };
 
 export interface ExportedSettings {
-  /** 完整快照：全部 55 个键，敏感键为空串 */
+  /** 完整快照：全部可写设置键，敏感键为空串 */
   settings: Record<string, string>;
   /** 库里确实存过、且会被置空的敏感键 */
   sensitiveOmitted: string[];

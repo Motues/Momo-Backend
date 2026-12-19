@@ -2,7 +2,7 @@
  * 系统设置导出（`GET /admin/data/export/settings`）的「完整快照」口径。
  *
  * 与 Node `utils/settings/settingsExport.ts`、Go `utils/settings/settings_export.go` 逐字一致：
- * 先铺一遍全部 55 个可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
+ * 先铺一遍全部可写设置键的**生效默认值**，再用库里的值覆盖，最后把敏感键置空。
  * 口径的唯一事实来源是 `doc/vectors/settings-export-v1.json`。
  *
  * 表情是唯一的跨键回落：`emoji_cdn_urls` 为空时实际生效的是「旧单地址键
@@ -16,6 +16,9 @@ import { DEFAULT_COMMENT_SORT_OPTIONS } from '../comment/commentFeatures';
 export const SETTINGS_EXPORT_SENSITIVE_KEYS: readonly string[] = [
 	'email_password',
 	'admin_comment_key',
+	'comment_verify_turnstile_secret_key',
+	'comment_verify_hcaptcha_secret_key',
+	'comment_verify_cap_secret_key',
 ];
 
 /**
@@ -66,6 +69,15 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 	comment_verify_difficulty: '1000000',
 	comment_verify_instr_enabled: 'false',
 	comment_verify_block_automated: 'false',
+	comment_verify_provider: 'pow',
+	comment_verify_turnstile_site_key: '',
+	comment_verify_turnstile_secret_key: '',
+	comment_verify_hcaptcha_site_key: '',
+	comment_verify_hcaptcha_secret_key: '',
+	comment_verify_cap_instance_url: '',
+	comment_verify_cap_site_key: '',
+	comment_verify_cap_secret_key: '',
+	comment_verify_cap_widget_url: '',
 	comment_verify_domain_enabled: 'false',
 	comment_verify_retention_days: '30',
 	comment_verify_log_challenge: 'true',
@@ -89,7 +101,25 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 	comment_sort_order: 'oldest',
 	comment_sort_switchable: 'true',
 	comment_sort_options: DEFAULT_COMMENT_SORT_OPTIONS,
+	comment_pin_enabled: 'false',
+	comment_featured_enabled: 'false',
+	blogger_like_enabled: 'false',
 	admin_token_ttl_minutes: '60',
+	// 可配置限流与登录保护策略（见 utils/security/rateLimitConfig.ts）
+	comment_cooldown_seconds: '60',
+	comment_list_rate_limit: '120',
+	comment_list_rate_window_seconds: '60',
+	comment_like_rate_limit: '30',
+	comment_like_rate_window_seconds: '60',
+	login_attempt_limit: '5',
+	login_lockout_minutes: '30',
+	login_attempt_window_minutes: '10',
+	// 邮件事件通知开关与 Webhook
+	email_notify_new_comment: 'true',
+	email_notify_reply: 'true',
+	webhook_url: '',
+	webhook_type: 'auto',
+	webhook_events: 'new_comment,pending_comment,verify_failed,mail_failed',
 };
 
 export interface ExportedSettings {

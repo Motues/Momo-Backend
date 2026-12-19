@@ -37,14 +37,41 @@ import {
   MAIL_LOG_RETENTION_KEY,
   resolveMailLogRetentionDays,
   validateMailLogRetentionDays,
-} from '../../utils/mail/mailLog';import {
+} from '../../utils/mail/mailLog';
+import {
+  RATE_LIMIT_SETTINGS,
+  normalizeRateLimitSetting,
+  validateRateLimitSettings,
+} from '../../utils/security/rateLimitConfig';
+import {
+  NOTIFICATION_SETTINGS,
+  normalizeNotificationSetting,
+  validateNotificationSettings,
+} from '../../utils/mail/notificationConfig';
+import {
+  CAP_INSTANCE_URL_KEY,
+  CAP_SECRET_KEY,
+  CAP_SITE_KEY,
+  CAP_WIDGET_URL_KEY,
+  HCAPTCHA_SECRET_KEY,
+  HCAPTCHA_SITE_KEY,
   EMAIL_VERIFY_ENABLED_KEY,
+  TURNSTILE_SECRET_KEY,
+  TURNSTILE_SITE_KEY,
   VERIFY_BASE_URL_KEY,
+  VERIFY_PROVIDER_KEY,
   hasApiUrlDependencyKey,
+  hasVerifyProviderDependencyKey,
   normalizeEmailVerifyEnabled,
   normalizeVerifyBaseUrl,
+  normalizeVerifyProvider,
+  normalizeVerifyProviderKey,
   validateApiUrlDependents,
+  validateCapInstanceUrl,
+  validateCapWidgetUrl,
   validateEmailVerifyEnabled,
+  validateVerifyProvider,
+  validateVerifyProviderDependents,
   validateVerifyBaseUrl,
 } from '../../utils/verify/verifySettings';
 import {
@@ -53,6 +80,9 @@ import {
   COMMENT_SORT_OPTIONS_KEY,
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
+  COMMENT_PIN_ENABLED_KEY,
+  COMMENT_FEATURED_ENABLED_KEY,
+  BLOGGER_LIKE_ENABLED_KEY,
   COMMENT_SWITCH_KEYS,
   normalizeAdminTokenTtl,
   normalizeCommentSortOptions,
@@ -62,7 +92,15 @@ import {
 } from '../../utils/comment/commentFeatures';
 
 // 敏感字段：读取时始终置空。comment_verify_secret 由系统自动生成，不对外开放读写
-const SENSITIVE_KEYS = new Set(["admin_password", "email_password", "admin_comment_key", "comment_verify_secret"]);
+const SENSITIVE_KEYS = new Set([
+  "admin_password",
+  "email_password",
+  "admin_comment_key",
+  "comment_verify_secret",
+  TURNSTILE_SECRET_KEY,
+  HCAPTCHA_SECRET_KEY,
+  CAP_SECRET_KEY,
+]);
 
 const ALLOWED_SETTINGS = new Set([
   "site_name", "admin_email", "admin_name",
@@ -95,6 +133,15 @@ const ALLOWED_SETTINGS = new Set([
   "comment_verify_difficulty",
   "comment_verify_instr_enabled",
   "comment_verify_block_automated",
+  "comment_verify_provider",
+  "comment_verify_turnstile_site_key",
+  "comment_verify_turnstile_secret_key",
+  "comment_verify_hcaptcha_site_key",
+  "comment_verify_hcaptcha_secret_key",
+  "comment_verify_cap_instance_url",
+  "comment_verify_cap_site_key",
+  "comment_verify_cap_secret_key",
+  "comment_verify_cap_widget_url",
   // 来源域名绑定：复用 allow_origin 白名单，白名单不可用时 fail-closed
   "comment_verify_domain_enabled",
   // 认证记录（无感验证落库）：保留天数与「是否记录签发事件」
@@ -121,12 +168,18 @@ const ALLOWED_SETTINGS = new Set([
   COMMENT_SORT_OPTIONS_KEY,
   // 管理员登录 token 有效期（分钟，1–43200，默认 60）
   ADMIN_TOKEN_TTL_MINUTES_KEY,
+  COMMENT_PIN_ENABLED_KEY,
+  COMMENT_FEATURED_ENABLED_KEY,
+  BLOGGER_LIKE_ENABLED_KEY,
+  // 可配置限流与登录保护策略
+  ...RATE_LIMIT_SETTINGS,
+  ...NOTIFICATION_SETTINGS,
 ]);
 
 const SETTINGS_GROUPS: Record<string, string[]> = {
-  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", COMMENT_LIKES_ENABLED_KEY, COMMENT_SORT_ORDER_KEY, COMMENT_SORT_SWITCHABLE_KEY, COMMENT_SORT_OPTIONS_KEY],
-  email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template"],
-  security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy"],
+  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", COMMENT_LIKES_ENABLED_KEY, COMMENT_SORT_ORDER_KEY, COMMENT_SORT_SWITCHABLE_KEY, COMMENT_SORT_OPTIONS_KEY, COMMENT_PIN_ENABLED_KEY, COMMENT_FEATURED_ENABLED_KEY, BLOGGER_LIKE_ENABLED_KEY],
+  email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template", ...NOTIFICATION_SETTINGS],
+  security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_provider", "comment_verify_turnstile_site_key", "comment_verify_turnstile_secret_key", "comment_verify_hcaptcha_site_key", "comment_verify_hcaptcha_secret_key", "comment_verify_cap_instance_url", "comment_verify_cap_site_key", "comment_verify_cap_secret_key", "comment_verify_cap_widget_url", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy", ...RATE_LIMIT_SETTINGS],
   // 账号安全：登录有效期（token TTL，分钟）
   account: ["admin_name", ADMIN_TOKEN_TTL_MINUTES_KEY],
   // 表情设置：启用开关 + OwO 格式的表情来源地址（数组 + 兼容用的旧单地址）
@@ -257,6 +310,35 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
     }
   }
 
+  // 第三方人机验证（Turnstile / hCaptcha）：provider 取值 + 开启时所需的 site/secret key
+  if (VERIFY_PROVIDER_KEY in body) {
+    const providerError = validateVerifyProvider(body[VERIFY_PROVIDER_KEY]);
+    if (providerError) {
+      return c.json({ code: 400, message: providerError }, 400);
+    }
+  }
+  if (hasVerifyProviderDependencyKey(body)) {
+    const providerDependencyError = validateVerifyProviderDependents(
+      body,
+      await getAllSettings(c.env)
+    );
+    if (providerDependencyError) {
+      return c.json({ code: 400, message: providerDependencyError }, 400);
+    }
+  }
+  if (CAP_INSTANCE_URL_KEY in body) {
+    const capInstanceError = validateCapInstanceUrl(body[CAP_INSTANCE_URL_KEY]);
+    if (capInstanceError) {
+      return c.json({ code: 400, message: capInstanceError }, 400);
+    }
+  }
+  if (CAP_WIDGET_URL_KEY in body) {
+    const capWidgetError = validateCapWidgetUrl(body[CAP_WIDGET_URL_KEY]);
+    if (capWidgetError) {
+      return c.json({ code: 400, message: capWidgetError }, 400);
+    }
+  }
+
   // 多管理员邮箱（口径见 doc/admin_emails.md）：notify_email 必须在列表里
   const adminConfig = await getAdminConfig(c.env);
   const adminWrite = validateAdminSettingsBody(body, adminConfig.admins);
@@ -277,6 +359,14 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
   const commentFeatureError = validateCommentFeatureSettings(body);
   if (commentFeatureError) {
     return c.json({ code: 400, message: commentFeatureError }, 400);
+  }
+  const rateLimitError = validateRateLimitSettings(body);
+  if (rateLimitError) {
+    return c.json({ code: 400, message: rateLimitError }, 400);
+  }
+  const notificationError = validateNotificationSettings(body);
+  if (notificationError) {
+    return c.json({ code: 400, message: notificationError }, 400);
   }
 
   const smtpChanged = "smtp_host" in body || "smtp_port" in body || "email_user" in body || "email_password" in body;
@@ -344,6 +434,29 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
         await setSetting(c.env, key, normalizeEmailVerifyEnabled(value));
         continue;
       }
+      // 第三方人机验证：provider 归一化；key 去两侧空白；secret 留空表示不修改
+      if (key === VERIFY_PROVIDER_KEY) {
+        await setSetting(c.env, key, normalizeVerifyProvider(value));
+        continue;
+      }
+      if (key === CAP_INSTANCE_URL_KEY) {
+        await setSetting(c.env, key, normalizeVerifyBaseUrl(value));
+        continue;
+      }
+      if (key === CAP_WIDGET_URL_KEY) {
+        await setSetting(c.env, key, normalizeVerifyProviderKey(value));
+        continue;
+      }
+      if (key === TURNSTILE_SITE_KEY || key === HCAPTCHA_SITE_KEY || key === CAP_SITE_KEY) {
+        await setSetting(c.env, key, normalizeVerifyProviderKey(value));
+        continue;
+      }
+      if (key === TURNSTILE_SECRET_KEY || key === HCAPTCHA_SECRET_KEY || key === CAP_SECRET_KEY) {
+        const secret = normalizeVerifyProviderKey(value);
+        if (secret === "") continue;
+        await setSetting(c.env, key, secret);
+        continue;
+      }
       // 评论功能：开关与排序存 trim + lower 后的值，TTL 存规范化的十进制（"060" → "60"）
       if (COMMENT_SWITCH_KEYS.includes(key as (typeof COMMENT_SWITCH_KEYS)[number])) {
         await setSetting(c.env, key, normalizeCommentSwitch(value));
@@ -360,6 +473,20 @@ export const updateSettings = async (c: Context<{ Bindings: Bindings }>) => {
       if (key === ADMIN_TOKEN_TTL_MINUTES_KEY) {
         await setSetting(c.env, key, normalizeAdminTokenTtl(value));
         continue;
+      }
+      {
+        const normalized = normalizeRateLimitSetting(key, value);
+        if (normalized !== null) {
+          await setSetting(c.env, key, normalized);
+          continue;
+        }
+      }
+      {
+        const normalized = normalizeNotificationSetting(key, value);
+        if (normalized !== null) {
+          await setSetting(c.env, key, normalized);
+          continue;
+        }
       }
       // 旧键 admin_email：原样存储（不 trim、不做大小写归一），与 Node/Go 及 1.7.0 的写入语义一致；
       // 读取时统一走 normalizeEmail（trim + 小写）判定，所以两侧空格不影响任何行为

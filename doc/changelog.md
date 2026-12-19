@@ -20,6 +20,21 @@
 
 > 「不需要手工 SQL」指三端启动时自迁移会补齐；若自迁移失败，或你的库跳过了自迁移，按对应版本的 SQL 手工执行。
 
+## 未发布（第三方人机验证）
+
+**数据库变更**：无。复用既有 `Settings` 表，不需要新表、新列或手工 SQL；`VerifyRecord` 的
+`difficulty` 在第三方模式记 NULL，其余字段口径不变。
+
+**新增设置键（无需 SQL）**：`comment_verify_provider`（默认 `"pow"`，取值 `pow` / `turnstile` / `hcaptcha` / `cap`）、
+`comment_verify_turnstile_site_key`、`comment_verify_turnstile_secret_key`、
+`comment_verify_hcaptcha_site_key`、`comment_verify_hcaptcha_secret_key`、
+`comment_verify_cap_instance_url`、`comment_verify_cap_site_key`、`comment_verify_cap_secret_key`、
+`comment_verify_cap_widget_url`（默认均为空串；三个 Secret Key 为敏感字段）。
+系统设置导出快照随之变为 **80** 个键，三个 Secret Key 会置空并登记进 `sensitiveOmitted`。
+契约见 [api/public-verify.md](./api/public-verify.md) 的「八、可选第三方验证」与
+[api/admin-settings.md](./api/admin-settings.md)；第三方模式不改变 `POST /api/comments` 的
+`verify_ticket` 契约。
+
 ## `v1.8.6` 版本
 
 **数据库变更**：新增一张表 `CommentLike`（评论点赞）。其余改动只写进既有的 `Settings` 表

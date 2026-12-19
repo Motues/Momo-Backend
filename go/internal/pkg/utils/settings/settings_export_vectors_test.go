@@ -39,8 +39,8 @@ func TestSettingsExportDefaultsMatchVector(t *testing.T) {
 	fixture := loadSettingsExportVector(t)
 	got := SettingsExportDefaults()
 
-	if len(got) != 55 || len(fixture.Defaults) != 55 {
-		t.Fatalf("默认值表应为 55 个键，实际 got=%d fixture=%d", len(got), len(fixture.Defaults))
+	if len(got) != len(fixture.Defaults) {
+		t.Fatalf("默认值表键数应与 fixture 一致，实际 got=%d fixture=%d", len(got), len(fixture.Defaults))
 	}
 	for key, want := range fixture.Defaults {
 		if got[key] != want {
@@ -63,8 +63,8 @@ func TestBuildExportedSettings(t *testing.T) {
 
 	// 空库：55 个键全部出现，值等于默认值表
 	settings, omitted := BuildExportedSettings(map[string]string{})
-	if len(settings) != 55 {
-		t.Fatalf("空库导出应包含 55 个键，实际 %d", len(settings))
+	if len(settings) != len(fixture.Defaults) {
+		t.Fatalf("空库导出应包含 %d 个键，实际 %d", len(fixture.Defaults), len(settings))
 	}
 	for key, want := range fixture.Defaults {
 		if settings[key] != want {
@@ -93,8 +93,8 @@ func TestBuildExportedSettings(t *testing.T) {
 	if overridden["emoji_enabled"] != "false" {
 		t.Errorf("emoji_enabled 应被覆盖，实际 %q", overridden["emoji_enabled"])
 	}
-	if len(overridden) != 55 {
-		t.Errorf("覆盖后仍应是 55 个键，实际 %d", len(overridden))
+	if len(overridden) != len(fixture.Defaults) {
+		t.Errorf("覆盖后仍应是 %d 个键，实际 %d", len(fixture.Defaults), len(overridden))
 	}
 
 	// 表情跨键回落：缺 emoji_cdn_urls 时用旧单地址键的解析结果，而不是默认源

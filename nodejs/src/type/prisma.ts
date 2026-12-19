@@ -23,6 +23,9 @@ export interface Comment {
   content_html: string;
   parent_id: number | null;
   status: string;
+  is_pinned?: number;
+  is_featured?: number;
+  blogger_liked?: number;
 }
 
 export interface CreateCommentInput {

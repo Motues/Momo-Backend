@@ -232,11 +232,12 @@ Worker `worker/test/unit/vectors.avatar-v1.test.ts`；接口层由公开评论�
 背景：导出过去只输出数据库里真实存在的键，于是从没在面板保存过的设置（典型是表情：
 `emoji_*` 一直走默认值）在备份文件里完全看不到 —— 看不出表情到底开没开、来源是什么。
 
-现在导出会先铺一遍全部 **55 个可写设置键**的生效默认值，再用库里的值覆盖，最后把敏感键置空：
+现在导出会先铺一遍全部 **可写设置键（当前 80 个）**的生效默认值，再用库里的值覆盖，最后把敏感键置空：
 
 - `defaults`：每个键的**生效默认值**（后端读取时的实际行为，不是面板输入框的初值。
   例如 `email_secure` 缺省是 `"false"`，`email_enabled` / `comment_auto_approve` 缺省是 `"true"`）；
-- `sensitiveBlanked`：`email_password` / `admin_comment_key` 统一置空并登记进 `sensitiveOmitted`；
+- `sensitiveBlanked`：`email_password` / `admin_comment_key` /
+  `comment_verify_turnstile_secret_key` / `comment_verify_hcaptcha_secret_key` / `comment_verify_cap_secret_key` 统一置空并登记进 `sensitiveOmitted`；
 - 表情是唯一的**跨键回落**：`emoji_cdn_urls` 为空时生效的是「旧单地址键 `emoji_cdn_url` → 内置默认源」，
   所以缺 `emoji_cdn_urls` 时导出解析后的生效列表，避免导入时把旧单地址覆盖掉。
 
@@ -250,7 +251,7 @@ Worker `worker/test/unit/vectors.avatar-v1.test.ts`；接口层由公开评论�
 Go `go/internal/pkg/utils/settings_export_vectors_test.go`、
 Worker `worker/test/unit/vectors.settings-export-v1.test.ts`；接口层由
 `nodejs/test/api.data.test.ts`、`go/internal/handler/http/data_transfer_test.go`、
-`worker/test/api/admin.data.test.ts` 验证「空库导出也是 55 个键」。
+`worker/test/api/admin.data.test.ts` 验证「空库导出与 fixture 键数一致」。
 
 ## 重新生成
 

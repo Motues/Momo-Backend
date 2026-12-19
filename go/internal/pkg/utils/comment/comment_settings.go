@@ -31,6 +31,10 @@ const (
 	CommentSortOptionsKey = "comment_sort_options"
 	// AdminTokenTTLMinutesKey 管理员登录 token 有效期（分钟）
 	AdminTokenTTLMinutesKey = "admin_token_ttl_minutes"
+	// 评论置顶 / 精选 / 博主赞功能开关（fail-closed）
+	CommentPinEnabledKey      = "comment_pin_enabled"
+	CommentFeaturedEnabledKey = "comment_featured_enabled"
+	BloggerLikeEnabledKey     = "blogger_like_enabled"
 
 	// CommentSortOldest / CommentSortNewest / CommentSortHottest 三种合法排序（三端逐字一致）
 	CommentSortOldest  = "oldest"

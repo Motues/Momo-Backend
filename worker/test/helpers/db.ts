@@ -22,6 +22,7 @@ export const testEnv = env as unknown as TestBindings;
 
 /** schemas/comment.sql 中定义的表 */
 export const EXPECTED_TABLES = [
+	'AdminLoginHistory',
 	'Comment',
 	'CommentLike',
 	'DormantNotice',
@@ -83,6 +84,9 @@ export interface SeedCommentInput {
 	content_html?: string;
 	parent_id?: number | null;
 	status?: string;
+	is_pinned?: number;
+	is_featured?: number;
+	blogger_liked?: number;
 }
 
 /** 直接写库播种一条评论，返回自增 id */
@@ -102,14 +106,18 @@ export async function seedComment(input: SeedCommentInput = {}): Promise<number>
 		content_html: '<p>hello</p>',
 		parent_id: null,
 		status: 'approved',
+		is_pinned: 0,
+		is_featured: 0,
+		blogger_liked: 0,
 		...input,
 	};
 
 	const result = await testEnv.MOMO_DB.prepare(
 		`INSERT INTO Comment (
        pub_date, post_slug, author, email, url, ip_address,
-       device, os, browser, user_agent, content_text, content_html, parent_id, status
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       device, os, browser, user_agent, content_text, content_html, parent_id, status,
+       is_pinned, is_featured, blogger_liked
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	)
 		.bind(
 			row.pub_date,
@@ -125,7 +133,10 @@ export async function seedComment(input: SeedCommentInput = {}): Promise<number>
 			row.content_text,
 			row.content_html,
 			row.parent_id,
-			row.status
+			row.status,
+			row.is_pinned,
+			row.is_featured,
+			row.blogger_liked
 		)
 		.run();
 

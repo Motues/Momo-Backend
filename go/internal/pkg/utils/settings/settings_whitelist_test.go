@@ -26,6 +26,14 @@ var canonicalSettingKeys = []string{
 	"admin_name",
 	// 管理员登录 token 有效期（分钟，见 doc/comment_features.md 第 1、6 节）
 	"admin_token_ttl_minutes",
+	"comment_cooldown_seconds",
+	"comment_like_rate_limit",
+	"comment_like_rate_window_seconds",
+	"comment_list_rate_limit",
+	"comment_list_rate_window_seconds",
+	"login_attempt_limit",
+	"login_attempt_window_minutes",
+	"login_lockout_minutes",
 	"allow_origin",
 	// 评论区头像来源：开关 + 预设 / 自定义 URL 模板（见 doc/avatar.md）
 	"avatar_custom_url",
@@ -37,6 +45,9 @@ var canonicalSettingKeys = []string{
 	// 评论区：点赞开关 / 默认排序 / 是否允许访客切换排序 / 前台显示哪些排序方式
 	// （见 doc/comment_features.md 第 1 节）
 	"comment_likes_enabled",
+	"comment_pin_enabled",
+	"comment_featured_enabled",
+	"blogger_like_enabled",
 	"comment_sort_options",
 	"comment_sort_order",
 	"comment_sort_switchable",
@@ -50,8 +61,19 @@ var canonicalSettingKeys = []string{
 	"comment_verify_enabled",
 	"comment_verify_instr_enabled",
 	"comment_verify_log_challenge",
+	"comment_verify_provider",
 	"comment_verify_retention_days",
+	"comment_verify_hcaptcha_secret_key",
+	"comment_verify_hcaptcha_site_key",
+	"comment_verify_cap_instance_url",
+	"comment_verify_cap_secret_key",
+	"comment_verify_cap_site_key",
+	"comment_verify_cap_widget_url",
+	"comment_verify_turnstile_secret_key",
+	"comment_verify_turnstile_site_key",
 	"email_blacklist",
+	"email_notify_new_comment",
+	"email_notify_reply",
 	"email_enabled",
 	"email_password",
 	"email_secure",
@@ -81,6 +103,9 @@ var canonicalSettingKeys = []string{
 	"smtp_port",
 	"trust_proxy",
 	"verify_base_url",
+	"webhook_events",
+	"webhook_type",
+	"webhook_url",
 }
 
 func TestAllowedSettingKeysMatchCanonicalList(t *testing.T) {

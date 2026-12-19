@@ -101,25 +101,50 @@ type DormantNotice struct {
 
 // Comment 对应数据库中的 Comment 表
 type Comment struct {
-	ID          int64   `db:"id" json:"id"`
-	PubDate     int64   `db:"pub_date" json:"-"` // Unix 时间戳（秒），不直接返回
-	PostSlug    string  `db:"post_slug" json:"-"`
-	Author      string  `db:"author" json:"author"`
-	Email       string  `db:"email" json:"email"`
-	URL         *string `db:"url" json:"url,omitempty"`
-	Avatar      string  `json:"avatar,omitempty"`
-	IPAddress   *string `db:"ip_address" json:"ipAddress,omitempty"`
-	Device      *string `db:"device" json:"device,omitempty"`
-	OS          *string `db:"os" json:"os,omitempty"`
-	Browser     *string `db:"browser" json:"browser,omitempty"`
-	UserAgent   *string `db:"user_agent" json:"userAgent,omitempty"`
-	ContentText string  `db:"content_text" json:"contentText"`
-	ContentHTML string  `db:"content_html" json:"contentHtml"`
-	ParentID    *int64  `db:"parent_id" json:"parentId,omitempty"`
-	Status      string  `db:"status" json:"status"`
+	ID           int64   `db:"id" json:"id"`
+	PubDate      int64   `db:"pub_date" json:"-"` // Unix 时间戳（秒），不直接返回
+	PostSlug     string  `db:"post_slug" json:"-"`
+	Author       string  `db:"author" json:"author"`
+	Email        string  `db:"email" json:"email"`
+	URL          *string `db:"url" json:"url,omitempty"`
+	Avatar       string  `json:"avatar,omitempty"`
+	IPAddress    *string `db:"ip_address" json:"ipAddress,omitempty"`
+	Device       *string `db:"device" json:"device,omitempty"`
+	OS           *string `db:"os" json:"os,omitempty"`
+	Browser      *string `db:"browser" json:"browser,omitempty"`
+	UserAgent    *string `db:"user_agent" json:"userAgent,omitempty"`
+	ContentText  string  `db:"content_text" json:"contentText"`
+	ContentHTML  string  `db:"content_html" json:"contentHtml"`
+	ParentID     *int64  `db:"parent_id" json:"parentId,omitempty"`
+	Status       string  `db:"status" json:"status"`
+	IsPinned     int     `db:"is_pinned" json:"isPinned"`
+	IsFeatured   int     `db:"is_featured" json:"isFeatured"`
+	BloggerLiked int     `db:"blogger_liked" json:"bloggerLiked"`
 
 	// 业务逻辑字段：用于构建树状结构
 	Replies []*Comment `db:"-" json:"replies,omitempty"`
+}
+
+// AdminLoginHistory 管理员登录历史（账号安全页展示）。
+type AdminLoginHistory struct {
+	ID        int64  `db:"id" json:"id"`
+	CreatedAt int64  `db:"created_at" json:"createdAt"`
+	Username  string `db:"username" json:"username"`
+	IP        string `db:"ip" json:"ip"`
+	UserAgent string `db:"user_agent" json:"userAgent"`
+	Success   int    `db:"success" json:"success"`
+	Reason    string `db:"reason" json:"reason"`
+}
+
+// CommentListFilter 管理端评论列表筛选参数（三端一致）。
+// From/To 为 Unix 毫秒，0 表示不限制；Sort 为空或 newest 时按最新在前，oldest 按最早在前。
+type CommentListFilter struct {
+	Status   string
+	PostSlug string
+	Keyword  string
+	From     int64
+	To       int64
+	Sort     string
 }
 
 // SetPubDate 设置发布时间并转换为 RFC3339 格式

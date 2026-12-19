@@ -8,6 +8,9 @@ interface Comment {
   pubDate: string;
   parentId: number | null;
   isBlogger?: boolean;
+  isPinned?: boolean;
+  isFeatured?: boolean;
+  bloggerLiked?: boolean;
   /** 链接安全审查：该评论的个人网址是否处于「休眠」（见 doc/link_security.md 第 2 节） */
   urlDormant?: boolean;
   /** 点赞数（**仅** `comment_likes_enabled=true` 时下发；无点赞为 0） */
@@ -67,6 +70,9 @@ interface NestedComment {
   pubDate: string;
   replies: NestedComment[];
   isBlogger?: boolean;
+  isPinned?: boolean;
+  isFeatured?: boolean;
+  bloggerLiked?: boolean;
   /** 链接安全审查：该评论的个人网址是否处于「休眠」 */
   urlDormant?: boolean;
   /** 点赞数（**仅** `comment_likes_enabled=true` 时下发；无点赞为 0） */
@@ -128,6 +134,9 @@ interface CommentAdmin {
   status: string;
   /** 点赞数（管理端**始终**下发，与点赞总开关无关；无点赞为 0） */
   likeCount: number;
+  isPinned?: boolean;
+  isFeatured?: boolean;
+  bloggerLiked?: boolean;
 }
 interface CommentAdminResponse {
   code: number;

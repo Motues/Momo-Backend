@@ -302,6 +302,15 @@ func seedComment(t *testing.T, c *model.Comment) *model.Comment {
 	if err := testRepo.Create(t.Context(), c); err != nil {
 		t.Fatalf("写入评论失败: %v", err)
 	}
+	// Create 只写公开提交字段；测试需要置顶 / 精选 / 博主赞标记时单独回填
+	if c.IsPinned != 0 || c.IsFeatured != 0 || c.BloggerLiked != 0 {
+		if _, err := testDB.Exec(
+			`UPDATE Comment SET is_pinned = ?, is_featured = ?, blogger_liked = ? WHERE id = ?`,
+			c.IsPinned, c.IsFeatured, c.BloggerLiked, c.ID,
+		); err != nil {
+			t.Fatalf("回填评论生命周期标记失败: %v", err)
+		}
+	}
 	return c
 }
 

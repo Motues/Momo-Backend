@@ -25,6 +25,10 @@ export const COMMENT_SORT_ORDER_KEY = "comment_sort_order";
 export const COMMENT_SORT_SWITCHABLE_KEY = "comment_sort_switchable";
 /** 前台显示哪些排序方式（逗号分隔，按显示顺序） */
 export const COMMENT_SORT_OPTIONS_KEY = "comment_sort_options";
+/** 评论置顶 / 精选 / 博主赞功能开关（fail-closed） */
+export const COMMENT_PIN_ENABLED_KEY = "comment_pin_enabled";
+export const COMMENT_FEATURED_ENABLED_KEY = "comment_featured_enabled";
+export const BLOGGER_LIKE_ENABLED_KEY = "blogger_like_enabled";
 
 /** 本模块负责的设置键（白名单 / 分组 / 导入共用） */
 export const COMMENT_FEATURE_KEYS = [
@@ -33,6 +37,9 @@ export const COMMENT_FEATURE_KEYS = [
   COMMENT_SORT_ORDER_KEY,
   COMMENT_SORT_SWITCHABLE_KEY,
   COMMENT_SORT_OPTIONS_KEY,
+  COMMENT_PIN_ENABLED_KEY,
+  COMMENT_FEATURED_ENABLED_KEY,
+  BLOGGER_LIKE_ENABLED_KEY,
 ] as const;
 
 /* ------------------------------ 默认值 ------------------------------ */
@@ -87,12 +94,18 @@ export const COMMENT_FEATURE_ERRORS = {
   sortOptions: `${COMMENT_SORT_OPTIONS_KEY} 只能是 newest、oldest 或 hottest 的组合`,
   sortSwitchable: `${COMMENT_SORT_SWITCHABLE_KEY} 只能是 true 或 false`,
   adminTokenTtlMinutes: `${ADMIN_TOKEN_TTL_MINUTES_KEY} 必须是 ${MIN_ADMIN_TOKEN_TTL_MINUTES}-${MAX_ADMIN_TOKEN_TTL_MINUTES} 之间的整数`,
+  commentPinEnabled: `${COMMENT_PIN_ENABLED_KEY} 只能是 true 或 false`,
+  commentFeaturedEnabled: `${COMMENT_FEATURED_ENABLED_KEY} 只能是 true 或 false`,
+  bloggerLikeEnabled: `${BLOGGER_LIKE_ENABLED_KEY} 只能是 true 或 false`,
 };
 
 /** 设置键 → 自己的错误文案（新增开关时只改这里，避免文案串味） */
 const COMMENT_SWITCH_ERRORS: Record<string, string> = {
   [COMMENT_LIKES_ENABLED_KEY]: COMMENT_FEATURE_ERRORS.likesEnabled,
   [COMMENT_SORT_SWITCHABLE_KEY]: COMMENT_FEATURE_ERRORS.sortSwitchable,
+  [COMMENT_PIN_ENABLED_KEY]: COMMENT_FEATURE_ERRORS.commentPinEnabled,
+  [COMMENT_FEATURED_ENABLED_KEY]: COMMENT_FEATURE_ERRORS.commentFeaturedEnabled,
+  [BLOGGER_LIKE_ENABLED_KEY]: COMMENT_FEATURE_ERRORS.bloggerLikeEnabled,
 };
 
 /* ------------------------------ 归一化 / 校验 ------------------------------ */
@@ -181,7 +194,13 @@ export function validateAdminTokenTtlMinutes(raw: unknown): string | null {
  * 返回首个错误文案；全部合法时返回 null。
  */
 export function validateCommentFeatureSettings(body: Record<string, unknown>): string | null {
-  for (const key of [COMMENT_LIKES_ENABLED_KEY, COMMENT_SORT_SWITCHABLE_KEY]) {
+  for (const key of [
+    COMMENT_LIKES_ENABLED_KEY,
+    COMMENT_SORT_SWITCHABLE_KEY,
+    COMMENT_PIN_ENABLED_KEY,
+    COMMENT_FEATURED_ENABLED_KEY,
+    BLOGGER_LIKE_ENABLED_KEY,
+  ]) {
     if (key in body) {
       const error = validateCommentSwitch(body[key], key);
       if (error) return error;
@@ -212,6 +231,11 @@ export function resolveCommentLikesEnabled(raw: unknown): "true" | "false" {
 /** 读取排序开关：fail-open，只有归一化后为 `"false"` 才关闭 */
 export function resolveCommentSortSwitchable(raw: unknown): "true" | "false" {
   return normalizeCommentSwitch(raw) === "false" ? "false" : "true";
+}
+
+/** 评论置顶 / 精选 / 博主赞开关：fail-closed，仅归一化后 "true" 开启 */
+export function resolveCommentLifecycleSwitch(raw: unknown): "true" | "false" {
+  return normalizeCommentSwitch(raw) === "true" ? "true" : "false";
 }
 
 /** 读取默认排序：未知取值回落 `oldest`（`hottest` 是否可用由 options 决定） */
@@ -293,6 +317,9 @@ export function normalizeCommentFeatureSetting(key: string, raw: unknown): strin
   switch (key) {
     case COMMENT_LIKES_ENABLED_KEY:
     case COMMENT_SORT_SWITCHABLE_KEY:
+    case COMMENT_PIN_ENABLED_KEY:
+    case COMMENT_FEATURED_ENABLED_KEY:
+    case BLOGGER_LIKE_ENABLED_KEY:
       return normalizeCommentSwitch(raw);
     case COMMENT_SORT_ORDER_KEY:
       return normalizeCommentSortOrder(raw);

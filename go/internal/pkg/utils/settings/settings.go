@@ -72,6 +72,17 @@ var allowedSettings = map[string]bool{
 	"comment_verify_difficulty":      true,
 	"comment_verify_instr_enabled":   true,
 	"comment_verify_block_automated": true,
+	// 可选第三方人机验证（Turnstile / hCaptcha）：provider + 站点 key / 敏感 secret
+	"comment_verify_provider":             true,
+	"comment_verify_turnstile_site_key":   true,
+	"comment_verify_turnstile_secret_key": true,
+	"comment_verify_hcaptcha_site_key":    true,
+	"comment_verify_hcaptcha_secret_key":  true,
+	// 自部署 Cap：实例地址 + Site Key / 敏感 Secret Key + 可选的组件脚本地址
+	"comment_verify_cap_instance_url": true,
+	"comment_verify_cap_site_key":     true,
+	"comment_verify_cap_secret_key":   true,
+	"comment_verify_cap_widget_url":   true,
 	// 来源域名绑定：复用 allow_origin 白名单，白名单不可用时 fail-closed
 	"comment_verify_domain_enabled": true,
 	// 认证记录（无感验证落库）：保留天数与「是否记录签发事件」
@@ -98,7 +109,25 @@ var allowedSettings = map[string]bool{
 	"comment_sort_switchable": true,
 	"comment_sort_options":    true,
 	// 管理员登录 token 有效期（分钟，1–43200，默认 60）
-	"admin_token_ttl_minutes": true,
+	"admin_token_ttl_minutes":  true,
+	"comment_pin_enabled":      true,
+	"comment_featured_enabled": true,
+	"blogger_like_enabled":     true,
+	// 可配置限流与登录保护策略
+	"comment_cooldown_seconds":         true,
+	"comment_list_rate_limit":          true,
+	"comment_list_rate_window_seconds": true,
+	"comment_like_rate_limit":          true,
+	"comment_like_rate_window_seconds": true,
+	"login_attempt_limit":              true,
+	"login_lockout_minutes":            true,
+	"login_attempt_window_minutes":     true,
+	// 邮件事件通知开关与 Webhook
+	"email_notify_new_comment": true,
+	"email_notify_reply":       true,
+	"webhook_url":              true,
+	"webhook_type":             true,
+	"webhook_events":           true,
 }
 
 // IsAllowedSetting 判断某个设置键是否允许通过后台接口读写。
@@ -228,6 +257,22 @@ func ChangeAdminPassword(name, password string) error {
 		return err
 	}
 	return nil
+}
+
+// ChangeAdminName 仅修改管理员用户名，保留现有密码与 password_changed 状态。
+// 若当前仍使用默认密码（admin_password 未落库），把已校验通过的 currentPassword 以哈希写入，
+// 否则修改用户名后默认凭据会继续按旧用户名判定，导致新用户名无法登录。
+func ChangeAdminName(name, currentPassword string) error {
+	if GetSetting("admin_password") == "" && currentPassword != "" {
+		hashed, err := bcrypt.GenerateFromPassword([]byte(currentPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return fmt.Errorf("failed to hash password: %w", err)
+		}
+		if err := SetSetting("admin_password", string(hashed)); err != nil {
+			return err
+		}
+	}
+	return SetSetting("admin_name", name)
 }
 
 func IsEmailEnabled() bool {

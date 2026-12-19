@@ -27,7 +27,7 @@ const DEFAULT_EMOJI_URLS = JSON.stringify(["https://open.motues.top/emoji/owo.js
 describe("vectors/settings-export-v1 — 默认值表", () => {
   it("默认值表与 fixture 逐键一致（不多不少）", () => {
     expect(SETTINGS_EXPORT_DEFAULTS).toEqual(fixture.defaults);
-    expect(Object.keys(SETTINGS_EXPORT_DEFAULTS).length).toBe(55);
+    expect(Object.keys(SETTINGS_EXPORT_DEFAULTS).length).toBe(Object.keys(fixture.defaults).length);
   });
 
   it("敏感键与 fixture 一致", () => {
@@ -60,7 +60,7 @@ describe("vectors/settings-export-v1 — 默认值表", () => {
 describe("vectors/settings-export-v1 — 完整快照合成", () => {
   it("空库导出全部 55 个键，值等于默认值表（表情也能看到）", () => {
     const { settings, sensitiveOmitted } = buildExportedSettings({});
-    expect(Object.keys(settings).length).toBe(55);
+    expect(Object.keys(settings).length).toBe(Object.keys(fixture.defaults).length);
     expect(settings).toEqual(fixture.defaults);
     expect(settings.emoji_enabled).toBe("true");
     expect(settings.emoji_cdn_urls).toBe(DEFAULT_EMOJI_URLS);
@@ -79,7 +79,7 @@ describe("vectors/settings-export-v1 — 完整快照合成", () => {
     // 没存过的键仍然按默认值出现
     expect(settings.smtp_port).toBe("465");
     expect(settings.link_dormant_days).toBe("30");
-    expect(Object.keys(settings).length).toBe(55);
+    expect(Object.keys(settings).length).toBe(Object.keys(fixture.defaults).length);
   });
 
   it("表情：缺 emoji_cdn_urls 时导出旧单地址键解析后的列表（不能被默认源覆盖）", () => {
