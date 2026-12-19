@@ -5,14 +5,14 @@ const path = require('path');
 try {
   // 1. 进入 dashboard 目录并执行打包
   console.log('🚀 开始打包 dashboard...');
-  execSync('pnpm build', { 
-    cwd: path.resolve(__dirname, '../dashboard'), 
-    stdio: 'inherit' 
+  execSync('pnpm build', {
+    cwd: path.resolve(__dirname, '../../dashboard'),
+    stdio: 'inherit'
   });
 
   // 2. 定义路径
-  const targetDir = path.resolve(__dirname, '../worker/public');
-  const sourceDir = path.resolve(__dirname, '../dashboard/dist');
+  const targetDir = path.resolve(__dirname, '../public');
+  const sourceDir = path.resolve(__dirname, '../../dashboard/dist');
 
   // 3. 清理旧的静态文件
   console.log('🧹 正在清理旧的静态文件...');

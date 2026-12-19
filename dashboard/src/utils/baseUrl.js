@@ -7,10 +7,12 @@
  * - 保存前去首尾空格与末尾 `/`。
  */
 
+import { t } from '../i18n';
+
 export const MAX_BASE_URL_LENGTH = 500;
 
-export const BASE_URL_ERROR = 'API 地址必须是 http(s) 开头的完整地址';
-export const BASE_URL_TOO_LONG = `API 地址不能超过 ${MAX_BASE_URL_LENGTH} 个字符`;
+export const BASE_URL_ERROR = t('common.baseUrl.error');
+export const BASE_URL_TOO_LONG = t('common.baseUrl.tooLong', { max: MAX_BASE_URL_LENGTH });
 
 /** 归一化：去首尾空格、去末尾 `/`；空串保持空串 */
 export function normalizeBaseUrl(value) {
@@ -22,17 +24,17 @@ export function normalizeBaseUrl(value) {
 export function validateBaseUrl(value) {
 	const raw = String(value ?? '').trim();
 	if (raw === '') return '';
-	if (raw.length > MAX_BASE_URL_LENGTH) return BASE_URL_TOO_LONG;
-	if (!/^https?:\/\//i.test(raw)) return BASE_URL_ERROR;
+	if (raw.length > MAX_BASE_URL_LENGTH) return t('common.baseUrl.tooLong', { max: MAX_BASE_URL_LENGTH });
+	if (!/^https?:\/\//i.test(raw)) return t('common.baseUrl.error');
 
 	let parsed;
 	try {
 		parsed = new URL(raw);
 	} catch {
-		return BASE_URL_ERROR;
+		return t('common.baseUrl.error');
 	}
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return BASE_URL_ERROR;
-	if (!parsed.hostname) return BASE_URL_ERROR;
-	if (parsed.username || parsed.password || parsed.search || parsed.hash) return BASE_URL_ERROR;
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return t('common.baseUrl.error');
+	if (!parsed.hostname) return t('common.baseUrl.error');
+	if (parsed.username || parsed.password || parsed.search || parsed.hash) return t('common.baseUrl.error');
 	return '';
 }

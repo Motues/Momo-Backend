@@ -38,7 +38,7 @@ pnpm install
 pnpm dev                     # wrangler dev（与 pnpm start 等价）
 pnpm deploy                  # wrangler deploy，只发布 Worker
 pnpm deploy:full             # pnpm build:dashboard && wrangler deploy
-pnpm build:dashboard         # 目前不可用（路径写错，见「常见坑」7）；临时手工复制 dashboard/dist
+pnpm build:dashboard         # 构建 dashboard 并同步到 worker/public（根目录 node scripts/sync-dashboard.mjs 可同步三端）
 pnpm test                    # vitest run（vitest-pool-workers）
 pnpm test:watch              # vitest；pnpm test:coverage 额外产出覆盖率
 pnpm cf-typegen              # wrangler types，重写 worker-configuration.d.ts（tsconfig 的 types）

@@ -8,6 +8,8 @@
  *  - https 地址一律允许；
  *  - http 地址仅允许「与当前面板同源」或本机调试地址（localhost / 127.0.0.1 / [::1]）。
  */
+import { t } from '../i18n'
+
 export function isAllowedApiUrl(value) {
   if (typeof value !== 'string') return false
   const raw = value.trim()
@@ -44,4 +46,4 @@ export function normalizeApiUrl(value) {
 }
 
 /** 供 UI 提示的一句话说明 */
-export const API_URL_REQUIREMENT = '出于安全考虑，仅支持 https、与面板同源或本机 (localhost/127.0.0.1) 的地址'
+export const API_URL_REQUIREMENT = t('common.apiUrlRequirement')
