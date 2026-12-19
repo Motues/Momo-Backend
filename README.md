@@ -34,7 +34,7 @@
 - 🖼️ **评论头像来源** — 后台可一键开启/关闭评论头像（关闭后统一显示内置默认头像），也可选择 Cravatar / Gravatar / Cravatar.cn / QQ 邮箱头像，或用 `{hash}` / `{email}` / `{author}` / `{qq}` 占位符自定义头像地址模板
 - 📊 **管理面板** — 评论审核（支持批量操作）、数据概览统计、认证记录分析、邮件管理、用户搜索与黑名单管理、用户详情页、模块化系统设置，内置**更新中心**（按部署方式给出升级步骤）
 - ⚡ **多后端支持** — Node.js 、Go 、Cloudflare Worker 三种实现
-- 🔄 **数据管理** — JSON 格式导入/导出，方便备份迁移（系统设置为**完整快照**，未修改过的项也按生效默认值导出）
+- 🔄 **数据管理** — JSON 格式导入/导出，方便备份迁移（系统设置为**完整快照**，未修改过的项也按生效默认值导出）；管理面板「数据管理」内置 Twikoo / Valine / Waline / Artalk / WordPress / Disqus 评论导入（见 [评论数据迁移](./doc/comment-migration.md)）
 - 🎨 **前端组件** — Svelte 5 构建的轻量评论组件，支持 CDN 引入、多语言、暗色模式和自定义占位符
 - 🗄️ **SQLite 存储** — 零配置数据库，无需额外安装数据库服务
 
@@ -142,6 +142,7 @@ docker run -d \
 * [多管理员邮箱](./doc/admin_emails.md) — 管理员列表与通知收件邮箱
 * [邮件内容渲染](./doc/mail.md) — 通知邮件里的 HTML 与表情水合
 * [链接安全审查](./doc/link_security.md) — 休眠链接与历史链接批量更新
+* [评论数据迁移](./doc/comment-migration.md) — 从 Twikoo / Valine / Waline / Artalk / WordPress / Disqus 迁移评论
 * [Momo 静态博客](https://github.com/Motues/Momo) — 配套博客主题
 
 ## 测试
@@ -161,7 +162,7 @@ cd dashboard && pnpm test
 
 ## 开发计划
 
-- [ ] 支持其他评论系统的数据迁移（Twikoo、Valine 等）
+- [x] 支持其他评论系统的数据迁移（Twikoo、Valine、Waline、Artalk、WordPress、Disqus）— 见 [评论数据迁移](./doc/comment-migration.md)
 
 > 欢迎提交 Issue 和 PR，共同完善项目。  
 > Made with ❤️ by [Motues](https://wwww.motues.top)
