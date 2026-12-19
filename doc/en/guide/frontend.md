@@ -1,6 +1,6 @@
 # Frontend Deployment
 
-The comment widget `@motues/momo-comment` is built with Svelte 5 and supports CDN single-file loading, ESM / npm and Web Components. The current version is `1.8.6`.
+The comment widget `@motues/momo-comment` is built with Svelte 5 and supports CDN single-file loading, ESM / npm and Web Components. The current version is `1.9.0`.
 
 ## Prepare the Backend URL and CORS
 
@@ -28,7 +28,7 @@ Save it as an HTML file or paste it directly into your blog template:
   <!-- Required: comment container; el must point to this element -->
   <div id="momo-comment"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
   <script>
     momo.init({
       el: '#momo-comment',                // required: CSS selector or DOM element
@@ -43,7 +43,7 @@ Save it as an HTML file or paste it directly into your blog template:
 </html>
 ```
 
-The `1.8.6` in the example matches the current package version; check the compatibility table below before upgrading.
+The `1.9.0` in the example matches the current package version; check the compatibility table below before upgrading.
 
 ## Initialization Options
 
@@ -104,7 +104,7 @@ Version 1.6.0 introduced breaking changes: the widget and backend must be upgrad
 | 1.5.0 and earlier | v1 backend (legacy SHA-256 verification) |
 | 1.6.0 – 1.6.x | v2 backend (HashWX + Instrumentation environment challenge) |
 | 1.7.0 – 1.7.x | v2 backend + emoji config contract v2 (`emoji_enabled` / `emoji_cdn_url`) |
-| 1.8.0 and later (current: 1.8.6) | v2 backend + emoji config contract v3 (`emoji_cdn_urls` multi-source, falls back to `emoji_cdn_url`) + link security review (`urlDormant` / `admin_email_hashes`) |
+| 1.8.0 and later (current: 1.9.0) | v2 backend + emoji config contract v3 (`emoji_cdn_urls` multi-source, falls back to `emoji_cdn_url`) + link security review (`urlDormant` / `admin_email_hashes`) |
 
 ## Custom Styles
 

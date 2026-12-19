@@ -7,6 +7,7 @@
 
 | 版本 | 数据库变更 | 需要手工 SQL |
 | --- | --- | --- |
+| `v1.9.0` | 新增 `AdminLoginHistory` 表；`Comment` 加 `is_pinned` / `is_featured` / `blogger_liked` 列 | 否，三端自迁移自动补表 / 补列 |
 | `v1.8.6` | 新增 `CommentLike` 表 | 否，三端自迁移自动补表 |
 | `v1.8.0` | 新增 `LinkSyncRequest` / `TrustedLink` / `DormantNotice` / `MailLog`，`TrustedLink` 加 `source` 列 | 否，自迁移补表 / 补列 |
 | `v1.6.1` | `VerifyRecord` 加 `origin` 列 | 否，自迁移补列 |
@@ -16,11 +17,40 @@
 
 > 「不需要手工 SQL」指三端启动时自迁移会补齐；若自迁移失败，或你的库跳过了自迁移，按对应版本的 SQL 手工执行。
 
-## 未发布（第三方人机验证）
+## `v1.9.0` 版本
 
-**数据库变更**：无，不需要新表、新列或手工 SQL；复用 `Settings` 表，`VerifyRecord.difficulty` 在第三方模式记 NULL，其余字段口径不变。
-**新增设置键**（无需 SQL）：`comment_verify_provider`（默认 `"pow"`，取值 `pow` / `turnstile` / `hcaptcha` / `cap`）、`comment_verify_turnstile_site_key`、`comment_verify_turnstile_secret_key`、`comment_verify_hcaptcha_site_key`、`comment_verify_hcaptcha_secret_key`、`comment_verify_cap_instance_url`、`comment_verify_cap_site_key`、`comment_verify_cap_secret_key`、`comment_verify_cap_widget_url`（默认均为空串；三个 Secret Key 为敏感字段）。
-系统设置导出快照随之变为 **80** 个键，三个 Secret Key 置空并登记进 `sensitiveOmitted`。契约见 [api/public-verify.md](./api/public-verify.md)「八、可选第三方验证」与 [api/admin-settings.md](./api/admin-settings.md)；第三方模式不改变 `POST /api/comments` 的 `verify_ticket` 契约。
+**数据库变更**：
+- 新增 `AdminLoginHistory` 表（管理员登录历史，面板「账号安全」页的数据源）：Node.js / Go 自迁移 `0009_admin_login_history`，Worker `0010_admin_login_history`。
+- `Comment` 新增 `is_pinned` / `is_featured` / `blogger_liked` 三列（置顶 / 精选 / 博主赞标记，默认 0）：Node.js / Go 自迁移 `0010_comment_lifecycle`，Worker `0011_comment_lifecycle`。
+其余改动只写进既有 `Settings` 表（首次保存自动出现），无需 SQL。字段与语义见 [data_table.md](./data_table.md)，评论生命周期与计数口径见 [comment_features.md](./comment_features.md)，通知与 Webhook 见 [notifications.md](./notifications.md)。
+
+```sql
+-- 管理员登录历史：created_at 为 Unix 毫秒整数；登录成功 / 失败 / 封禁都会写入
+CREATE TABLE IF NOT EXISTS "AdminLoginHistory" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "created_at" INTEGER NOT NULL,
+    "username" TEXT NOT NULL DEFAULT '',
+    "ip" TEXT NOT NULL DEFAULT '',
+    "user_agent" TEXT NOT NULL DEFAULT '',
+    "success" INTEGER NOT NULL DEFAULT 1,
+    "reason" TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_alh_created ON "AdminLoginHistory"("created_at");
+
+-- 评论生命周期与博主赞标记：旧库逐列执行，默认 0
+ALTER TABLE "Comment" ADD COLUMN "is_pinned" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Comment" ADD COLUMN "is_featured" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Comment" ADD COLUMN "blogger_liked" INTEGER NOT NULL DEFAULT 0;
+```
+
+- **升级**：Node.js / Go 替换代码并重启，自迁移 `0009_admin_login_history` 与 `0010_comment_lifecycle` 自动补表 / 补列；Worker 部署后首次请求触发 `0010_admin_login_history` 与 `0011_comment_lifecycle`，也可在 D1 控制台执行上方 SQL（同 `worker/schemas/comment.sql`）。
+- **兼容**：全部为纯新增表 / 列，旧库可继续使用；三个生命周期开关默认 `"false"`（fail-closed），未开启时公开列表不展示对应标记，已有评论数据不受影响。
+- **新增设置键（无需 SQL）**：
+  - 评论生命周期：`comment_pin_enabled`、`comment_featured_enabled`、`blogger_like_enabled`（默认均为 `"false"`，fail-closed）。
+  - 可配置限流与登录保护：`comment_cooldown_seconds`（`"60"`，`0` 关闭冷却）、`comment_list_rate_limit`（`"120"`）、`comment_list_rate_window_seconds`（`"60"`）、`comment_like_rate_limit`（`"30"`）、`comment_like_rate_window_seconds`（`"60"`）、`login_attempt_limit`（`"5"`）、`login_lockout_minutes`（`"30"`）、`login_attempt_window_minutes`（`"10"`）。
+  - 通知与 Webhook：`email_notify_new_comment`（`"true"`）、`email_notify_reply`（`"true"`）、`webhook_url`（`""`，空串关闭）、`webhook_type`（`"auto"`）、`webhook_events`（`"new_comment,pending_comment,verify_failed,mail_failed"`）。
+  - 第三方人机验证：`comment_verify_provider`（`"pow"`，取值 `pow` / `turnstile` / `hcaptcha` / `cap`）、`comment_verify_turnstile_site_key`、`comment_verify_turnstile_secret_key`、`comment_verify_hcaptcha_site_key`、`comment_verify_hcaptcha_secret_key`、`comment_verify_cap_instance_url`、`comment_verify_cap_site_key`、`comment_verify_cap_secret_key`、`comment_verify_cap_widget_url`（默认均为空串；三个 Secret Key 为敏感字段，导出时置空并登记进 `sensitiveOmitted`）。
+  - 旧库读不到按默认值处理；`VerifyRecord.difficulty` 在第三方模式记 NULL，其余字段口径不变。系统设置导出快照随之变为 **80** 个键；契约见 [api/public-verify.md](./api/public-verify.md)、[api/admin-settings.md](./api/admin-settings.md) 与 [notifications.md](./notifications.md)。
 
 ## `v1.8.6` 版本
 

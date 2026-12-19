@@ -42,6 +42,11 @@ export const DATABASE_CHANGES = [
 		summary:
 			'新增 CommentLike 表，用于评论点赞；另外新增点赞 / 排序 / 登录有效期等设置键（无需 SQL）。',
 	},
+	{
+		version: '1.9.0',
+		summary:
+			'新增 AdminLoginHistory 表，Comment 增加 is_pinned / is_featured / blogger_liked 列；并新增第三方验证、评论生命周期、可配置限流、登录保护与通知 / Webhook 设置键（无需 SQL）。',
+	},
 ];
 
 /**

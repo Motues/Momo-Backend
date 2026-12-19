@@ -1,6 +1,6 @@
 {
   "name": "momo-backend-nodejs",
-  "version": "1.8.6",
+  "version": "1.9.0",
   "description": "",
   "main": "app.js",
   "scripts": {

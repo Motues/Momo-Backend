@@ -11,7 +11,7 @@
 4. 确认后端 `allow_origin` 包含站点域名；生产环境使用 HTTPS。
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
 <div id="momo-comment"></div>
 <script>
   momo.init({

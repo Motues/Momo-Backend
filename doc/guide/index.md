@@ -33,7 +33,7 @@ docker compose up -d
 ```html
 <div id="momo-comment"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
 <script>
   momo.init({
     el: '#momo-comment',
@@ -43,7 +43,7 @@ docker compose up -d
 </script>
 ```
 
-CDN 版本已锁定为当前包版本 `1.8.6`。记得把博客域名加入后端的跨域白名单；完整选项、ESM 引入与样式定制见 [前端部署](./frontend.md)。
+CDN 版本已锁定为当前包版本 `1.9.0`。记得把博客域名加入后端的跨域白名单；完整选项、ESM 引入与样式定制见 [前端部署](./frontend.md)。
 
 ## 接下来看什么
 

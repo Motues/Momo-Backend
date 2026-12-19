@@ -7,6 +7,7 @@
 
 | Version | Database changes | Manual SQL required |
 | --- | --- | --- |
+| `v1.9.0` | Add `AdminLoginHistory` table; add `is_pinned` / `is_featured` / `blogger_liked` columns to `Comment` | No, self-migration adds the table / columns on all three backends |
 | `v1.8.6` | Add `CommentLike` table | No, self-migration adds the table on all three backends |
 | `v1.8.0` | Add `LinkSyncRequest` / `TrustedLink` / `DormantNotice` / `MailLog`; add `source` column to `TrustedLink` | No, self-migration adds tables / columns |
 | `v1.6.1` | Add `origin` column to `VerifyRecord` | No, self-migration adds the column |
@@ -16,11 +17,40 @@
 
 > "No manual SQL required" means startup self-migration on all three backends adds the changes; if self-migration fails or your database skipped it, run the SQL for that version manually.
 
-## Unreleased (Third-Party Human Verification)
+## `v1.9.0` Version
 
-**Database changes**: none — no new tables, columns, or manual SQL; reuses the `Settings` table. In third-party mode, `VerifyRecord.difficulty` is recorded as NULL and all other field semantics are unchanged.
-**New settings keys** (no SQL required): `comment_verify_provider` (default `"pow"`, values `pow` / `turnstile` / `hcaptcha` / `cap`), `comment_verify_turnstile_site_key`, `comment_verify_turnstile_secret_key`, `comment_verify_hcaptcha_site_key`, `comment_verify_hcaptcha_secret_key`, `comment_verify_cap_instance_url`, `comment_verify_cap_site_key`, `comment_verify_cap_secret_key`, and `comment_verify_cap_widget_url` (all default to an empty string; the three Secret Keys are sensitive fields).
-The system settings export snapshot therefore becomes **80** keys; the three Secret Keys are blanked and listed in `sensitiveOmitted`. Contract: [api/public-verify.md](./api/public-verify.md) "8. Optional Third-Party Verification" and [api/admin-settings.md](./api/admin-settings.md); third-party mode does not change the `POST /api/comments` `verify_ticket` contract.
+**Database changes**:
+- Add the `AdminLoginHistory` table (administrator login history, data source for the "Account Security" page): self-migration `0009_admin_login_history` on Node.js / Go and `0010_admin_login_history` on Worker.
+- Add `is_pinned` / `is_featured` / `blogger_liked` columns to `Comment` (pinned / featured / blogger-like flags, default 0): self-migration `0010_comment_lifecycle` on Node.js / Go and `0011_comment_lifecycle` on Worker.
+All other changes only write to the existing `Settings` table (appearing automatically on first save) with no SQL needed. See [data_table.md](./data_table.md) for fields and semantics, [comment_features.md](./comment_features.md) for lifecycle / count semantics, and [notifications.md](./notifications.md) for notifications / Webhooks.
+
+```sql
+-- Administrator login history: created_at is Unix milliseconds; success / failure / block attempts are all written
+CREATE TABLE IF NOT EXISTS "AdminLoginHistory" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "created_at" INTEGER NOT NULL,
+    "username" TEXT NOT NULL DEFAULT '',
+    "ip" TEXT NOT NULL DEFAULT '',
+    "user_agent" TEXT NOT NULL DEFAULT '',
+    "success" INTEGER NOT NULL DEFAULT 1,
+    "reason" TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_alh_created ON "AdminLoginHistory"("created_at");
+
+-- Comment lifecycle and blogger-like flags: run each column statement on existing databases; default 0
+ALTER TABLE "Comment" ADD COLUMN "is_pinned" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Comment" ADD COLUMN "is_featured" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Comment" ADD COLUMN "blogger_liked" INTEGER NOT NULL DEFAULT 0;
+```
+
+- **Upgrade**: replace the code and restart on Node.js / Go; self-migrations `0009_admin_login_history` and `0010_comment_lifecycle` add the table / columns automatically. On Worker, the first request after deployment triggers `0010_admin_login_history` and `0011_comment_lifecycle`, or run the SQL above in the D1 console (same content is in `worker/schemas/comment.sql`).
+- **Compatibility**: all changes are purely additive tables / columns, so existing databases keep working. The three lifecycle switches default to `"false"` (fail-closed); while off, the public list hides the corresponding markers and existing comment data is unaffected.
+- **New settings keys (no SQL required)**:
+  - Comment lifecycle: `comment_pin_enabled`, `comment_featured_enabled`, `blogger_like_enabled` (all default to `"false"`, fail-closed).
+  - Configurable rate limits and login protection: `comment_cooldown_seconds` (`"60"`, `0` disables the cooldown), `comment_list_rate_limit` (`"120"`), `comment_list_rate_window_seconds` (`"60"`), `comment_like_rate_limit` (`"30"`), `comment_like_rate_window_seconds` (`"60"`), `login_attempt_limit` (`"5"`), `login_lockout_minutes` (`"30"`), `login_attempt_window_minutes` (`"10"`).
+  - Notifications and Webhooks: `email_notify_new_comment` (`"true"`), `email_notify_reply` (`"true"`), `webhook_url` (`""`, empty disables), `webhook_type` (`"auto"`), `webhook_events` (`"new_comment,pending_comment,verify_failed,mail_failed"`).
+  - Third-party human verification: `comment_verify_provider` (`"pow"`, values `pow` / `turnstile` / `hcaptcha` / `cap`), `comment_verify_turnstile_site_key`, `comment_verify_turnstile_secret_key`, `comment_verify_hcaptcha_site_key`, `comment_verify_hcaptcha_secret_key`, `comment_verify_cap_instance_url`, `comment_verify_cap_site_key`, `comment_verify_cap_secret_key`, `comment_verify_cap_widget_url` (all default to an empty string; the three Secret Keys are sensitive fields and are blanked in exports while listed in `sensitiveOmitted`).
+  - Unset keys on old databases read as defaults; in third-party mode, `VerifyRecord.difficulty` is recorded as NULL and all other field semantics are unchanged. The system settings export snapshot therefore becomes **80** keys; contracts: [api/public-verify.md](./api/public-verify.md), [api/admin-settings.md](./api/admin-settings.md), and [notifications.md](./notifications.md).
 
 ## `v1.8.6` Version
 

@@ -33,7 +33,7 @@ Add a container to your blog page, load the CDN script and initialize the widget
 ```html
 <div id="momo-comment"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
 <script>
   momo.init({
     el: '#momo-comment',
@@ -44,7 +44,7 @@ Add a container to your blog page, load the CDN script and initialize the widget
 </script>
 ```
 
-The CDN version is pinned to the current package version `1.8.6`. Remember to add your blog's origin to the backend's CORS allowlist; for all options, ESM usage and style customization, see [Frontend Deployment](./frontend.md).
+The CDN version is pinned to the current package version `1.9.0`. Remember to add your blog's origin to the backend's CORS allowlist; for all options, ESM usage and style customization, see [Frontend Deployment](./frontend.md).
 
 ## What to Read Next
 

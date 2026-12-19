@@ -9,7 +9,7 @@ declare global {
 }
 
 const SCRIPT_ID = 'momo-comment-script';
-const SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js';
+const SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js';
 
 @Component({
   selector: 'momo-comments',

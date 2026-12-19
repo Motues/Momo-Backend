@@ -5,7 +5,7 @@
 ## 1. 定位
 
 - Svelte 5 编写的评论组件：列表、嵌套回复、点赞、排序、表情、Markdown 预览、无感人机验证。
-- 以 `@motues/momo-comment` 发布（`package.json` 当前版本 1.8.6），产物包含单个 IIFE 脚本（CDN 引入）与 ESM 入口（npm 引入）。
+- 以 `@motues/momo-comment` 发布（`package.json` 当前版本 1.9.0），产物包含单个 IIFE 脚本（CDN 引入）与 ESM 入口（npm 引入）。
 - 不绑定具体后端：所有请求都发往 `momo.init({ apiUrl })` 指向的地址，符合三端同一 HTTP 契约。
 - 浏览器入口 `src/main.ts` 仍暴露 `window.momo.init(...)`；另提供 ESM 入口 `src/index.ts`
   （`package.json` 的 `exports`）与轻量 Web Component 封装 `src/web-component.ts`。
