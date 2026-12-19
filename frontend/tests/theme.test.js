@@ -65,6 +65,13 @@ describe('主题样式 —— 无感验证配色（成功=博主徽章绿，失�
 		expect(css).toContain('#33da98');
 	});
 
+	it('置顶 / 精选 / 博主赞徽标沿用现有主题变量（深色主题自动跟随）', () => {
+		const item = read('../src/comment/CommentItem.svelte');
+		expect(item).toMatch(/\.comment-badge\s*\{[\s\S]*?background-color:\s*var\(--accent-soft\)/);
+		expect(item).toMatch(/\.comment-badge\s*\{[\s\S]*?color:\s*var\(--link-color\)/);
+		expect(item).toMatch(/\.comment-badge\s*\{[\s\S]*?border-radius:\s*var\(--momo-radius-xs\)/);
+	});
+
 	it('没有主题标记时跟随系统深色，且 data-theme="light" 能锁回浅色', () => {
 		const media = css.slice(css.indexOf('@media (prefers-color-scheme: dark)'));
 		expect(media).not.toBe('');
@@ -150,5 +157,20 @@ describe('主题样式 —— 表情面板（portal 到 body 后的文字颜色�
 		expect(picker).toMatch(/emoji-text-item[^"]*text-\[var\(--text-color\)\]/);
 		// 图片包里的兜底字符（没有 shortcode 的分支）
 		expect(picker).toMatch(/<span class="text-base leading-none text-\[var\(--text-color\)\]">/);
+	});
+});
+
+describe('主题样式 —— 第三方人机验证容器', () => {
+	const captcha = read('../src/verify/CaptchaVerify.svelte');
+
+	it('第三方 widget 容器限制 max-width 不撑破表单，并适配 776px 断点', () => {
+		expect(captcha).toContain('max-width: 100%');
+		expect(captcha).toContain('overflow: hidden');
+		expect(captcha).toContain('@media (max-width: 776px)');
+	});
+
+	it('不在组件里写死浅色/深色，而是交给主题变量与 widget theme 参数', () => {
+		expect(captcha).toContain('resolveCaptchaTheme');
+		expect(captcha).not.toMatch(/#[0-9a-fA-F]{3,6}/);
 	});
 });

@@ -24,6 +24,69 @@
 
 > 建议使用版本号锁定版本，避免版本更新导致冲突
 
+## 集成选项（SPA / ESM / Web Component）
+
+`momo.init` 支持 CSS 选择器或已存在的 DOM 元素，并返回实例：
+
+```js
+const instance = momo.init({
+  el: document.querySelector('#momo-comment'), // 或 '#momo-comment'
+  apiUrl: 'https://api-momo.motues.top',
+  slugId: 'blog/test',
+  title: 'Test',
+  lang: 'zh-cn',
+  reveal: true,
+  notify: 'native', // 'native'（默认 alert）| 'toast' | (message, kind) => void
+  hooks: {
+    content: (comment, contentHtml) => contentHtml, // 进入 DOMPurify 前改写正文 HTML
+    avatar: (comment, defaultAvatar) => defaultAvatar, // 返回自定义头像地址
+    className: (comment, depth) => '', // 追加到评论根节点的 class
+  },
+  onReady: ({ slugId }) => {},
+  onSubmitSuccess: ({ parentId, isReply, message, data, comment }) => {},
+  onError: ({ type, message, status }) => {},
+});
+
+// 切换文章（slug 变化会自动重置分页并重新加载；只改 title 不发请求）
+instance.update({ slugId: 'blog/new', title: 'New' });
+// 卸载组件（同一容器重复 init 也会先清理旧实例，不会重复挂载）
+instance.destroy();
+```
+
+- 容器上还会派发 DOM 事件：`momo:ready`、`momo:submit-success`、`momo:error`、`momo:destroy`，
+  事件 `detail` 与对应回调参数一致。
+- `notify: 'toast'` 会挂一个带 `aria-live="polite"` 的轻量提示区；自定义函数抛错会被吞掉，
+  不影响提交/加载流程。
+- 评论支持可分享锚点（`#comment-123`）：地址带该 hash 打开时会自动展开被折叠的深层回复、
+  按需加载后续分页，并高亮定位；日期后不再提供 `#` 分享按钮。
+- 折叠深层回复的按钮会显示剩余条数（如「展开剩余 2 条回复」）并维护 `aria-expanded`。
+- 评论对象可选布尔字段 `isPinned` / `isFeatured` / `bloggerLiked` 为 `true` 时，在作者行展示
+  对应徽标（沿用 `--accent-soft` / `--link-color` 等现有主题变量，深色自动跟随）；列表顺序以服务端为准，
+  移动端客户端拍平时置顶项优先。
+- 评论数查询：`window.momo.getCommentCount({ apiUrl, postSlug })`（ESM 默认对象与命名导出同样提供）
+  会请求 `GET /api/comments/count?post_slug=<slug>` 并返回 `Promise<number>`；参数缺失/为空、HTTP 非 200
+  或 `data.count` 不是数字时 reject。
+- 评论表单不再提供「接收回复邮件通知」复选框，也不再读写 `momo_comment_notify_reply` 或发送
+  `notify_reply` 字段（后端按该字段缺省值处理）。
+
+ESM / npm 入口：
+
+```js
+import momo, { init, defineMomoElement } from '@motues/momo-comment';
+
+momo.init({ el: '#momo-comment', apiUrl: 'https://api-momo.motues.top', slugId: 'blog/test' });
+
+// 可选 Web Component（不调用时也可继续用 momo.init）
+defineMomoElement();
+```
+
+```html
+<momo-comments api-url="https://api-momo.motues.top" slug-id="blog/test" lang="zh-cn"></momo-comments>
+```
+
+构建产物同时包含 IIFE（`dist/momo-comment.min.js`，保持 CDN 单文件用法）与 ESM
+（`dist/momo-comment.esm.js`）；`package.json` 的 `exports` 已指向对应入口。
+
 ## ⚠️ 版本与后端的配套要求（1.6.0 起为破坏性变更）
 
 1.6.0 起评论区组件使用**协议 v2** 的人机验证（第一层为 HashWX 工作量证明，第二层为 Instrumentation 环境质询），必须与同时升级的后端配套。注意**包版本与协议版本是两件事**：包版本是 1.6.0，协议版本号是 `v2`。
@@ -210,6 +273,12 @@ pnpm install
 ```bash
 pnpm build
 ```
+
+### 本地联调页
+
+仓库内的 `test/index.html`（被 `.gitignore` 忽略）直接加载 `../dist/momo-comment.min.js`，
+默认后端地址为 `http://localhost:3000`。执行 `pnpm build` 后用任意静态服务器打开该页面即可测试；
+记得在后台把该静态服务器的来源加入「访问控制 → 跨域设置」白名单。
 
 ## 样式效果
 

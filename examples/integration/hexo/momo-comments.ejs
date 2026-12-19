@@ -1,0 +1,14 @@
+<% const api = theme.momo?.api_url || 'https://api.example.com'; %>
+<section class="momo-comments-section">
+  <div id="momo-comment"></div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js"></script>
+<script>
+  momo.init({
+    el: '#momo-comment',
+    apiUrl: <%- JSON.stringify(api) %>,
+    slugId: <%- JSON.stringify(typeof slugId === 'string' ? slugId : page.path) %>,
+    title: <%- JSON.stringify(typeof title === 'string' ? title : page.title) %>,
+    lang: 'zh-cn'
+  });
+</script>

@@ -4,6 +4,15 @@
   "description": "Momo frontend comment component built using Svelte",
   "type": "module",
   "main": "./dist/momo-comment.min.js",
+  "module": "./dist/momo-comment.esm.js",
+  "exports": {
+    ".": {
+      "import": "./dist/momo-comment.esm.js",
+      "default": "./dist/momo-comment.min.js"
+    },
+    "./dist/momo-comment.min.js": "./dist/momo-comment.min.js",
+    "./package.json": "./package.json"
+  },
   "author": "Motues",
   "license": "MIT",
   "files": [
@@ -17,7 +26,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && vite build --mode esm",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

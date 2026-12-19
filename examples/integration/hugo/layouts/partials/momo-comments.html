@@ -1,0 +1,15 @@
+{{- $apiUrl := .Site.Params.momoApiUrl | default "https://api.example.com" -}}
+{{- $slug := .File.UniqueID | default .RelPermalink -}}
+<section class="momo-comments-section" data-post-slug="{{ $slug }}">
+  <div id="momo-comment"></div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js"></script>
+<script>
+  momo.init({
+    el: '#momo-comment',
+    apiUrl: {{ $apiUrl | jsonify }},
+    slugId: {{ $slug | jsonify }},
+    title: {{ .Title | jsonify }},
+    lang: 'zh-cn'
+  });
+</script>

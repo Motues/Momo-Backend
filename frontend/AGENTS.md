@@ -5,26 +5,31 @@
 ## 1. 定位
 
 - Svelte 5 编写的评论组件：列表、嵌套回复、点赞、排序、表情、Markdown 预览、无感人机验证。
-- 以 `@motues/momo-comment` 发布（`package.json` 当前版本 1.8.6），产物是单个 IIFE 脚本，通过 CDN 引入。
+- 以 `@motues/momo-comment` 发布（`package.json` 当前版本 1.8.6），产物包含单个 IIFE 脚本（CDN 引入）与 ESM 入口（npm 引入）。
 - 不绑定具体后端：所有请求都发往 `momo.init({ apiUrl })` 指向的地址，符合三端同一 HTTP 契约。
-- 浏览器入口 `src/main.ts` 只暴露 `window.momo.init(...)`，宿主页面不 import 这个包。
+- 浏览器入口 `src/main.ts` 仍暴露 `window.momo.init(...)`；另提供 ESM 入口 `src/index.ts`
+  （`package.json` 的 `exports`）与轻量 Web Component 封装 `src/web-component.ts`。
 
 ## 2. 目录地图
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/main.ts` | IIFE 入口：解析 `init` 选项、`mount(Comments, ...)`、挂 `window.momo` |
+| `src/main.ts` | IIFE 入口：挂 `window.momo`、导入样式并转出默认入口 |
+| `src/api.ts` | `init` 实现：选择器/DOM 元素解析、实例生命周期（`update`/`destroy`）、宿主回调与事件；`getCommentCount` 评论数查询 |
+| `src/index.ts` | ESM 入口：默认导出与 `init` / `getCommentCount` / `defineMomoElement` / 类型导出 |
+| `src/types.ts` | 公共选项、实例与渲染钩子类型 |
+| `src/web-component.ts` | `<momo-comments>` Web Component 封装（`defineMomoElement`） |
 | `src/comment/` | `Comments.svelte` 表单/列表/meta 解析；`CommentItem.svelte` 单条评论、递归回复、点赞、移动端拍平 |
 | `src/emoji/` | `EmojiPicker.svelte` 浮动面板（portal 到 body）；`owo.ts` 拉取/合并 owo.json 与缓存；`render.ts` 把 `:name:` 水合成内联小图 |
-| `src/verify/` | `SilentVerify.svelte` 挑战→解题→换票据；`hashwx*.ts` 工作量证明；`instrumentation.ts` DOM 环境质询；`sha256.ts` 同步摘要 |
+| `src/verify/` | `SilentVerify.svelte` 挑战→解题→换票据（PoW 或第三方人机验证）；`captcha.ts`/`CaptchaVerify.svelte` 懒加载 Turnstile/hCaptcha 并渲染 widget；`hashwx*.ts` 工作量证明；`instrumentation.ts` DOM 环境质询；`sha256.ts` 同步摘要 |
 | `src/i18n/` | `translation.ts` 精确查找 + `zh-cn` 回退；`key.ts` 键契约；`language/{zh-cn,en}.ts` |
-| `src/utils/` | `validate.ts` 表单校验、`markdown.ts`、`reveal.ts` 入场、`time.ts`、`avatar.ts`、`notify.ts` |
+| `src/utils/` | `validate.ts` 表单校验、`markdown.ts`、`reveal.ts` 入场、`time.ts`、`avatar.ts`、`notify.ts`、`commentAnchor.ts` |
 | `src/style/main.css` | 唯一全局样式：Tailwind 入口、`--momo-*` 设计令牌、暗色、reveal、表情图 |
-| `tests/` | vitest 用例（18 个 `*.test.js`）；`helpers.js` 提供评论对象、`matchMedia`、`jsonResponse` 与 alert 替身 |
+| `tests/` | vitest 用例（21 个 `*.test.js`）；`helpers.js` 提供评论对象、`matchMedia`、`jsonResponse` 与 alert 替身 |
 | `scripts/vendor-hashwx.js` | 由 `vendor/hashwx/hashwx.wasm` 生成内联 `src/verify/hashwxWasm.ts`（校验 SHA-256，生成物勿手改） |
 | `vendor/hashwx/` | 上游 wasm、commit 与 LGPL-3.0 许可证；`files` 字段会把 `vendor/` 一起发布 |
 | `test/index.html` | 手工联调页（被 `.gitignore` 忽略），加载 `../dist/momo-comment.min.js`，可切暗色 |
-| `dist/` | `pnpm build` 产物 `momo-comment.min.js`（被 `.gitignore` 忽略） |
+| `dist/` | `pnpm build` 产物 `momo-comment.min.js`（IIFE）与 `momo-comment.esm.js`（ESM），被 `.gitignore` 忽略 |
 
 ## 3. 常用命令
 
@@ -32,7 +37,7 @@
 
 ```bash
 pnpm install
-pnpm build        # vite build → dist/momo-comment.min.js（IIFE，CSS/Worker/wasm 全部内联）
+pnpm build        # vite build + vite build --mode esm → dist/momo-comment.min.js（IIFE）与 momo-comment.esm.js（ESM，CSS/Worker/wasm 全部内联）
 pnpm test         # vitest run，tests/**/*.test.js，happy-dom
 pnpm test:watch
 pnpm test:coverage
@@ -50,12 +55,14 @@ pnpm test:coverage
 <script>momo.init({ el: '#momo-comment', apiUrl: 'https://api.example.com', slugId: 'blog/x' });</script>
 ```
 
-`src/main.ts` 的选项：`el` / `apiUrl` / `slugId` 必填，`lang`、`title`、`reveal` 可选；`apiUrl` 不要带尾斜杠（代码直接拼 `${apiUrl}/api/...`）。
+`src/main.ts` 的选项：`el`（CSS 选择器或 DOM 元素） / `apiUrl` / `slugId` 必填，`lang`、`title`、`reveal`、`notify`、`hooks`、`onReady`、`onSubmitSuccess`、`onError` 可选；`apiUrl` 不要带尾斜杠（代码直接拼 `${apiUrl}/api/...`）。`init` 返回 `{ update({ slugId, title }), destroy() }`，同一容器重复初始化会先清理旧实例。
+
+公开查询方法：`window.momo.getCommentCount({ apiUrl, postSlug })`（ESM 默认对象/命名导出一致）→ `GET /api/comments/count?post_slug=<slug>`，返回 `Promise<number>`；参数非空校验失败、HTTP 非 200 或 `data.count` 非数字都会 reject。
 
 ## 4. 关键约定
 
 - **与 `../Momo/src/components/comment/**` 对齐**：类名、令牌、HTML 契约保持一致，样式才能整段复制。`CommentItem.svelte` 与 Momo 版只差 import 路径；`Comments.svelte` 额外有 `apiUrl` / `reveal` props、`momo_comment_user_info` 存储键和 reveal 初始化；`owo.ts`、`render.ts`、`hashwx*.ts`、`sha256.ts` 逐字节相同。同步改动时两边一起改。
-- **776px 断点**：移动端拍平、表情面板自动收起用 `matchMedia('(max-width: 776px)')`，三处必须同步改：`CommentItem.svelte`、`EmojiPicker.svelte`、`SilentVerify.svelte`。
+- **776px 断点**：移动端拍平、表情面板自动收起用 `matchMedia('(max-width: 776px)')`，第三方验证容器的响应式样式也用同断点；涉及处：`CommentItem.svelte`、`EmojiPicker.svelte`、`SilentVerify.svelte`、`CaptchaVerify.svelte`，改动时保持同步。
 - **入场动画**：模板写 `data-reveal="rise"`，**禁用 `data-aos`**；只有顶层评论带这个属性，回复跟随根评论一起浮出。脚本 `utils/reveal.ts` 只加 `.is-revealed`，样式挂在 `.comment-container.is-reveal-on` 闸门下；`reveal: false` 时不初始化观察器。
 - **设计令牌**：数值只在 `src/style/main.css`；模板用 `rounded-[var(--momo-radius-sm)]`（默认 6px）、`text-[var(--text-color-70)]` 等任意值引用。圆角/动画默认值挂在 `:where(:root)`，颜色在 `.comment-container` 上以 `var(--momo-*, 默认值)` 落地，宿主覆盖同名变量即可。
 - **多语言**：调用统一 `t('comments.xxx')`，`src/i18n/key.ts` 是键契约，`zh-cn` 是回退语言；新增文案要同步 `key.ts`、`zh-cn.ts`、`en.ts` 与测试键集快照。
@@ -67,6 +74,7 @@ pnpm test:coverage
 - **本地状态**：`momo_comment_user_info`（昵称/邮箱/网址）、`momo_comment_draft`（草稿）、`momo_comment_sort`（排序）、`momo_emoji_cache_v1:<source>`（表情缓存，7 天 TTL / 6 小时校验）；改键名等于丢掉访客已有状态。
 - **交互行为**：点赞先乐观更新、失败回滚；`likeCount` 只在 >0 时显示；排序按钮仅在 `comment_sort_switchable === 'true'` 且选项 ≥2 时出现；`VERIFY_REQUIRED` 时重置票据并重试验证，不清空输入。
 - **验证 UI**：仅当 `verify_enabled` 为真时渲染 `SilentVerify`；`verifyReady = !verifyEnabled || verifyTicket !== null`，未放行时主表单与回复按钮都禁用。
+- **第三方人机验证**：挑战 `data.provider` 为 `turnstile` / `hcaptcha` 时校验非空 `site_key` 与 `challenge_id`，懒加载官方 explicit 脚本（去重、失败可重试），按当前主题（`data-theme` 或 `prefers-color-scheme`）与语言渲染 widget；token 回调后提交 `{ post_slug, post_url, provider_token, challenge_id, elapsed_ms, hp }` 换票据，过期/错误立即清票据，卸载或重试时调用官方 `remove`。`provider` 缺省或为 `pow` 时仍走现有 PoW。
 - **管理员密钥**：`admin_comment_key_configured === 'true'` 且当前邮箱的 SHA-256（`toLowerCase().trim()`，`crypto.subtle`）命中 `admin_email_hashes` 时，主表单才显示 `admin-key` 输入框。
 - **表情加载**：只有 `emoji_enabled !== 'false'` 且来源列表非空才渲染按钮；先用 7 天本地缓存同步水合，正文出现 `:name:` 时在空闲时段预取，6 小时后 SWR 静默校验。
 - **链接安全**：评论带 `urlDormant === true` 时链接不直接跳转，只显示 `link-dormant-tip` 浮窗；文案 `comments.linkDormantTip`，配色沿用现有变量。
@@ -75,8 +83,8 @@ pnpm test:coverage
 
 - 公开契约以 `doc/api/public-comments.md`、`doc/comment_features.md`、`doc/emoji.md`、`doc/api/public-verify.md` 为准。列表 meta 的 `blogger_badge_*`、`placeholder_*`、`admin_comment_key_configured`、`admin_email_hashes`（旧 `admin_email_hash`）、`verify_enabled`/`verify_honeypot`/`verify_version`、`emoji_enabled`/`emoji_cdn_urls`（旧 `emoji_cdn_url`）、`comment_likes_enabled`/`comment_sort_*` 任一改名、改类型或改语义，都要三端 + doc + 本组件解析一起改。
 - 点赞与排序：`likeCount`/`liked` 只在 `comment_likes_enabled=true` 时下发；`hottest` 只在开启点赞时进入 `comment_sort_options`；回复始终按时间升序。前端把访客选择记在 `localStorage.momo_comment_sort`，记忆值不在新选项内时回落后端默认值。
-- 验证协议 v2：挑战在 `data.pow.{c,d,n,count}` + 可选 `instr`，提交 `prefix`/`sig`/`nonces` 换票据；`verify/instrumentation.ts` 的操作码与字体栈必须与 `nodejs/src/utils/verify/instrumentation.ts` 一致。后端列表下发 `verify_version: "2"`，返回 `PROTOCOL_OUTDATED` 时组件提示升级。包版本（1.8.x）与协议版本（v2）不是一回事。
-- 写接口：`POST /api/comments` 提交 `post_slug`/`author`/`email`/`url`/`content`/`parent_id`/`post_url`/`post_title`/`admin_key`/`verify_ticket`；点赞是 `POST /api/comments/:id/like`（幂等，返回最新 `likeCount`/`liked`）。字段增删同样要三端 + doc + 本组件联动。
+- 验证协议 v2：挑战在 `data.pow.{c,d,n,count}` + 可选 `instr`（`provider` 缺省/ `pow`），或第三方模式下在 `data.provider`/`site_key`/`challenge_id`；PoW 提交 `prefix`/`sig`/`nonces`，第三方提交 `provider_token`/`challenge_id` 换票据；`verify/instrumentation.ts` 的操作码与字体栈必须与 `nodejs/src/utils/verify/instrumentation.ts` 一致。后端列表下发 `verify_version: "2"`，返回 `PROTOCOL_OUTDATED` 时组件提示升级。包版本（1.8.x）与协议版本（v2）不是一回事。
+- 写接口：`POST /api/comments` 提交 `post_slug`/`author`/`email`/`url`/`content`/`parent_id`/`post_url`/`post_title`/`admin_key`/`verify_ticket`（不再发送 `notify_reply`）；点赞是 `POST /api/comments/:id/like`（幂等，返回最新 `likeCount`/`liked`）。字段增删同样要三端 + doc + 本组件联动。
 
 ## 6. 测试与验收
 
@@ -97,7 +105,7 @@ pnpm test:coverage
 - **表情面板 portal 到 `document.body`**：`.comment-container` 上的 `--text-color` 等变量不会继承，`EmojiPicker.svelte` 用 `THEME_VARS` 复制成内联样式；新增主题变量时要同步这个列表。
 - **i18n 只做精确 key 查找**：只注册 `zh-cn` / `en`，`en-US`、`ZH-CN`、`EN` 都会回退到中文；新增语言要改 `translation.ts` 的 `translations`，并同步 `key.ts` 与 `tests/i18n.test.js`。
 - **localStorage 键有 `momo_` 前缀**：Momo 站点的用户信息键是 `comment_user_info`，本包是 `momo_comment_user_info`；从 Momo 复制这段代码时不要连前缀一起改掉，否则老访客的昵称/邮箱不会回填。
-- **`notify()` 只是包了 try/catch 的 `alert`**：不是 toast，不要假设有可定制的 UI；提交成功/失败走 `notify`，删除确认走 `confirm`。
-- **`momo.init` 不返回实例**：重复调用会重复 `mount`；换文章或换 slug 要由宿主清空容器后重新初始化。
+- **`notify()` 默认仍是包了 try/catch 的 `alert`**；`momo.init({ notify })` 可切到 `'toast'` 或自定义函数，提交成功/失败、点赞失败都走它。
+- **`momo.init` 返回实例**：`update({ slugId, title })` 切换文章、`destroy()` 卸载；同一容器重复 `init` 会先清理旧实例，不会重复挂载。
 - **提交按钮条件**：昵称、邮箱、正文非空 + 正文长度合法 + `verifyReady`；主表单 `canSubmit` 与回复 `canSubmitReply` 是两份实现，改一处要同时改另一处和测试。
 - **没有 UI 组件库**：样式是手写 Tailwind（`@import "tailwindcss"` 自带 preflight）+ `main.css`；不要再叠加全局重置或组件库，避免污染宿主页面。

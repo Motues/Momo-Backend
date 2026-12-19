@@ -1,0 +1,26 @@
+---
+interface Props {
+  apiUrl: string;
+  slugId: string;
+  title?: string;
+  lang?: string;
+}
+const { apiUrl, slugId, title = '', lang = 'zh-cn' } = Astro.props;
+---
+<section class="momo-comments-section" data-post-slug={slugId}>
+  <div id="momo-comment"></div>
+</section>
+<script is:inline define:vars={{ apiUrl, slugId, title, lang }}>
+  (function () {
+    var ensure = function () {
+      if (!window.momo || window.__momoSmokeLoaded) return;
+      window.__momoSmokeLoaded = true;
+      window.momo.init({ el: '#momo-comment', apiUrl: apiUrl, slugId: slugId, title: title, lang: lang });
+    };
+    if (window.momo) return ensure();
+    var script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.8.6/dist/momo-comment.min.js';
+    script.onload = ensure;
+    document.head.appendChild(script);
+  })();
+</script>

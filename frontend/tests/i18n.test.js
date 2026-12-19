@@ -31,6 +31,7 @@ const CONTRACT_KEYS = [
 	'nameRequired',
 	'emailRequired',
 	'contentRequired',
+	'noContent',
 	'confirmDelete',
 	'delete',
 	'deleteSuccess',
@@ -54,6 +55,11 @@ const CONTRACT_KEYS = [
 	'list',
 	'showMoreReplies',
 	'collapseReplies',
+	'commentForm',
+	'commentList',
+	'pinned',
+	'featured',
+	'bloggerLiked',
 	'verifying',
 	'verifySuccess',
 	'verifyFailed',
@@ -61,6 +67,9 @@ const CONTRACT_KEYS = [
 	'verifyUnsupported',
 	'verifyBackendOutdated',
 	'verifyDomainBlocked',
+	'verifyCaptchaRequired',
+	'verifyLoadFailed',
+	'verifyExpired',
 	'adminKey',
 	'adminKeyPlaceholder',
 	'emoji',
@@ -167,9 +176,20 @@ describe('i18n —— 真实字典取值', () => {
 		expect(t('comments.contentTooLong', { any: 'thing' })).toBe(zhCN.comments.contentTooLong);
 	});
 
-	it('字典里确实没有任何 {占位符}，因此调用点不会漏参', () => {
-		for (const value of Object.values(zhCN.comments)) expect(value).not.toMatch(/\{\w+\}/);
-		for (const value of Object.values(en.comments)) expect(value).not.toMatch(/\{\w+\}/);
+	it('只有声明了占位符的键（展开剩余 N 条回复）含 {count}，其余字典值没有占位符', () => {
+		expect(zhCN.comments.showMoreReplies).toContain('{count}');
+		expect(en.comments.showMoreReplies).toContain('{count}');
+		for (const [key, value] of Object.entries(zhCN.comments)) {
+			if (key !== 'showMoreReplies') expect(value, key).not.toMatch(/\{\w+\}/);
+		}
+		for (const [key, value] of Object.entries(en.comments)) {
+			if (key !== 'showMoreReplies') expect(value, key).not.toMatch(/\{\w+\}/);
+		}
+	});
+
+	it('展开剩余回复文案会插值剩余条数', () => {
+		expect(i18nit('zh-cn')('comments.showMoreReplies', { count: 3 })).toBe('展开剩余 3 条回复');
+		expect(i18nit('en')('comments.showMoreReplies', { count: 3 })).toBe('Show 3 more replies');
 	});
 });
 
@@ -245,6 +265,24 @@ describe('i18n —— 新增评论功能键（校验 / 点赞 / 排序）', () =
 		expect(t('comments.sortLabel')).toBe('Sort');
 		expect(t('comments.invalidEmail')).toBe('Invalid email address');
 	});
+
+	it('置顶 / 精选 / 博主赞徽标文案（中英文）', () => {
+		expect(zhCN.comments.pinned).toBe('置顶');
+		expect(zhCN.comments.featured).toBe('精选');
+		expect(zhCN.comments.bloggerLiked).toBe('博主赞过');
+		expect(en.comments.pinned).toBe('Pinned');
+		expect(en.comments.featured).toBe('Featured');
+		expect(en.comments.bloggerLiked).toBe('Liked by blogger');
+	});
+
+	it('第三方人机验证文案（中英文）', () => {
+		expect(zhCN.comments.verifyCaptchaRequired).toBe('请完成人机验证');
+		expect(en.comments.verifyCaptchaRequired).toBe('Please complete human verification');
+		expect(zhCN.comments.verifyLoadFailed).toBe('加载验证组件失败');
+		expect(en.comments.verifyLoadFailed).toBe('Failed to load verification component');
+		expect(zhCN.comments.verifyExpired).toBe('验证已过期');
+		expect(en.comments.verifyExpired).toBe('Verification expired');
+	});
 });
 
 describe('i18n —— 缺失键的处理', () => {
@@ -272,12 +310,11 @@ describe('i18n —— 缺失键的处理', () => {
 		expect(warn).toHaveBeenCalledTimes(1);
 	});
 
-	it('注释里依赖的 comments.noContent 键当前并不存在（组件会打印 i18n 告警并走硬编码兜底）', () => {
-		// CommentItem.svelte:243 使用 t('comments.noContent') || '评论内容为空'
+	it('comments.noContent 键存在（CommentItem 内容为空时正常取到文案且不再告警）', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		expect(i18nit('zh-cn')('comments.noContent')).toBe('');
-		expect(i18nit('en')('comments.noContent')).toBe('');
-		expect(warn).toHaveBeenCalledTimes(2);
+		expect(i18nit('zh-cn')('comments.noContent')).toBe('评论内容为空');
+		expect(i18nit('en')('comments.noContent')).toBe('Comment content is empty');
+		expect(warn).not.toHaveBeenCalled();
 	});
 
 	it('缺失键返回 ""（而不是键名），调用点可继续用 || 兜底', () => {
