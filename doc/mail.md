@@ -25,6 +25,15 @@
 > 休眠链接提醒见 [`link_security.md`](./link_security.md) 第 2.7 节：链接进入休眠时提醒本人
 > 「仍在用 / 换新链接」，由公开评论列表的读取路径惰性触发（三端都没有定时任务）。
 
+## 1.1 事件开关、退订与失败重试
+
+- 事件级开关：`email_notify_new_comment` / `email_notify_reply`（默认 `"true"`，仅明确 `"false"` 关闭）分别控制新评论通知与回复通知；
+- 回复通知邮件尾部会附带退订链接（`GET /api/comments/unsubscribe?token=...`），已退订邮箱不再收到回复通知；API 调用方仍可提交 `notify_reply: false` 退订（自带评论组件已移除该复选框，不再发送 `notify_reply`）；
+- 底层发信失败除写 `MailLog` 外会进入失败重试队列（`mail_retry_queue`，最多 3 次，指数退避，由邮件列表等入口惰性触发）；
+- Webhook 等告警事件见 [notifications.md](./notifications.md)。
+
+---
+
 ## 2. 占位符
 
 **回复模板**（`reply_template`）：

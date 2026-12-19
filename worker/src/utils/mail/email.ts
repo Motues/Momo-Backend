@@ -1,9 +1,15 @@
 import nodemailer from 'nodemailer';
 import { Bindings } from '../../bindings';
-import { getSetting, isEmailEnabled } from '../settings/settings';
+import { getSetting, isEmailEnabled, setSetting } from '../settings/settings';
 import { getNotifyEmail } from '../settings/adminEmails';
 import { hydrateEmojiHtml } from './emailEmoji';
 import { MailType, writeMailLog } from './mailLog';
+import {
+  EMAIL_NOTIFY_NEW_COMMENT_KEY,
+  EMAIL_NOTIFY_REPLY_KEY,
+  isEmailEventEnabled,
+  sendWebhookEvent,
+} from './notificationConfig';
 
 function htmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -44,7 +50,83 @@ export async function isEmailServiceAvailable(env: Bindings): Promise<boolean> {
  *  - 发送成功 → 记一行 `sent`；
  *  - 发送抛错 → 记一行 `failed`（含截断后的错误信息）后**照旧把错误抛给调用方**。
  */
-async function smtpFetch(env: Bindings, options: { to: string, subject: string, html: string, type: MailType }) {
+const MAIL_RETRY_QUEUE_KEY = 'mail_retry_queue';
+const MAIL_RETRY_MAX_ATTEMPTS = 3;
+const MAIL_RETRY_BASE_DELAY_MS = 5 * 60 * 1000;
+
+interface QueuedMail {
+  type: MailType;
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  attempts: number;
+  nextAt: number;
+}
+
+async function readRetryQueue(env: Bindings): Promise<QueuedMail[]> {
+  try {
+    const parsed = JSON.parse((await getSetting(env, MAIL_RETRY_QUEUE_KEY)) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeRetryQueue(env: Bindings, queue: QueuedMail[]): Promise<void> {
+  await setSetting(env, MAIL_RETRY_QUEUE_KEY, JSON.stringify(queue.slice(-20)));
+}
+
+async function enqueueFailedMail(env: Bindings, options: { to: string; subject: string; html: string; type: MailType; from: string }) {
+  const queue = await readRetryQueue(env);
+  queue.push({
+    type: options.type,
+    from: options.from,
+    to: options.to,
+    subject: options.subject,
+    html: options.html,
+    attempts: 1,
+    nextAt: Date.now() + MAIL_RETRY_BASE_DELAY_MS,
+  });
+  await writeRetryQueue(env, queue);
+}
+
+export async function processMailRetryQueue(env: Bindings): Promise<void> {
+  const queue = await readRetryQueue(env);
+  if (queue.length === 0) return;
+  const config = await getSmtpConfig(env);
+  if (!config) return;
+  const remaining: QueuedMail[] = [];
+  const now = Date.now();
+  for (const item of queue) {
+    if (now < item.nextAt || item.attempts >= MAIL_RETRY_MAX_ATTEMPTS) continue;
+    try {
+      await smtpFetch(env, {
+        to: item.to,
+        subject: item.subject,
+        html: item.html,
+        type: item.type,
+        from: item.from,
+      }, { enqueueOnFailure: false });
+    } catch {
+      const attempts = item.attempts + 1;
+      if (attempts < MAIL_RETRY_MAX_ATTEMPTS) {
+        remaining.push({
+          ...item,
+          attempts,
+          nextAt: now + MAIL_RETRY_BASE_DELAY_MS * Math.pow(2, attempts - 1),
+        });
+      }
+    }
+  }
+  await writeRetryQueue(env, remaining);
+}
+
+async function smtpFetch(
+  env: Bindings,
+  options: { to: string, subject: string, html: string, type: MailType, from?: string },
+  sendOptions: { enqueueOnFailure?: boolean } = {}
+) {
   const config = await getSmtpConfig(env);
   if (!config) {
     console.log('SMTP not configured, skipping email');
@@ -89,6 +171,10 @@ async function smtpFetch(env: Bindings, options: { to: string, subject: string, 
       status: 'failed',
       error: err?.message ?? String(err),
     });
+    await sendWebhookEvent(env, 'mail_failed', '邮件发送失败', `类型：${options.type}\n收件人：${options.to}\n错误：${err?.message ?? String(err)}`);
+    if (sendOptions.enqueueOnFailure !== false) {
+      await enqueueFailedMail(env, { ...options, from: options.from || '' }).catch(() => undefined);
+    }
     console.error('Nodemailer Error:', err);
     throw new Error(`邮件发送失败: ${err.message}`);
   }
@@ -115,8 +201,14 @@ export async function sendCommentReplyNotification(
     parentCommentHtml?: string;
     /** 回复渲染后的 HTML（可选；缺省时回落为转义后的纯文本） */
     replyContentHtml?: string;
+    /** 回复通知退订链接（可选） */
+    unsubscribeUrl?: string;
   }
 ) {
+  if (!(await isEmailEventEnabled(env, EMAIL_NOTIFY_REPLY_KEY))) {
+    console.log('Email disabled by event switch, skipping reply notification');
+    return null;
+  }
   if (!(await isEmailEnabled(env))) {
     console.log("Email disabled by settings, skipping reply notification");
     return null;
@@ -188,10 +280,14 @@ export async function sendCommentReplyNotification(
 
   const siteName = await getSetting(env, "site_name") || 'Momo Blog';
 
+  const unsubscribeFooter = params.unsubscribeUrl
+    ? `<div style="background-color: #fafbfc; padding: 12px 30px 20px; text-align: center; border-top: 1px solid #eeeeee;"><p style="margin: 0; font-size: 12px; color: #999;">不想再收到回复通知？<a href="${htmlEscape(params.unsubscribeUrl)}" style="color: #007acc;">退订</a></p></div>`
+    : '';
+
   return await smtpFetch(env, {
     to: toEmail,
     subject: `您在 ${siteName} 上的评论有了新回复`,
-    html,
+    html: html + unsubscribeFooter,
     type: 'reply_notify',
   });
 }
@@ -214,6 +310,10 @@ export async function sendCommentNotification(
     commentContentHtml?: string;
   }
 ) {
+  if (!(await isEmailEventEnabled(env, EMAIL_NOTIFY_NEW_COMMENT_KEY))) {
+    console.log('Email disabled by event switch, skipping comment notification');
+    return null;
+  }
   if (!(await isEmailEnabled(env))) {
     console.log("Email disabled by settings, skipping admin notification");
     return null;

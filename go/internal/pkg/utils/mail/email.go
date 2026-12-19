@@ -138,7 +138,11 @@ func GetService() *EmailService {
 func (s *EmailService) SendCommentReplyNotification(
 	toEmail, toName, postTitle, parentComment, replyAuthor, replyContent, postUrl,
 	parentCommentHtml, replyContentHtml string,
+	unsubscribeURL ...string,
 ) error {
+	if !IsEmailEventEnabled(EmailNotifyReplyKey) {
+		return nil
+	}
 	if !s.IsAvailable() {
 		return fmt.Errorf("邮件服务未配置")
 	}
@@ -168,6 +172,12 @@ func (s *EmailService) SendCommentReplyNotification(
 			toName, replyAuthor, postTitle, postUrl, parentCommentHtml, replyContentHtml)
 	}
 
+	if len(unsubscribeURL) > 0 && strings.TrimSpace(unsubscribeURL[0]) != "" {
+		htmlContent += fmt.Sprintf(`
+		  <div style="background-color: #fafbfc; padding: 12px 30px 20px; text-align: center; border-top: 1px solid #eeeeee;">
+		    <p style="margin: 0; font-size: 12px; color: #999;">不想再收到回复通知？<a href="%s" style="color: #007acc;">退订</a></p>
+		  </div>`, html.EscapeString(unsubscribeURL[0]))
+	}
 	return s.SendRaw(
 		MailTypeReplyNotify, toEmail,
 		fmt.Sprintf("您在 %s 上的评论有了新回复", s.siteName), htmlContent)
@@ -210,6 +220,9 @@ func defaultReplyNotificationHTML(toName, replyAuthor, postTitle, postUrl, paren
 func (s *EmailService) SendCommentNotification(
 	postTitle, postUrl, commentAuthor, commentContent, commentContentHtml string,
 ) error {
+	if !IsEmailEventEnabled(EmailNotifyNewCommentKey) {
+		return nil
+	}
 	if !s.IsAvailable() {
 		return fmt.Errorf("邮件服务未配置")
 	}
@@ -443,6 +456,10 @@ func (s *EmailService) SendRaw(mailType, to, subject, htmlContent string) error 
 	if !settings.IsEmailEnabled() {
 		return fmt.Errorf("邮件通知已关闭")
 	}
+	return s.sendRawInternal(mailType, to, subject, htmlContent, true)
+}
+
+func (s *EmailService) sendRawInternal(mailType, to, subject, htmlContent string, enqueueOnFailure bool) error {
 
 	m := gomail.NewMessage()
 	m.SetHeader("From", m.FormatAddress(s.fromEmail, fmt.Sprintf("%s 评论通知", s.siteName)))
@@ -460,6 +477,10 @@ func (s *EmailService) SendRaw(mailType, to, subject, htmlContent string) error 
 	if err != nil {
 		// 日志绝不能改变既有的发送/失败语义：记完照旧把错误抛给调用方
 		RecordMailLog(mailType, to, subject, MailStatusFailed, err.Error())
+		go SendWebhookEvent("mail_failed", "邮件发送失败", fmt.Sprintf("类型：%s\n收件人：%s\n错误：%s", mailType, to, err.Error()))
+		if enqueueOnFailure {
+			go enqueueFailedMail(mailType, to, subject, htmlContent)
+		}
 		return err
 	}
 	RecordMailLog(mailType, to, subject, MailStatusSent, "")

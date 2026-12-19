@@ -22,6 +22,7 @@ import (
 
 // ListMails GET /admin/mails
 func (h *CommentHandler) ListMails(c *gin.Context) {
+	utils.ProcessMailRetryQueue()
 	pageStr := c.DefaultQuery("page", "1")
 	page, err := strconv.Atoi(pageStr)
 	if err != nil || page < 1 {

@@ -115,7 +115,7 @@ describe('MailManagement - 列表', () => {
 	});
 
 	it('加载失败时提示错误', async () => {
-		requestMock.get.mockRejectedValue(new Error('boom'));
+		requestMock.get.mockRejectedValue(new Error(''));
 		router = await createTestRouter('/mails');
 		wrapper = mount(MailManagement, {
 			global: { plugins: [router], stubs: { AdminLayout: AdminLayoutStub } },

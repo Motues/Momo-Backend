@@ -149,6 +149,23 @@ describe("GET /admin/comments/list — 按文章标识筛选", () => {
 });
 
 describe("GET /admin/comments/list — 点赞数", () => {
+  it("blogger_liked=1 的评论 likeCount 计入博主赞 +1", async () => {
+    const token = await loginToken();
+    const likedByBlogger = seedComment({
+      post_slug: "/posts/like-count-blogger",
+      status: "approved",
+      blogger_liked: 1,
+    });
+    seedComment({ post_slug: "/posts/like-count-blogger", status: "approved", blogger_liked: 0 });
+    const body = await json(
+      await api("/admin/comments/list?postSlug=/posts/like-count-blogger", { token })
+    );
+    const byId = new Map(body.data.comments.map((c: any) => [c.id, c]));
+    expect(byId.get(likedByBlogger).likeCount).toBe(1);
+    const other = body.data.comments.find((c: any) => c.id !== likedByBlogger);
+    expect(other.likeCount).toBe(0);
+  });
+
   it("对当页评论下发 likeCount（无点赞为 0；与点赞总开关无关）", async () => {
     const a = seedComment({ post_slug: "/posts/like-count", status: "approved" });
     const b = seedComment({ post_slug: "/posts/like-count", status: "approved" });
@@ -1165,6 +1182,34 @@ describe("PUT /admin/password", () => {
     expect(login.status).toBe(200);
     expect((await json(login)).needChangePassword).toBe(false);
 
+    const oldLogin = await api("/admin/login", {
+      method: "POST",
+      ip: uniqueIp(),
+      body: { name: "momo", password: "momo" },
+    });
+    expect(oldLogin.status).toBe(401);
+  });
+
+  it("仅修改用户名时保留原密码（历史短密码不会被 8 位规则误拒）", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/password", {
+      method: "PUT",
+      token,
+      body: {
+        old_name: "momo",
+        old_password: "momo",
+        new_name: "newadmin",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect((await api("/admin/comments/list", { token })).status).toBe(401);
+
+    const login = await api("/admin/login", {
+      method: "POST",
+      ip: uniqueIp(),
+      body: { name: "newadmin", password: "momo" },
+    });
+    expect(login.status).toBe(200);
     const oldLogin = await api("/admin/login", {
       method: "POST",
       ip: uniqueIp(),

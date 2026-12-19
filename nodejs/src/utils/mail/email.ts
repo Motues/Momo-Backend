@@ -1,8 +1,14 @@
 import * as nodemailer from 'nodemailer';
 import LogService from "../core/log";
-import { getSetting } from "../settings/settings";
+import { getSetting, setSetting } from "../settings/settings";
 import { getNotifyEmail } from "../settings/adminEmails";
 import { formatMailRecipients, logMail, type MailLogType } from "./mailLog";
+import {
+  EMAIL_NOTIFY_NEW_COMMENT_KEY,
+  EMAIL_NOTIFY_REPLY_KEY,
+  isEmailEventEnabled,
+  sendWebhookEvent,
+} from "./notificationConfig";
 
 function htmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -59,7 +65,84 @@ export interface EmailOptions {
  * **所有**邮件都从这里发出，因此外发邮件日志（面板「邮件管理」）也统一在这里记：
  * 成功记 `sent`、失败记 `failed` 并把错误照旧抛给调用方（记日志不改变发送语义）。
  */
-async function sendEmail(config: SmtpConfig, options: EmailOptions): Promise<nodemailer.SentMessageInfo> {
+const MAIL_RETRY_QUEUE_KEY = "mail_retry_queue";
+const MAIL_RETRY_MAX_ATTEMPTS = 3;
+const MAIL_RETRY_BASE_DELAY_MS = 5 * 60 * 1000;
+
+interface QueuedMail {
+  type: MailLogType;
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  attempts: number;
+  nextAt: number;
+}
+
+async function readRetryQueue(): Promise<QueuedMail[]> {
+  try {
+    const parsed = JSON.parse((await getSetting(MAIL_RETRY_QUEUE_KEY)) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeRetryQueue(queue: QueuedMail[]): Promise<void> {
+  await setSetting(MAIL_RETRY_QUEUE_KEY, JSON.stringify(queue.slice(-20)));
+}
+
+async function enqueueFailedMail(options: EmailOptions, error: unknown): Promise<void> {
+  const queue = await readRetryQueue();
+  queue.push({
+    type: options.type,
+    from: options.from,
+    to: String(options.to),
+    subject: options.subject,
+    html: options.html,
+    attempts: 1,
+    nextAt: Date.now() + MAIL_RETRY_BASE_DELAY_MS,
+  });
+  await writeRetryQueue(queue);
+}
+
+/** 重试失败邮件队列（最多 3 次，指数退避；由邮件列表等入口惰性触发） */
+export async function processMailRetryQueue(): Promise<void> {
+  const queue = await readRetryQueue();
+  if (queue.length === 0) return;
+  const config = await getSmtpConfig();
+  if (!config) return;
+  const remaining: QueuedMail[] = [];
+  const now = Date.now();
+  for (const item of queue) {
+    if (now < item.nextAt || item.attempts >= MAIL_RETRY_MAX_ATTEMPTS) continue;
+    try {
+      await sendEmail(config, {
+        from: item.from,
+        to: item.to,
+        subject: item.subject,
+        html: item.html,
+        type: item.type,
+      }, { enqueueOnFailure: false });
+    } catch {
+      const attempts = item.attempts + 1;
+      if (attempts < MAIL_RETRY_MAX_ATTEMPTS) {
+        remaining.push({
+          ...item,
+          attempts,
+          nextAt: now + MAIL_RETRY_BASE_DELAY_MS * Math.pow(2, attempts - 1),
+        });
+      }
+    }
+  }
+  await writeRetryQueue(remaining);
+}
+
+async function sendEmail(
+  config: SmtpConfig,
+  options: EmailOptions,
+  sendOptions: { enqueueOnFailure?: boolean } = {}
+): Promise<nodemailer.SentMessageInfo> {
   const transporter = nodemailer.createTransport({
     host: config.host,
     port: config.port,
@@ -82,6 +165,10 @@ async function sendEmail(config: SmtpConfig, options: EmailOptions): Promise<nod
     return info;
   } catch (error) {
     await logMail({ type: options.type, recipient, subject: options.subject, status: "failed", error });
+    if (sendOptions.enqueueOnFailure !== false) {
+      await enqueueFailedMail(options, error).catch(() => undefined);
+    }
+    void sendWebhookEvent("mail_failed", "邮件发送失败", `类型：${options.type}\n收件人：${recipient}\n错误：${String(error)}`);
     throw error;
   }
 }
@@ -139,6 +226,7 @@ export async function sendCommentReplyNotification({
   replyContent,
   replyContentHtml,
   postUrl,
+  unsubscribeUrl,
 }: {
   toEmail: string;
   toName: string;
@@ -153,7 +241,13 @@ export async function sendCommentReplyNotification({
   /** 回复渲染后的 HTML（原样放进 {{replyContentHtml}}） */
   replyContentHtml?: string;
   postUrl: string;
+  /** 回复通知退订链接（可选）；提供时追加在邮件底部 */
+  unsubscribeUrl?: string;
 }) {
+  if (!(await isEmailEventEnabled(EMAIL_NOTIFY_REPLY_KEY))) {
+    LogService.info('邮件发送跳过：回复通知事件开关已关闭');
+    return null;
+  }
   const config = await getSmtpConfig();
 
   if (!config) {
@@ -224,11 +318,19 @@ export async function sendCommentReplyNotification({
           </div>
         </div>`;
 
+    const unsubscribeFooter = unsubscribeUrl
+      ? `
+        <div style="background-color: #fafbfc; padding: 12px 30px 20px; text-align: center; border-top: 1px solid #eeeeee;">
+          <p style="margin: 0; font-size: 12px; color: #999;">
+            不想再收到回复通知？<a href="${htmlEscape(unsubscribeUrl)}" style="color: #007acc;">退订</a>
+          </p>
+        </div>`
+      : "";
     const info = await sendEmail(config, {
       from: await getSenderAddress(),
       to: toEmail,
       subject: `您在 ${await getSetting("site_name") || 'Momo Blog'} 上的评论有了新回复`,
-      html: htmlContent,
+      html: htmlContent + unsubscribeFooter,
       type: "reply_notify",
     });
 
@@ -255,6 +357,10 @@ export async function sendCommentNotification({
   /** 评论渲染后的 HTML（原样放进 {{commentContentHtml}}） */
   commentContentHtml?: string;
 }) {
+  if (!(await isEmailEventEnabled(EMAIL_NOTIFY_NEW_COMMENT_KEY))) {
+    LogService.info('邮件发送跳过：新评论通知事件开关已关闭');
+    return null;
+  }
   const config = await getSmtpConfig();
 
   if (!config) {

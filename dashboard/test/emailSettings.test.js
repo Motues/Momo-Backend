@@ -28,6 +28,11 @@ const DEFAULT_FORM = {
 	mail_log_retention_days: '30',
 	reply_template: '',
 	notification_template: '',
+	email_notify_new_comment: 'true',
+	email_notify_reply: 'true',
+	webhook_url: '',
+	webhook_type: 'auto',
+	webhook_events: 'new_comment,pending_comment,verify_failed,mail_failed',
 };
 
 let router;
@@ -149,6 +154,20 @@ describe('EmailSettings - 开关与选项', () => {
 		expect(wrapper.vm.form.verify_base_url).toBeUndefined();
 		expect(wrapper.find('input[placeholder="https://api.example.com"]').exists()).toBe(false);
 		expect(wrapper.text()).toContain('基本设置 → 评论审核');
+	});
+
+	it('通知事件与 Webhook 拆分为两个独立区块', async () => {
+		await mountSettings();
+		const notifications = wrapper.find('#setting-notifications');
+		const webhook = wrapper.find('#setting-webhook');
+		expect(notifications.exists()).toBe(true);
+		expect(webhook.exists()).toBe(true);
+		expect(notifications.text()).toContain('通知事件');
+		expect(notifications.text()).toContain('新评论通知邮件');
+		expect(notifications.text()).not.toContain('Webhook URL');
+		expect(webhook.text()).toContain('Webhook');
+		expect(webhook.find('[data-test="webhook-url"]').exists()).toBe(true);
+		expect(webhook.text()).not.toContain('新评论通知邮件');
 	});
 
 	it('SSL 下拉框可切换为 "false"', async () => {

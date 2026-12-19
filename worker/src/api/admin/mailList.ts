@@ -5,6 +5,7 @@ import {
 	isMailType,
 	mailLogCutoff,
 } from '../../utils/mail/mailLog';
+import { processMailRetryQueue } from '../../utils/mail/email';
 
 /**
  * `GET /admin/mails` —— 邮件发送日志列表（任务规范 §9）。
@@ -18,6 +19,7 @@ import {
  * 按 `created_at DESC, id DESC` 排序（并列时 id 倒序，保证稳定）。
  */
 export const listMails = async (c: Context<{ Bindings: Bindings }>) => {
+	await processMailRetryQueue(c.env).catch(() => undefined);
 	// 分页参数 clamp：page >= 1，1 <= pageSize <= 100
 	const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
 	const pageSize = Math.min(Math.max(1, parseInt(c.req.query('pageSize') || '20', 10) || 20), 100);

@@ -7,49 +7,78 @@
     <template v-else>
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
         <!-- 筛选栏 -->
-        <div class="px-5 py-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center gap-3">
+        <div class="px-4 sm:px-5 py-4 border-b border-gray-200 bg-gray-50/50 flex flex-col sm:flex-row sm:items-center gap-3">
           <div class="flex items-center gap-2 flex-1 flex-wrap">
-            <SelectMenu v-model="statusFilter" class="shrink-0" accent="blue" title="按发送状态筛选"
+            <SelectMenu v-model="statusFilter" class="shrink-0" accent="blue" :title="t('pages.mailManagement.statusFilterTitle')"
               :options="[
-                { label: '全部状态', value: 'all' },
-                { label: '发送成功', value: 'sent' },
-                { label: '发送失败', value: 'failed' },
+                { label: t('pages.mailManagement.statusAll'), value: 'all' },
+                { label: t('pages.mailManagement.statusSent'), value: 'sent' },
+                { label: t('pages.mailManagement.statusFailed'), value: 'failed' },
               ]"
               data-test="mail-status-filter" @change="applyFilters" />
-            <SelectMenu v-model="typeFilter" class="shrink-0" accent="blue" title="按邮件类型筛选"
+            <SelectMenu v-model="typeFilter" class="shrink-0" accent="blue" :title="t('pages.mailManagement.typeFilterTitle')"
               :options="typeOptions"
               data-test="mail-type-filter" @change="applyFilters" />
-            <div class="relative">
+            <div class="relative flex-1 sm:flex-none min-w-[160px]">
               <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
-              <input v-model="searchKeyword" type="text" placeholder="收件人或主题"
-                class="w-52 pl-8 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+              <input v-model="searchKeyword" type="text" :placeholder="t('pages.mailManagement.searchPlaceholder')"
+                class="w-full sm:w-52 pl-8 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                 data-test="mail-search" @keydown.enter="applyFilters" />
             </div>
             <button @click="applyFilters"
               class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-              查询
+              {{ t('pages.mailManagement.query') }}
             </button>
             <button v-if="hasFilters" @click="resetFilters"
               class="px-3 py-2 rounded-lg text-sm text-gray-500 hover:bg-gray-100 transition-colors">
-              重置
+              {{ t('pages.mailManagement.reset') }}
             </button>
           </div>
           <span class="text-xs text-gray-400 whitespace-nowrap">
-            {{ retentionDays > 0 ? `仅保留最近 ${retentionDays} 天` : '永久保留' }}
+            {{ retentionDays > 0 ? t('pages.mailManagement.retentionDays', { days: retentionDays }) : t('pages.mailManagement.retentionForever') }}
           </span>
         </div>
 
-        <!-- 记录表 -->
-        <div class="overflow-x-auto">
+        <!-- 移动端：卡片布局 -->
+        <div class="md:hidden divide-y divide-gray-100">
+          <div v-for="mail in mails" :key="`mail-card-${mail.id}`" data-test="mail-card" class="p-4 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm text-gray-700 truncate" :title="mail.subject">{{ mail.subject }}</p>
+                <p class="text-xs text-gray-500 truncate mt-0.5" :title="mail.recipient">{{ mail.recipient }}</p>
+              </div>
+              <span :class="['inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap shrink-0',
+                mail.status === 'sent'
+                  ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                  : 'bg-red-50 text-red-600 border-red-200']">
+                <i :class="['mr-1', mail.status === 'sent' ? 'fa-solid fa-check' : 'fa-solid fa-xmark']"></i>
+                {{ mail.status === 'sent' ? t('pages.mailManagement.statusSuccess') : t('pages.mailManagement.statusFailure') }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap">
+                {{ typeLabel(mail.type) }}
+              </span>
+              <span>{{ formatDateTime(mail.createdAt) }}</span>
+            </div>
+            <p v-if="mail.error" class="text-xs text-red-500 font-mono break-all">{{ mail.error }}</p>
+          </div>
+          <div v-if="mails.length === 0" class="px-5 py-8 text-center text-sm text-gray-400">
+            {{ hasFilters ? t('pages.mailManagement.noMatchingMails') : t('pages.mailManagement.emptyMails') }}
+          </div>
+        </div>
+
+        <!-- 记录表（桌面端） -->
+        <div class="hidden md:block overflow-x-auto">
           <table class="data-table w-full text-left">
             <thead>
               <tr class="border-b bg-gray-50 border-gray-200">
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">时间</th>
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">类型</th>
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">状态</th>
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">收件人</th>
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">主题</th>
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">错误信息</th>
+                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.mailManagement.colTime') }}</th>
+                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.mailManagement.colType') }}</th>
+                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.mailManagement.colStatus') }}</th>
+                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.mailManagement.colRecipient') }}</th>
+                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.mailManagement.colSubject') }}</th>
+                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.mailManagement.colError') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
@@ -68,7 +97,7 @@
                       : 'bg-red-50 text-red-600 border-red-200']"
                     :data-test="`mail-status-${mail.status}`">
                     <i :class="['mr-1', mail.status === 'sent' ? 'fa-solid fa-check' : 'fa-solid fa-xmark']"></i>
-                    {{ mail.status === 'sent' ? '成功' : '失败' }}
+                    {{ mail.status === 'sent' ? t('pages.mailManagement.statusSuccess') : t('pages.mailManagement.statusFailure') }}
                   </span>
                 </td>
                 <td class="px-4 py-3">
@@ -85,7 +114,7 @@
               </tr>
               <tr v-if="mails.length === 0">
                 <td colspan="6" class="px-5 py-8 text-center text-sm text-gray-400">
-                  {{ hasFilters ? '没有符合条件的邮件记录' : '暂无邮件记录' }}
+                  {{ hasFilters ? t('pages.mailManagement.noMatchingMails') : t('pages.mailManagement.emptyMails') }}
                 </td>
               </tr>
             </tbody>
@@ -93,17 +122,17 @@
         </div>
 
         <!-- 分页 -->
-        <div class="px-5 py-4 border-t flex items-center justify-between bg-gray-50 border-gray-200">
-          <span class="text-xs text-gray-500">共 {{ total }} 条 · {{ totalPages }} 页</span>
+        <div class="px-4 sm:px-5 py-4 border-t flex flex-wrap items-center justify-between gap-2 bg-gray-50 border-gray-200">
+          <span class="text-xs text-gray-500">{{ t('pages.mailManagement.totalSummary', { total, pages: totalPages }) }}</span>
           <div class="flex items-center space-x-1">
             <button @click="fetchMails(pagination.page - 1)" :disabled="pagination.page <= 1"
               class="px-3 py-1 text-xs font-medium rounded border disabled:opacity-40 transition-colors border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
-              上一页
+              {{ t('pages.mailManagement.prevPage') }}
             </button>
             <span class="px-4 text-xs font-bold text-gray-700">{{ pagination.page }}</span>
             <button @click="fetchMails(pagination.page + 1)" :disabled="pagination.page >= totalPages"
               class="px-3 py-1 text-xs font-medium rounded border disabled:opacity-40 transition-colors border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
-              下一页
+              {{ t('pages.mailManagement.nextPage') }}
             </button>
           </div>
         </div>
@@ -124,6 +153,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import request from '../utils/request';
 import toast from '../utils/toast';
+import { notifyError } from '../utils/apiError';
+import { t } from '../i18n';
 import AdminLayout from '../components/AdminLayout.vue';
 import SelectMenu from '../components/SelectMenu.vue';
 
@@ -140,13 +171,13 @@ const searchKeyword = ref('');
 
 /** 邮件类型（与后端 / doc/link_security.md 的枚举逐字对应） */
 const TYPE_OPTIONS = [
-  { label: '全部类型', value: 'all' },
-  { label: '邮箱验证', value: 'verify' },
-  { label: '链接同步确认', value: 'link_sync' },
-  { label: '休眠提醒', value: 'dormant_notice' },
-  { label: '新评论通知', value: 'comment_notify' },
-  { label: '回复通知', value: 'reply_notify' },
-  { label: '测试邮件', value: 'test' },
+  { label: t('pages.mailManagement.typeAll'), value: 'all' },
+  { label: t('pages.mailManagement.typeVerify'), value: 'verify' },
+  { label: t('pages.mailManagement.typeLinkSync'), value: 'link_sync' },
+  { label: t('pages.mailManagement.typeDormantNotice'), value: 'dormant_notice' },
+  { label: t('pages.mailManagement.typeCommentNotify'), value: 'comment_notify' },
+  { label: t('pages.mailManagement.typeReplyNotify'), value: 'reply_notify' },
+  { label: t('pages.mailManagement.typeTest'), value: 'test' },
 ];
 
 const typeOptions = TYPE_OPTIONS;
@@ -154,7 +185,7 @@ const TYPE_LABELS = Object.fromEntries(
   TYPE_OPTIONS.filter((option) => option.value !== 'all').map((option) => [option.value, option.label])
 );
 
-const typeLabel = (type) => TYPE_LABELS[type] || type || '未知';
+const typeLabel = (type) => TYPE_LABELS[type] || type || t('pages.mailManagement.unknownType');
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / (pagination.value.pageSize || 20))));
 const hasFilters = computed(
@@ -181,7 +212,7 @@ const fetchMails = async (page = 1) => {
       if (typeof res.data.retentionDays === 'number') retentionDays.value = res.data.retentionDays;
     }
   } catch (error) {
-    toast.error('加载邮件记录失败');
+    notifyError(error, t('pages.mailManagement.loadFailed'));
   } finally {
     loading.value = false;
   }
