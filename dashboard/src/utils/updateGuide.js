@@ -11,7 +11,7 @@ import { compareVersions, normalizeVersion } from './version';
  */
 
 export const UPDATE_DOC_URL =
-	'https://github.com/Motues/Momo-Backend/blob/main/doc/update.md';
+	'https://github.com/Motues/Momo-Backend/blob/main/doc/guide/operations/update.md';
 
 /** 按版本从旧到新排列，浮窗按时间顺序展示升级路径 */
 export const DATABASE_CHANGES = [

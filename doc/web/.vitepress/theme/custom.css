@@ -1,0 +1,52 @@
+/**
+ * 站点主题：沿用 Momo Backend 标志的蓝色到薄荷绿渐变。
+ */
+:root {
+  --vp-c-brand-1: #2563eb;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #3b82f6;
+  --vp-c-brand-soft: rgba(59, 130, 246, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(135deg, #3b82f6 10%, #22c55e 90%);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, #3b82f6 30%, #98ff98 70%);
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+:root.dark {
+  --vp-c-brand-1: #60a5fa;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #2563eb;
+  --vp-c-brand-soft: rgba(96, 165, 250, 0.16);
+}
+
+.VPFeature .title {
+  font-weight: 600;
+}
+
+.vp-doc img {
+  border-radius: 8px;
+}
+
+/*
+ * VitePress 的基础样式把所有 img 设为 display: block，导致同一段里的
+ * shields.io 徽章被竖向堆叠。段落内的图片应保持行内排列。
+ */
+.vp-doc p img {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.vp-doc .badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 1rem 0;
+}
+
+.vp-doc .badge-row img {
+  display: inline-block;
+  margin: 0;
+  border-radius: 0;
+}

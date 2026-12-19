@@ -1,63 +1,62 @@
-# 文档导航
+# 参考文档
 
-> `doc/` 是跨端契约的唯一事实来源。本文件是唯一入口：先按「要做什么」定位文档，再只读那一份。
-> 原则：一份文档只讲一个主题；口径变更必须同一提交内完成「文档 + 向量 + 三端实现与测试」。
+> 本页是文档站的参考文档索引，汇总 API、功能口径与数据/升级说明。快速开始、部署、更新、迁移等面向使用者的指南见 [用户指南](./guide/index.md)。
 
-## 快速查找
+## API 参考
 
-| 我要做什么 | 先读 | 再读 |
-| --- | --- | --- |
-| 查接口、请求 / 响应格式 | [api.md](api.md) | `api/` 下对应资源的那一份 |
-| 加字段、改表、查字段语义 | [data_table.md](data_table.md) | [changelog.md](changelog.md)（升级影响） |
-| 加 / 改设置键 | [api/admin-settings.md](api/admin-settings.md) | 根 `AGENTS.md`（Sync rules 的五处注册点） |
-| 改评论点赞 / 排序 / 登录有效期 | [comment_features.md](comment_features.md) | [api/public-comments.md](api/public-comments.md) |
-| 改链接安全、休眠链接 | [link_security.md](link_security.md) | [api/public-links.md](api/public-links.md) |
-| 改表情 / 头像来源 | [emoji.md](emoji.md) / [avatar.md](avatar.md) | — |
-| 改邮件正文 / 收件人 | [mail.md](mail.md) / [admin_emails.md](admin_emails.md) | — |
-| 改通知事件 / Webhook / 退订 / 重试 | [notifications.md](notifications.md) | — |
-| 升级已部署站点 | [update.md](update.md) | [changelog.md](changelog.md)、[update-script.md](update-script.md) |
-| 子路径部署管理面板 | [subpath-deploy.md](subpath-deploy.md) | — |
-| 接入 Hugo / Hexo / Astro / Next.js | [integrations.md](integrations.md) | `examples/integration/` |
-| 从 Twikoo / Valine / Waline / Artalk / WordPress / Disqus 迁移评论 | [comment-migration.md](comment-migration.md) | [api/admin-data.md](api/admin-data.md) |
-| 核对跨端固定值 | [vectors/README.md](vectors/README.md) | `vectors/*.json` |
-| 执行一次性迁移 SQL | [migrations/README.md](migrations/README.md) | 对应 `.sql` |
+- [API 索引与通用约定](./api.md)：响应格式、鉴权、状态码与接口总览
 
-## 契约（改接口、字段、默认值前必读）
+### 公开接口
 
-| 文档 | 内容 | 何时读 |
-| --- | --- | --- |
-| [api.md](api.md) | API 索引 + 通用约定（响应格式、鉴权、状态码） | 查任意接口前先看这里 |
-| [api/](api/) | 按资源拆分的接口正文（公开 4 份、管理 6 份，单份 ≤ 500 行） | 只读要改的那一份 |
-| [data_table.md](data_table.md) | 表结构、字段口径、迁移 id | 改库、加字段、查字段语义 |
-| [comment_features.md](comment_features.md) | 评论点赞 / 排序 / 登录有效期 / 面板深色模式 | 改这四个功能 |
-| [link_security.md](link_security.md) | 链接安全审查（休眠链接、历史链接批量更新） | 改链接相关逻辑 |
-| [emoji.md](emoji.md) | 表情多来源（OwO 格式，最多 5 个） | 改表情 |
-| [avatar.md](avatar.md) | 评论头像来源与开关 | 改头像 |
-| [admin_emails.md](admin_emails.md) | 多管理员邮箱与通知收件人 | 改权限 / 通知 |
-| [mail.md](mail.md) | 通知邮件的内容渲染（图片 / 表情 / 链接） | 改邮件正文 |
+- [健康检查](./api/health.md)：探活接口
+- [评论与点赞](./api/public-comments.md)：提交、列表、计数、点赞与回复通知退订
+- [邮箱与人机验证](./api/public-verify.md)：邮箱验证、无感验证 v2
+- [链接安全](./api/public-links.md)：链接同步确认、休眠提醒与自助更新
 
-## 数据与测试
+### 管理接口
 
-| 路径 | 内容 |
-| --- | --- |
-| [vectors/README.md](vectors/README.md) | 跨语言固定向量（emoji / avatar / admin-emails / link-security / origin / sanitize / spam / settings-export / stats / verify）的清单与复算方式 |
-| [vectors/](vectors/) | 向量文件本体：三端测试直接读取，改协议必须同步 |
-| [migrations/README.md](migrations/README.md) | 一次性迁移脚本说明（旧库升级用） |
+- [认证与会话](./api/admin-auth.md)：登录、修改凭据、会话与登出
+- [评论管理](./api/admin-comments.md)：审核、编辑、回复与列表
+- [数据导出与导入](./api/admin-data.md)：评论与系统设置的导出 / 导入
+- [统计与用户](./api/admin-insights.md)：统计概览、认证记录与用户列表
+- [维护](./api/admin-maintenance.md)：休眠链接确认、邮件管理与用户黑名单
+- [系统设置](./api/admin-settings.md)：设置读写、测试邮件、限流与通知配置
 
-## 运维与升级
+## 功能参考
 
 | 文档 | 内容 |
 | --- | --- |
-| [update.md](update.md) | 升级步骤：更新脚本、面板提示、Node.js / Go / Worker / Docker 各自要替换哪些文件 |
-| [changelog.md](changelog.md) | 各版本的数据库与设置键变化、需要手工执行的 SQL；与面板的更新提示同源 |
-| [update-script.md](update-script.md) | 一键更新脚本的使用与实现 |
-| [comment-migration.md](comment-migration.md) | 评论数据迁移：面板导入流程、来源、字段映射、去重、失败明细与限制 |
+| [comment_features.md](./comment_features.md) | 评论点赞、排序、登录有效期与面板深色模式 |
+| [link_security.md](./link_security.md) | 休眠链接、历史链接批量更新与提醒邮件 |
+| [emoji.md](./emoji.md) | 表情来源（OwO 格式，最多 5 个） |
+| [avatar.md](./avatar.md) | 评论头像来源与开关 |
+| [admin_emails.md](./admin_emails.md) | 多管理员邮箱与通知收件人 |
+| [mail.md](./mail.md) | 通知邮件正文渲染 |
+| [notifications.md](./notifications.md) | 通知事件、Webhook、退订与失败重试 |
+
+## 数据与升级
+
+| 文档 | 内容 |
+| --- | --- |
+| [data_table.md](./data_table.md) | 表结构、字段口径、索引与设置键 |
+| [changelog.md](./changelog.md) | 各版本数据库/设置键变化与需要手工执行的 SQL |
+| [migrations/README.md](https://github.com/Motues/Momo-Backend/blob/main/doc/migrations/README.md) | 一次性迁移脚本说明（旧库升级用） |
+| [vectors/README.md](https://github.com/Motues/Momo-Backend/blob/main/doc/vectors/README.md) | 跨语言固定向量清单与复算方式 |
+
+## 用户指南（`doc/guide/`）
+
+> 旧的用户指南已迁到 `doc/guide/`：需要部署、更新、子路径部署或迁移数据时，请从 [用户指南](./guide/index.md) 进入。
+
+- [升级指南](./guide/operations/update.md)
+- [一键更新脚本](./guide/operations/update-script.md)
+- [子路径部署管理面板](./guide/operations/subpath-deploy.md)
+- [接入示例与生态](./guide/operations/integrations.md)
+- [评论数据迁移](./guide/operations/comment-migration.md)
 
 ## 写作约定
 
-- 开头一句话说明范围；只写「读它才能知道的事」，不复述代码或 README 里已能看出的内容
-- 单份文档控制在约 500 行以内，超过就按主题 / 资源拆分，并在本索引登记「何时读」；
-  被代码按「第 N 节」引用的文档（如 `comment_features.md`）拆分前先评估引用成本
-- 口径变更必须同一提交内完成：文档 + 向量 + 三端实现与测试
-- 版本引起的库 / 设置键变化只登记到 `changelog.md`；`update.md` 只写升级步骤，不复制变更内容
-- 新增文档：先判断属于上面哪一类，再更新本索引的「快速查找」与分类表
+- 开头一句话说明范围；只写「读它才能知道的事」，不复述代码或 README 已有内容。
+- 单份文档控制在约 500 行以内，超过按主题拆分，并在本索引登记。
+- 口径变更同一提交完成：文档 + 向量 + 三端实现与测试。
+- 版本引起的数据库 / 设置键变化只登记到 [changelog.md](./changelog.md)；升级步骤写在 [更新指南](./guide/operations/update.md)。
+- 新增文档先判断分类并更新本索引。

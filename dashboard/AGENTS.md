@@ -60,7 +60,7 @@ pnpm test:coverage  # v8 覆盖率
 - 设置键：读取用 `GET /admin/settings?type=basic|email|security|account|emoji|link|avatar`；`PUT /admin/settings` 只提交本页负责的键，白名单外的键会返回 400。页面与分组不是一一对应：`SecuritySettings.vue` 与 `VerifySettings.vue` 共用 `security` 组，`BasicSettings.vue` 额外读 `security` 取管理员密钥，`LinkSecuritySettings.vue` 同时读 `link` 与 `basic`。
 - 面板里也有默认值副本（如 `BasicSettings.vue` 的排序 / 垃圾规则归一化、`VerifySettings.vue` 的难度 `1000000`、保留天数 `30`），必须与 `doc/api/admin-settings.md` 的默认值一致。
 - `GET /admin/settings` 只返回白名单键；`email_password` / `admin_comment_key` 等敏感键读取时始终返回空串（`admin_password` / `comment_verify_secret` 不在读取白名单里，根本不会出现），面板因此只能「留空表示不修改」。
-- `utils/updateGuide.js` 的 `DATABASE_CHANGES` 是跨版本数据库变更的唯一来源，必须与 `doc/changelog.md` 的「版本速查」一一对应；升级步骤文案与 `doc/update.md` 对应（`UPDATE_DOC_URL` 指向后者）。`/health` 的 `runtime` / `container` / `os` / `arch` 决定展示哪套步骤，缺字段时回退为手动选择。
+- `utils/updateGuide.js` 的 `DATABASE_CHANGES` 是跨版本数据库变更的唯一来源，必须与 `doc/changelog.md` 的「版本速查」一一对应；升级步骤文案与 `doc/guide/operations/update.md` 对应（`UPDATE_DOC_URL` 指向后者）。`/health` 的 `runtime` / `container` / `os` / `arch` 决定展示哪套步骤，缺字段时回退为手动选择。
 - `utils/mailTemplates.js` 复制了三端内置邮件模板与占位符渲染口径（以 `nodejs/src/utils/mail/email.ts` 为准），改模板要同步 `doc/mail.md` 与面板预览。
 - `utils/settingsCatalog.js` 的 `keys` 是后端设置键索引；新增设置区块时同时补视图里的 `id="setting-xxx"`、目录项和 `test/settingsSearch.test.js`。
 
@@ -88,7 +88,7 @@ pnpm test:coverage  # v8 覆盖率
 - `VersionBadge.vue` 挂载即自动检查（`autoCheck` 默认 true），结果缓存 6 小时在 `localStorage.momo_update_check`；测试里若不想发请求要传 `:auto-check="false"`。
 - 设置页 hash 定位依赖 `router/index.js` 的轮询（最多 40 × 50ms），因为部分区块由 `v-if` 异步渲染（头像来源、自定义模板、人机验证后三块）；删掉这些 `id` 会让搜索跳转落到页顶。
 - `SiteSettings.vue` 已删除，`test/toggleSwitch.test.js` 的源码扫描范围同步缩小。
-- 构建支持子路径：`DASHBOARD_BASE=/comments/ pnpm build`（默认根路径），路由自动使用 Vite 注入的 `BASE_URL`；部署示例见 `doc/subpath-deploy.md`。
+- 构建支持子路径：`DASHBOARD_BASE=/comments/ pnpm build`（默认根路径），路由自动使用 Vite 注入的 `BASE_URL`；部署示例见 `doc/guide/operations/subpath-deploy.md`。
 - 图表宽度在 happy-dom 中量不到，`useElementSize` 回退 480 × 260；不要在组件里假设真实布局尺寸。
 - `request.js` 超时固定 10s，网络/接口错误会统一 toast；页面里另起 `axios.create()` 会绕过 `apiUrl` 白名单校验、token 注入和 401 跳转。
 - 界面文案不要写死：已抽取到 `src/i18n/locales/zh-CN/` 的命名空间文件，用 `t()` 读取；默认语言为 `zh-CN`，新增语言需同步 `i18n/index.js` 注册与测试。跨端契约内容（默认邮件模板、升级步骤命令、转换来源内部字段等）保持原文，不当作可翻译 UI 文案。Webhook/通知开关在 `EmailSettings.vue`，限流/登录保护与 Turnstile/hCaptcha 在 `SecuritySettings.vue` / `VerifySettings.vue`，评论生命周期在 `BasicSettings.vue`，会话/登录历史在 `AccountSettings.vue`。

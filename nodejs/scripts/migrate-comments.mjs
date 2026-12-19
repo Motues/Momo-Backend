@@ -3,7 +3,7 @@
  * Momo 评论数据迁移 CLI（零第三方依赖，仅使用 Node 内置模块）。
  *
  * 支持来源：Twikoo / Valine / Waline / Artalk（JSON、JSONL）、WordPress WXR、Disqus XML。
- * 用法、字段映射与限制说明见 doc/comment-migration.md。
+ * 用法、字段映射与限制说明见 doc/guide/operations/comment-migration.md。
  */
 
 import fs from "node:fs/promises";

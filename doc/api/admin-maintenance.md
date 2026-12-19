@@ -1,184 +1,34 @@
 # 管理接口 · 维护
 
 > 分类：管理接口 / 维护 · 入口：[API 文档索引](../api.md)
-> 通用约定（响应格式、鉴权、状态码）见索引；改动接口时三端（Node / Go / Worker）必须同步。
+> 以下接口均需 `Authorization: Bearer <token>`；鉴权失败 401。
 
 ## 人工确认休眠链接安全 (POST `/admin/links/trust`)
 
-> 管理员在用户列表看过某条休眠链接后，可人工确认它安全：确认期内该链接不再被判为休眠。
-> 有效期 = 确认那一刻的 `link_dormant_days` 天，到期自动恢复休眠（读取时实时判断，无定时任务）。
-> 粒度是「邮箱 + 网址」——评论者换了新链接需要重新确认。
-> 详见 [link_security.md](../link_security.md) 第 2.4 / 2.6 节。
+> 管理员确认后，`link_dormant_days` 天内不再判休眠（到期实时恢复），粒度「邮箱 + 网址」，换新链接需重新确认；详见 [link_security.md](../link_security.md) 第 2.4 / 2.6 节。
 
-**请求体**：
-```json
-{
-  "email": "zhangsan@example.com",
-  "url": "https://zhangsan.example.com"
-}
-```
+**请求体**：`email`、`url`。`email` trim + 小写；`url` 过 `sanitizeUrl`（仅 http/https/mailto/相对路径），任一为空（含被拦网址）返回 `400 email and url are required`；幂等，重复确认只刷新 `expires_at`。
 
-> `email` 归一化为 `trim` + 小写，`url` 过 `sanitizeUrl`（只允许 http/https/mailto/相对路径）；
-> 任一为空（含 `javascript:` 这类被拦掉的网址）→ `400 email and url are required`。
-> 幂等：同一 `(email, url)` 重复确认只刷新 `expires_at`，不新增记录。
-
-**响应（成功）**：
-
-```json
-{
-  "code": 200,
-  "message": "Link trusted successfully",
-  "data": {
-    "email": "zhangsan@example.com",
-    "url": "https://zhangsan.example.com",
-    "expiresAt": "2026-11-17T00:00:00.000Z",
-    "days": 30
-  }
-}
-```
+**成功**：`200 Link trusted successfully`，`data: { email, url, expiresAt, days }`（`days` 为生效天数）。
 
 ## 撤销人工确认 (DELETE `/admin/links/trust`)
 
-`DELETE /admin/links/trust?email=zhangsan@example.com&url=https%3A%2F%2Fzhangsan.example.com`
-
-**响应（成功，确有记录）**：
-
-```json
-{
-  "code": 200,
-  "message": "Link trust revoked",
-  "data": { "email": "zhangsan@example.com", "url": "https://zhangsan.example.com", "revoked": true }
-}
-```
-
-**响应（本来就未确认，幂等）**：
-
-```json
-{
-  "code": 200,
-  "message": "Link is not trusted",
-  "data": { "email": "zhangsan@example.com", "url": "https://zhangsan.example.com", "revoked": false }
-}
-```
-
-> 缺少 `email` / `url` → `400 email and url are required`。
-> 两个端点都需要管理员 token；鉴权失败时的 401 文案沿用各端既有管理端中间件口径
-> （Node / Go 为 `Invalid token`，Worker 为 `Unauthorized` / `Token expired or invalid`）。
+**查询参数**：`email`、`url`（必需，缺少 `400 email and url are required`）。**成功**：有记录 `200 Link trust revoked`、`data: { email, url, revoked: true }`；未确认 `200 Link is not trusted`、`data: { email, url, revoked: false }`。
 
 ## 邮件管理 (GET `/admin/mails`)
 
-> 外发邮件日志：**只记真正尝试发送**的邮件（SMTP 未配置、`email_enabled = "false"`
-> 导致的跳过不记），成功与失败都留痕，失败带错误信息。
-> 保留天数由设置项 `mail_log_retention_days` 决定（默认 **30 天**，`0` = 永久保留，
-> 上限 3650），写入时顺手清理过期行。类型枚举与保留策略见
-> [mail.md](../mail.md) 第 6 节。
+> 外发邮件日志记录真正尝试发送的邮件（SMTP 未配置或 `email_enabled = "false"` 跳过不记），成功/失败均留痕；保留天数由 `mail_log_retention_days` 决定（默认 30 天，`0` 永久，上限 3650），写入时清理过期，见 [mail.md](../mail.md) 第 6 节。
 
-**查询参数**：
-- `page`：页码（可选，默认 1）
-- `pageSize`：每页条数（可选，默认 20，上限 100）
-- `status`：`all`（默认）/ `sent` / `failed`；无法识别的取值不筛选
-- `type`：`all`（默认）/ `verify` / `link_sync` / `dormant_notice` / `comment_notify` / `reply_notify` / `test`；无法识别的取值不筛选
-- `search`：对收件人或主题做不区分大小写的模糊匹配（可选）
+**查询参数**：`page`（默认 1）、`pageSize`（默认 20，上限 100）、`status`（`all`（默认）/ `sent` / `failed`）、`type`（`all`（默认）/ `verify` / `link_sync` / `dormant_notice` / `comment_notify` / `reply_notify` / `test`）、`search`（收件人或主题模糊匹配，不区分大小写）；未知取值不筛选。
 
-**响应（成功）**：
-
-```json
-{
-  "code": 200,
-  "message": "Mails fetched successfully",
-  "data": {
-    "list": [
-      {
-        "id": 12,
-        "type": "dormant_notice",
-        "recipient": "sleepy@example.com",
-        "subject": "您在 Momo Blog 的个人网站链接已进入休眠",
-        "status": "sent",
-        "error": "",
-        "createdAt": "2026-10-18T13:00:00.000Z"
-      }
-    ],
-    "total": 1,
-    "page": 1,
-    "pageSize": 20,
-    "retentionDays": 30
-  }
-}
-```
-
-> 按 `created_at DESC, id DESC` 排序；`error` 无值时空串；只返回保留期内的记录
-> （`retentionDays = 0` 表示永久保留，此时不设时间下限、返回全部历史）。
+**成功**：`200 Mails fetched successfully`，`data`：`list[]`（`id`、`type`、`recipient`、`subject`、`status`、`error`、`createdAt`）、`total`、`page`、`pageSize`、`retentionDays`；按 `created_at DESC, id DESC` 排序，`error` 无值为空串，仅返回保留期内记录（`retentionDays = 0` 返回全部）。
 
 ## 将用户加入黑名单 (POST `/admin/users/blacklist`)
 
-> 一键将用户加入黑名单：将用户的邮箱写入 `email_blacklist` 设置（不区分大小写），加入后该邮箱将无法提交评论。可在"安全设置"的邮箱黑名单中统一管理。
+> 写入 `email_blacklist`（不区分大小写），加入后无法提交评论。**请求体**：`{ "email": "spam@example.com" }`；缺少邮箱返回 `400 email is required`。
 
-**请求体**：
-```json
-{
-  "email": "spam@example.com"
-}
-```
-
-**响应（成功）**：
-```json
-{
-  "code": 200,
-  "message": "User added to blacklist",
-  "data": {
-    "email": "spam@example.com",
-    "blacklisted": true
-  }
-}
-```
-
-**响应（重复拉黑）**：
-```json
-{
-  "code": 200,
-  "message": "User is already in blacklist",
-  "data": {
-    "email": "spam@example.com",
-    "blacklisted": true
-  }
-}
-```
-
-**响应（失败）**：
-```json
-{
-  "code": 400,
-  "message": "email is required"
-}
-```
+**成功**：新增 `200 User added to blacklist`；重复 `200 User is already in blacklist`；`data: { email, blacklisted: true }`。
 
 ## 将用户移出黑名单 (DELETE `/admin/users/blacklist`)
 
-**查询参数**：
-- `email`：邮箱地址（必需）
-
-**响应（成功）**：
-`DELETE /admin/users/blacklist?email=spam@example.com`
-
-```json
-{
-  "code": 200,
-  "message": "User removed from blacklist",
-  "data": {
-    "email": "spam@example.com",
-    "blacklisted": false
-  }
-}
-```
-
-**响应（不在黑名单中）**：
-```json
-{
-  "code": 200,
-  "message": "User is not in blacklist",
-  "data": {
-    "email": "spam@example.com",
-    "blacklisted": false
-  }
-}
-```
+**查询参数**：`email`（必需，缺少 `400 email is required`）。**成功**：移出 `200 User removed from blacklist`；不在黑名单 `200 User is not in blacklist`；`data: { email, blacklisted: false }`。

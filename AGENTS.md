@@ -30,7 +30,10 @@ worker/    Hono + D1 + KV (MOMO_AUTH_KV): src/api, src/db/migrations, src/utils
 dashboard/ Vue 3.5 + Vue Router 5 + Tailwind 4 + Vite; no UI library, all components hand-built
 frontend/  Svelte 5 widget: src/comment, src/emoji, src/verify, src/i18n, src/utils,
            src/style/main.css (--momo-* tokens)
-doc/       contracts and fixtures; start at doc/README.md
+doc/       contracts, feature reference and fixtures; start at doc/README.md
+doc/guide/ user-facing Chinese guides: quick start, deployment and operations
+doc/en/    English guide and reference mirror
+doc/web/   VitePress docs site config/home/theme; builds doc/guide + doc reference markdown
 ```
 
 Each sub-repo has its own `AGENTS.md` (`nodejs/`、`go/`、`worker/`、`dashboard/`、`frontend/`)
@@ -138,11 +141,14 @@ secondary text, `data-reveal="rise"` (never `data-aos`) and the 776 px breakpoin
 
 ## Docs map
 
-`doc/README.md` is the categorized index (contracts / features / data & tests / ops). API docs are
+`doc/README.md` is the reference index (API / features / data & upgrades). API docs are
 `doc/api.md` (index + conventions) plus `doc/api/*.md` (one file per resource group) — read only the file
-you need. Upgrade steps live in `doc/update.md`; per-version database and settings changes (including the
-SQL to run by hand) live in `doc/changelog.md`. `doc/vectors/README.md` lists every fixture and how each
-backend recomputes it.
+you need. User-facing guides live in `doc/guide/` (English mirror in `doc/en/guide/`); upgrade steps live in
+`doc/guide/operations/update.md`; per-version database and settings changes (including the SQL to run by
+hand) live in `doc/changelog.md`. `doc/vectors/README.md` lists every fixture and how each backend
+recomputes it. `doc/web/` is the VitePress documentation site (see `doc/web/README.md`); it builds the
+Chinese and English guides and reference pages and is deployed to GitHub Pages by
+`.github/workflows/docs.yml`.
 
 ## Commits and releases
 

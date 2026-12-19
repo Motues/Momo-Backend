@@ -1,0 +1,188 @@
+# Changelog (Database and Settings)
+
+> Records each version's impact on the **database schema** and **settings keys**, and whether manual SQL is required when upgrading; versions that only change code and do not touch the database or settings keys are not listed.
+> Upgrade steps are in the [Upgrade Guide](./guide/operations/update.md); when adding a version, update the "Version Quick Reference" and `DATABASE_CHANGES` in `dashboard/src/utils/updateGuide.js` together.
+
+## Version Quick Reference
+
+| Version | Database changes | Manual SQL required |
+| --- | --- | --- |
+| `v1.8.6` | Add `CommentLike` table | No, self-migration adds the table on all three backends |
+| `v1.8.0` | Add `LinkSyncRequest` / `TrustedLink` / `DormantNotice` / `MailLog`; add `source` column to `TrustedLink` | No, self-migration adds tables / columns |
+| `v1.6.1` | Add `origin` column to `VerifyRecord` | No, self-migration adds the column |
+| `v1.6.0` | Add `VerifyRecord` table | No, self-migration adds the table |
+| `v1.4.0` | Add `EmailVerification` table; rename `Setting` table to `Settings` | Node.js must run the migration script |
+| `v1.3.0` | Add `Settings` table | No |
+
+> "No manual SQL required" means startup self-migration on all three backends adds the changes; if self-migration fails or your database skipped it, run the SQL for that version manually.
+
+## Unreleased (Third-Party Human Verification)
+
+**Database changes**: none — no new tables, columns, or manual SQL; reuses the `Settings` table. In third-party mode, `VerifyRecord.difficulty` is recorded as NULL and all other field semantics are unchanged.
+**New settings keys** (no SQL required): `comment_verify_provider` (default `"pow"`, values `pow` / `turnstile` / `hcaptcha` / `cap`), `comment_verify_turnstile_site_key`, `comment_verify_turnstile_secret_key`, `comment_verify_hcaptcha_site_key`, `comment_verify_hcaptcha_secret_key`, `comment_verify_cap_instance_url`, `comment_verify_cap_site_key`, `comment_verify_cap_secret_key`, and `comment_verify_cap_widget_url` (all default to an empty string; the three Secret Keys are sensitive fields).
+The system settings export snapshot therefore becomes **80** keys; the three Secret Keys are blanked and listed in `sensitiveOmitted`. Contract: [api/public-verify.md](./api/public-verify.md) "8. Optional Third-Party Verification" and [api/admin-settings.md](./api/admin-settings.md); third-party mode does not change the `POST /api/comments` `verify_ticket` contract.
+
+## `v1.8.6` Version
+
+**Database changes**: add the `CommentLike` table (comment likes); all other changes only write to the existing `Settings` table (appearing automatically on first save), with no SQL needed. See [data_table.md](./data_table.md) for fields and semantics, and [comment_features.md](./comment_features.md) for like / sort semantics.
+
+```sql
+-- Comment likes: identity is sha256(raw client IP); no plaintext IP is stored; one row per visitor per comment
+CREATE TABLE IF NOT EXISTS "CommentLike" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "comment_id" INTEGER NOT NULL,
+    "visitor_hash" TEXT NOT NULL,   -- sha256_hex(raw client IP)
+    "created_at" INTEGER NOT NULL   -- Unix milliseconds (same unit as Comment.pub_date)
+);
+-- The unique index also enforces idempotent likes (INSERT OR IGNORE / ON CONFLICT DO NOTHING)
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cl_comment_visitor ON "CommentLike"("comment_id", "visitor_hash");
+CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
+```
+
+- **Upgrade**: replace the code and restart on Node.js / Go; self-migration `0008_comment_like` adds the table automatically. On Worker, the first request after deployment triggers `0009_comment_like`, or run the SQL above in the D1 console (same content is in `worker/schemas/comment.sql`).
+- **Compatibility**: purely additive table; `comment_likes_enabled` defaults to `"false"`, and no rows are written while likes are off. A missing table only affects the like endpoints and `likeCount` / `liked`; browsing, posting, and moderating comments are unaffected.
+- **New settings keys (no SQL required)**: `comment_likes_enabled` (default `"false"`, fail-closed), `comment_sort_order` (default `"oldest"`, `hottest` added in this version), `comment_sort_switchable` (default `"true"`, fail-open), `comment_sort_options` (default `"newest,oldest"`), `admin_token_ttl_minutes` (default `"60"`, panel-adjustable 1–43200). Unset keys on old databases read as defaults, so upgrading neither enables likes nor changes the default sort order; the export snapshot becomes **55** keys.
+
+## `v1.8.0` Version
+
+**Database changes**: add four tables `LinkSyncRequest` / `TrustedLink` / `DormantNotice` / `MailLog` and add the `source` column to `TrustedLink`. See [data_table.md](./data_table.md) for fields and semantics, and [link_security.md](./link_security.md) for link security semantics.
+
+```sql
+-- Bulk historical-link update: email is the identity after normalization (trim + lowercase)
+CREATE TABLE IF NOT EXISTS LinkSyncRequest (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    new_url TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,              -- ISO 8601 UTC, 24 hours
+    confirmed INTEGER NOT NULL DEFAULT 0,  -- 0/1, single use
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lsr_email ON LinkSyncRequest(email);
+CREATE INDEX IF NOT EXISTS idx_lsr_token ON LinkSyncRequest(token);
+
+-- Manual approval for a dormant link (valid for link_dormant_days days from confirmation)
+CREATE TABLE IF NOT EXISTS TrustedLink (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    url TEXT NOT NULL,                     -- Passes sanitizeUrl; matches only when exactly equal to the comment url
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'admin'   -- admin = confirmed by an administrator; self = confirmed by the owner from the reminder page
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tl_email_url ON TrustedLink(email, url);
+CREATE INDEX IF NOT EXISTS idx_tl_email ON TrustedLink(email);
+
+-- Reminder state machine: only one row per (email, url); repeated reminders refresh the token and increment notify_count
+CREATE TABLE IF NOT EXISTS DormantNotice (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    url TEXT NOT NULL,
+    last_comment_at INTEGER NOT NULL,      -- Anchor: millisecond timestamp of the email's last comment
+    token TEXT NOT NULL UNIQUE,            -- Reminder page token; invalidated after confirmation or link update
+    expires_at TEXT NOT NULL,
+    notified_at TEXT NOT NULL,
+    notify_count INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_dn_email_url ON DormantNotice(email, url);
+CREATE INDEX IF NOT EXISTS idx_dn_token ON DormantNotice(token);
+CREATE INDEX IF NOT EXISTS idx_dn_email ON DormantNotice(email);
+
+-- Outgoing mail log: records only real send attempts, kept for 30 days by default
+CREATE TABLE IF NOT EXISTS MailLog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL,                    -- verify / link_sync / dormant_notice / comment_notify / reply_notify / test
+    recipient TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    status TEXT NOT NULL,                  -- sent / failed
+    error TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ml_created ON MailLog(created_at);
+CREATE INDEX IF NOT EXISTS idx_ml_status ON MailLog(status);
+```
+
+- **Upgrade**: replace the code and restart on Node.js / Go; self-migration adds tables / columns automatically. On Worker, the first request after deployment triggers self-migration, or paste the SQL above into the D1 console (same content is in `worker/schemas/comment.sql`).
+- **Column for old databases**: if the database already has a `TrustedLink` table created during 1.8.0 development (without the `source` column), run `ALTER TABLE TrustedLink ADD COLUMN source TEXT NOT NULL DEFAULT 'admin';`.
+- **Compatibility**: all changes are purely additive; skipping the upgrade does not break anything. A missing `MailLog` only means the "Mail Management" panel has no data; a missing `DormantNotice` only means dormant reminder emails are not sent, while dormancy detection itself is unchanged.
+- **New settings keys (no SQL required)**: `link_dormant_notice_enabled` (default `"false"`, sends a reminder email when a link enters dormancy; at runtime it also requires `link_security_enabled="true"`, a non-empty `verify_base_url`, and working SMTP — it no longer depends on `email_verify_enabled`) and `mail_log_retention_days` (default `"30"`, `0` = permanent, max 3650). Unset keys on old databases read as defaults, so upgrading neither suddenly sends reminders to historical commenters nor changes log retention compared with older versions.
+
+## `v1.6.1` Version
+
+**Database changes**: add the `origin` column to `VerifyRecord` (a source-domain binding record and the data source for the "Origin Domain" column on the admin panel "Verification Records" page); all other changes only write to the existing `Settings` table, with no SQL needed.
+
+```sql
+-- Source-domain binding: records which domain this verification (including rejected requests) came from
+-- New databases get this column from the schema DDL; existing databases only need the statement below
+ALTER TABLE "VerifyRecord" ADD COLUMN "origin" TEXT;
+```
+
+- **Upgrade**: replace the code and restart on Node.js / Go; self-migration `0002_verify_record_origin` adds the column automatically (new databases already get the column from the schema DDL, and the migration is skipped as already applied). On Worker, self-migration adds the column after deployment, or run the SQL above manually in the D1 console.
+- **Notes**: the column records the source domain (requests rejected by domain validation are also recorded) and, like IP, is subject to the `comment_verify_retention_days` retention period.
+
+## `v1.6.0` Version
+
+**Database changes**: add the `VerifyRecord` table (invisible verification records, also the data source for the admin panel "Verification Records" page); all other human-verification changes only write to the existing `Settings` table, with no SQL needed.
+
+```sql
+-- Verification records: at most three per verification (challenge / pass / fail), joined by challenge_id
+CREATE TABLE IF NOT EXISTS VerifyRecord (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,   -- Event time, Unix milliseconds
+    event TEXT NOT NULL,           -- challenge issued / pass / fail
+    reason TEXT,                   -- Failure reason, NULL otherwise
+    elapsed_ms INTEGER,            -- Solve duration reported by the client
+    difficulty INTEGER,            -- Effective total expected hash work
+    challenge_id TEXT,             -- Challenge cid, joins events from one verification
+    post_slug TEXT,
+    ip_address TEXT,
+    country TEXT,                  -- Only populated on Cloudflare Worker deployments
+    network TEXT,                  -- Only populated on Cloudflare Worker deployments
+    asn INTEGER                    -- Only populated on Cloudflare Worker deployments
+);
+CREATE INDEX IF NOT EXISTS idx_vr_created ON VerifyRecord(created_at);
+CREATE INDEX IF NOT EXISTS idx_vr_event ON VerifyRecord(event);
+CREATE INDEX IF NOT EXISTS idx_vr_cid ON VerifyRecord(challenge_id);
+```
+
+- **Upgrade**: replace the code and restart on Node.js / Go; table creation runs as `CREATE TABLE IF NOT EXISTS` at startup. On Worker, self-migration `0002_verify_record_table` adds the table, or run the SQL above manually in the D1 console.
+- **Compatibility**: legacy `comment_verify_difficulty` values are migrated automatically on read (≤26 is treated as the v1 leading-zero-bits count and converted as `2^value`, capped at 2^20), with no manual configuration change needed. Package version 1.6.0 and protocol version v2 are independent; verification now has two layers (HashWX + Instrumentation, with the second layer off by default).
+- **Notes**: the table records visitor IP (visible only in the admin panel), is kept for **30** days by default, and expired records are cleaned up automatically by all three backends; under "System Settings → Security Settings → Human Verification" you can adjust the retention days (`0` = permanent) or disable challenge-issuance logging. No records are produced while `comment_verify_enabled` is off.
+
+## `v1.4.0` Version
+
+**Node.js refactor**: migrated from Koa + Prisma to Hono + Drizzle ORM; the former Prisma model `Setting` (table `Setting`) is renamed to table `Settings`, so run the following command before upgrading:
+
+```bash
+node scripts/migrate-settings-table.js
+```
+
+**Added email verification**: add the `EmailVerification` table:
+
+```sql
+CREATE TABLE IF NOT EXISTS EmailVerification (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    verified INTEGER NOT NULL DEFAULT 0,
+    post_slug TEXT,
+    post_title TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    verified_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ev_email ON EmailVerification(email);
+CREATE INDEX IF NOT EXISTS idx_ev_token ON EmailVerification(token);
+```
+
+## `v1.3.0` Version
+
+Add the `Settings` table:
+
+```sql
+CREATE TABLE IF NOT EXISTS Settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+```
