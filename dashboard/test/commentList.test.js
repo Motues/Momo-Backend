@@ -10,6 +10,7 @@ const ModalStub = defineComponent({
 	props: {
 		visible: { type: Boolean, default: false },
 		comment: { type: Object, default: () => ({}) },
+		features: { type: Object, default: () => ({}) },
 	},
 	emits: ['close', 'update', 'delete', 'edit', 'view-user'],
 	template: '<div class="modal-stub" />',
@@ -382,6 +383,16 @@ describe('CommentList - 点赞数列', () => {
 	it('移动端卡片同样展示点赞数', () => {
 		const wrapper = mountList({ data: [makeComment({ likeCount: 3 })] });
 		expect(wrapper.get('[data-test="comment-like-count-mobile"]').text()).toContain('3');
+	});
+
+	it('关闭点赞功能时隐藏桌面点赞列与移动端点赞数', () => {
+		const wrapper = mountList({
+			data: [makeComment({ likeCount: 5 })],
+			features: { commentLikesEnabled: false },
+		});
+		expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain('点赞数');
+		expect(wrapper.find('[data-test="comment-like-count"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="comment-like-count-mobile"]').exists()).toBe(false);
 	});
 });
 

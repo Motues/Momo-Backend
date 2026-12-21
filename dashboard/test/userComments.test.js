@@ -18,10 +18,19 @@ import { createTestRouter, AdminLayoutStub } from './support/harness.js';
 
 const ModalStub = defineComponent({
 	name: 'CommentDetailModal',
-	props: { visible: { type: Boolean, default: false }, comment: { type: Object, default: () => ({}) } },
+	props: {
+		visible: { type: Boolean, default: false },
+		comment: { type: Object, default: () => ({}) },
+		features: { type: Object, default: () => ({}) },
+	},
 	emits: ['close', 'update', 'delete', 'edit', 'view-user'],
 	template: '<div />',
 });
+
+const FEATURES_ON = {
+	email_verify_enabled: 'true',
+	link_security_enabled: 'true',
+};
 
 const makeComment = (overrides = {}) => ({
 	id: 1,
@@ -50,8 +59,11 @@ const makeUser = (overrides = {}) => ({
 	...overrides,
 });
 
-const mountPage = async ({ users = [makeUser()], comments = [makeComment()] } = {}) => {
+const mountPage = async ({ users = [makeUser()], comments = [makeComment()], settings = FEATURES_ON } = {}) => {
 	requestMock.get.mockImplementation((url) => {
+		if (url === '/admin/settings') {
+			return Promise.resolve({ code: 200, data: settings });
+		}
 		if (url === '/admin/stats/users') {
 			return Promise.resolve({ code: 200, data: { users, pagination: { page: 1, limit: 20, totalPage: 1 } } });
 		}
@@ -70,6 +82,7 @@ const mountPage = async ({ users = [makeUser()], comments = [makeComment()] } = 
 	const wrapper = mount(UserComments, {
 		global: { plugins: [router], stubs: { AdminLayout: AdminLayoutStub, CommentDetailModal: ModalStub } },
 	});
+	await flushPromises();
 	await flushPromises();
 	return wrapper;
 };
@@ -110,6 +123,20 @@ describe('UserComments - 用户概要卡片', () => {
 	it('已拉黑用户展示拉黑徽章', async () => {
 		const wrapper = await mountPage({ users: [makeUser({ blacklisted: true })] });
 		expect(wrapper.get('[data-test="user-summary"]').text()).toContain('已拉黑');
+	});
+
+	it('关闭邮箱验证与链接安全后隐藏状态徽章，仍保留个人网站链接', async () => {
+		const wrapper = await mountPage({
+			settings: { email_verify_enabled: 'false', link_security_enabled: 'false' },
+		});
+		const summary = wrapper.get('[data-test="user-summary"]');
+		expect(summary.text()).not.toContain('邮箱已验证');
+		expect(summary.text()).not.toContain('休眠');
+		expect(summary.get('a').attributes('href')).toBe('https://zhangsan.example.com');
+		expect(wrapper.findComponent(ModalStub).props('features')).toMatchObject({
+			emailVerifyEnabled: false,
+			linkSecurityEnabled: false,
+		});
 	});
 });
 

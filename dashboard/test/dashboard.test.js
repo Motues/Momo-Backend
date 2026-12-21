@@ -15,10 +15,25 @@ vi.mock('../src/utils/toast.js', () => ({ default: toastMock }));
 import Dashboard from '../src/views/Dashboard.vue';
 import { createTestRouter, AdminLayoutStub, makeComment } from './support/harness.js';
 
-const mountDashboard = async (comments = [makeComment({ id: 1 }), makeComment({ id: 2 })]) => {
-	requestMock.get.mockResolvedValue({
-		code: 200,
-		data: { comments, pagination: { page: 1, limit: 10, totalPage: 1 } },
+const FEATURES_ON = {
+	comment_likes_enabled: 'true',
+	comment_pin_enabled: 'true',
+	comment_featured_enabled: 'true',
+	blogger_like_enabled: 'true',
+	email_verify_enabled: 'true',
+	link_security_enabled: 'true',
+};
+
+const mountDashboard = async (
+	comments = [makeComment({ id: 1 }), makeComment({ id: 2 })],
+	{ settings = FEATURES_ON } = {},
+) => {
+	requestMock.get.mockImplementation((url) => {
+		if (url === '/admin/settings') return Promise.resolve({ code: 200, data: settings });
+		return Promise.resolve({
+			code: 200,
+			data: { comments, pagination: { page: 1, limit: 10, totalPage: 1 } },
+		});
 	});
 	requestMock.put.mockResolvedValue({ code: 200 });
 
@@ -145,5 +160,17 @@ describe('Dashboard - 按文章筛选', () => {	it('点击来源文章：请求�
 
 		expect(requestMock.get).toHaveBeenLastCalledWith('/admin/comments/list', { params: { page: 1 } });
 		expect(wrapper.vm.$router.currentRoute.value.query.slug).toBeUndefined();
+	});
+});
+
+describe('Dashboard - 筛选栏与功能开关', () => {
+	it('读取设置后按开关隐藏点赞列', async () => {
+		const wrapper = await mountDashboard(undefined, {
+			settings: { ...FEATURES_ON, comment_likes_enabled: 'false' },
+		});
+		expect(requestMock.get).toHaveBeenCalledWith('/admin/settings');
+		expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain('点赞数');
+		expect(wrapper.find('[data-test="comment-like-count"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="comment-like-count-mobile"]').exists()).toBe(false);
 	});
 });

@@ -134,19 +134,19 @@
 
           <div class="flex justify-end space-x-2">
             <template v-if="!editing">
-              <button type="button" data-test="admin-pin-toggle" :aria-pressed="!!comment.isPinned"
+              <button v-if="features.commentPinEnabled" type="button" data-test="admin-pin-toggle" :aria-pressed="!!comment.isPinned"
                 :class="['px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors', comment.isPinned ? 'bg-blue-50 border-blue-200 text-blue-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50']"
                 :title="comment.isPinned ? t('pages.commentDetailModal.unpinTitle') : t('pages.commentDetailModal.pinTitle')"
                 @click="$emit('edit', { id: comment.id, is_pinned: comment.isPinned ? 0 : 1 })">
                 <i class="fa-solid fa-thumbtack mr-1"></i>{{ t('pages.commentDetailModal.pinAction') }}
               </button>
-              <button type="button" data-test="admin-feature-toggle" :aria-pressed="!!comment.isFeatured"
+              <button v-if="features.commentFeaturedEnabled" type="button" data-test="admin-feature-toggle" :aria-pressed="!!comment.isFeatured"
                 :class="['px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors', comment.isFeatured ? 'bg-amber-50 border-amber-200 text-amber-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50']"
                 :title="comment.isFeatured ? t('pages.commentDetailModal.unfeatureTitle') : t('pages.commentDetailModal.featureTitle')"
                 @click="$emit('edit', { id: comment.id, is_featured: comment.isFeatured ? 0 : 1 })">
                 <i class="fa-solid fa-star mr-1"></i>{{ t('pages.commentDetailModal.featureAction') }}
               </button>
-              <button type="button" data-test="admin-blogger-like-toggle" :aria-pressed="!!comment.bloggerLiked"
+              <button v-if="features.bloggerLikeEnabled" type="button" data-test="admin-blogger-like-toggle" :aria-pressed="!!comment.bloggerLiked"
                 :class="['px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors', comment.bloggerLiked ? 'bg-rose-50 border-rose-200 text-rose-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50']"
                 :title="comment.bloggerLiked ? t('pages.commentDetailModal.unbloggerLikeTitle') : t('pages.commentDetailModal.bloggerLikeTitle')"
                 @click="$emit('edit', { id: comment.id, blogger_liked: comment.bloggerLiked ? 0 : 1 })">
@@ -190,12 +190,18 @@
 <script setup>
 import { reactive, ref, watch, computed, nextTick } from 'vue';
 import { t } from '../i18n';
+import { DEFAULT_FEATURE_FLAGS } from '../utils/featureSettings';
 
 const props = defineProps({
   visible: Boolean,
   comment: {
     type: Object,
     default: () => ({})
+  },
+  /** 功能开关：关闭时隐藏对应标记按钮 */
+  features: {
+    type: Object,
+    default: () => ({ ...DEFAULT_FEATURE_FLAGS })
   }
 });
 

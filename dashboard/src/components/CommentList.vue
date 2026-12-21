@@ -37,7 +37,7 @@
               <span class="flex shrink-0 items-center">
                 <i class="fa-regular fa-clock mr-1"></i>{{ formatDate(item.pubDate) }}
               </span>
-              <span class="flex shrink-0 items-center" data-test="comment-like-count-mobile"
+              <span v-if="features.commentLikesEnabled" class="flex shrink-0 items-center" data-test="comment-like-count-mobile"
                 :title="t('pages.commentList.likeCountTitle', { count: likeCount(item) })">
                 <i class="fa-solid fa-heart mr-1"></i>{{ likeCount(item) }}
               </span>
@@ -90,7 +90,7 @@
             </th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colAuthor') }}</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colContent') }}</th>
-            <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colLikes') }}</th>
+            <th v-if="features.commentLikesEnabled" class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colLikes') }}</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colPost') }}</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-gray-500">{{ t('pages.commentList.colStatus') }}</th>
             <th class="px-6 py-4 text-xs font-semibold uppercase text-right text-gray-500">{{ t('pages.commentList.colManage') }}</th>
@@ -126,7 +126,7 @@
                 </div>
               </div>
             </td>
-            <td class="px-6 py-4">
+            <td v-if="features.commentLikesEnabled" class="px-6 py-4">
               <span class="inline-flex items-center gap-1 text-xs text-gray-500 tabular-nums"
                 data-test="comment-like-count" :title="t('pages.commentList.likeCountTitle', { count: likeCount(item) })">
                 <i class="fa-solid fa-heart"></i>{{ likeCount(item) }}
@@ -191,6 +191,7 @@
     <CommentDetailModal
       :visible="showModal"
       :comment="selectedComment"
+      :features="features"
       @close="closeModal"
       @update="(id, status) => $emit('update', id, status)"
       @delete="(id) => $emit('update', id, 'deleted')"
@@ -207,12 +208,15 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../i18n'
 import CommentDetailModal from '../components/CommentDetailModal.vue'
 import BatchActionBar from './BatchActionBar.vue'
+import { DEFAULT_FEATURE_FLAGS } from '../utils/featureSettings';
 
 const props = defineProps({
   data: { type: Array, default: () => [] },
   pagination: { type: Object, default: () => ({ page: 1, totalPage: 1 }) },
   /** 批量操作进行中：禁用工具栏按钮 */
   batchLoading: { type: Boolean, default: false },
+  /** 功能开关：关闭时隐藏对应列与详情弹窗按钮 */
+  features: { type: Object, default: () => ({ ...DEFAULT_FEATURE_FLAGS }) },
 });
 const emit = defineEmits(['update', 'page-change', 'edit', 'batch-update', 'batch-export', 'filter-slug', 'view-user', 'reply']);
 

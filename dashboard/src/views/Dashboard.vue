@@ -2,7 +2,7 @@
   <AdminLayout
     :baseUrl="apiUrl"
     @logout="logout"
-    @refresh="fetchComments(pagination.page)"
+    @refresh="refreshAll"
   >
     <div v-if="loading" class="flex justify-center py-20">
       <div class="animate-spin rounded-full h-10 w-10 border-4 border-blue-500 border-t-transparent"></div>
@@ -62,6 +62,7 @@
         :data="tableData"
         :pagination="pagination"
         :batch-loading="batchLoading"
+        :features="features"
         @page-change="handlePageChange"
         @update="updateStatus"
         @edit="editComment"
@@ -87,6 +88,7 @@ import CommentList from '../components/CommentList.vue';
 import SelectMenu from '../components/SelectMenu.vue';
 import DatePicker from '../components/DatePicker.vue';
 import { buildCommentExportFile } from '../utils/commentExport';
+import { useFeatureSettings } from '../composables/useFeatureSettings';
 import {
   BATCH_CASCADE_STATUSES,
   BATCH_STATUS_LABELS,
@@ -108,6 +110,7 @@ const keywordInput = ref('');
 const fromInput = ref('');
 const toInput = ref('');
 const sortInput = ref('newest');
+const { features, loadFeatures } = useFeatureSettings();
 const sortOptions = [
   { label: t('pages.dashboard.sortNewest'), value: 'newest' },
   { label: t('pages.dashboard.sortOldest'), value: 'oldest' },
@@ -312,6 +315,11 @@ const editComment = async (payload) => {
 
 const handlePageChange = (p) => fetchComments(p);
 
+const refreshAll = () => {
+  loadFeatures();
+  fetchComments(pagination.value.page);
+};
+
 /**
  * 点击评论昵称进入该用户的评论页：与用户列表「查看评论」共用 /user-comments，
  * 详情弹窗也走同一条路径。缺少邮箱时不跳转（用户页以邮箱作为身份凭据）。
@@ -348,6 +356,7 @@ onMounted(() => {
   if (typeof toParam === 'string' && DATE_RE.test(toParam)) toInput.value = toParam;
   const sortParam = route.query.sort;
   if (sortParam === 'oldest') sortInput.value = 'oldest';
+  loadFeatures();
   fetchComments(1);
 });
 </script>

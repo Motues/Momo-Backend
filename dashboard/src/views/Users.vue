@@ -1,5 +1,5 @@
 <template>
-  <AdminLayout :baseUrl="apiUrl" @logout="logout" @refresh="fetchUsers(1)">
+    <AdminLayout :baseUrl="apiUrl" @logout="logout" @refresh="refreshAll">
     <div v-if="loading" class="flex justify-center py-20">
       <div class="animate-spin rounded-full h-10 w-10 border-4 border-blue-500 border-t-transparent"></div>
     </div>
@@ -23,14 +23,16 @@
               class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium shrink-0">
               {{ t('pages.users.searchButton') }}
             </button>
-            <SelectMenu v-model="verifiedFilter" class="shrink-0" accent="blue" :title="t('pages.users.verifiedFilterTitle')"
+            <SelectMenu v-if="features.emailVerifyEnabled" v-model="verifiedFilter" class="shrink-0" accent="blue"
+              :title="t('pages.users.verifiedFilterTitle')" data-test="user-verified-filter"
               :options="[
                 { label: t('pages.users.verifiedAll'), value: 'all' },
                 { label: t('pages.users.verifiedYes'), value: 'true' },
                 { label: t('pages.users.verifiedNo'), value: 'false' },
               ]"
               @change="handleFilterChange" />
-            <SelectMenu v-model="linkStatusFilter" class="shrink-0" accent="blue" :title="t('pages.users.linkFilterTitle')"
+            <SelectMenu v-if="features.linkSecurityEnabled" v-model="linkStatusFilter" class="shrink-0" accent="blue"
+              :title="t('pages.users.linkFilterTitle')"
               :options="[
                 { label: t('pages.users.linkAll'), value: 'all' },
                 { label: t('pages.users.linkDormant'), value: 'dormant' },
@@ -59,45 +61,54 @@
                       class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-50 text-red-600 border border-red-200 whitespace-nowrap">
                       <i class="fa-solid fa-ban mr-1"></i>{{ t('pages.users.blacklisted') }}
                     </span>
-                    <span v-if="user.emailVerified"
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-600 border border-emerald-200 whitespace-nowrap">
-                      <i class="fa-solid fa-envelope-circle-check mr-1"></i>{{ t('pages.users.verifiedYes') }}
-                    </span>
-                    <span v-else
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
-                      <i class="fa-solid fa-envelope mr-1"></i>{{ t('pages.users.verifiedNo') }}
-                    </span>
+                    <template v-if="features.emailVerifyEnabled">
+                      <span v-if="user.emailVerified"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-600 border border-emerald-200 whitespace-nowrap">
+                        <i class="fa-solid fa-envelope-circle-check mr-1"></i>{{ t('pages.users.verifiedYes') }}
+                      </span>
+                      <span v-else
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
+                        <i class="fa-solid fa-envelope mr-1"></i>{{ t('pages.users.verifiedNo') }}
+                      </span>
+                    </template>
                     <!-- 移动端只对异常状态加徽章（未知 / 无链接 / 休眠 / 已确认），正常的链接不额外占位 -->
-                    <span v-if="linkStatus(user) === 'unknown'" data-test="user-link-badge"
-                      :title="LINK_UNKNOWN_TITLE"
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
-                      <i class="fa-solid fa-link-slash mr-1"></i>{{ t('pages.users.linkUnknownBadge') }}
-                    </span>
-                    <span v-else-if="linkStatus(user) === 'none'" data-test="user-link-badge"
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
-                      <i class="fa-solid fa-link-slash mr-1"></i>{{ t('pages.users.linkNone') }}
-                    </span>
-                    <a v-else-if="linkStatus(user) === 'dormant'" data-test="user-link-badge" :href="user.url"
-                      target="_blank" rel="noopener noreferrer" :title="user.url" @click.stop
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-600 border border-amber-200 whitespace-nowrap">
-                      <i class="fa-solid fa-moon mr-1"></i>{{ t('pages.users.linkDormant') }}
+                    <template v-if="features.linkSecurityEnabled">
+                      <span v-if="linkStatus(user) === 'unknown'" data-test="user-link-badge"
+                        :title="LINK_UNKNOWN_TITLE"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
+                        <i class="fa-solid fa-link-slash mr-1"></i>{{ t('pages.users.linkUnknownBadge') }}
+                      </span>
+                      <span v-else-if="linkStatus(user) === 'none'" data-test="user-link-badge"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
+                        <i class="fa-solid fa-link-slash mr-1"></i>{{ t('pages.users.linkNone') }}
+                      </span>
+                      <a v-else-if="linkStatus(user) === 'dormant'" data-test="user-link-badge" :href="user.url"
+                        target="_blank" rel="noopener noreferrer" :title="user.url" @click.stop
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-600 border border-amber-200 whitespace-nowrap">
+                        <i class="fa-solid fa-moon mr-1"></i>{{ t('pages.users.linkDormant') }}
+                      </a>
+                      <span v-else-if="linkStatus(user) === 'trusted'" data-test="user-link-badge"
+                        :title="trustTitle(user)"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
+                        <i class="fa-solid fa-shield-halved mr-1"></i>{{ t('pages.users.linkTrusted') }}
+                      </span>
+                    </template>
+                    <a v-else-if="user.url" data-test="user-link-plain-mobile"
+                      :href="user.url" target="_blank" rel="noopener noreferrer" :title="user.url" @click.stop
+                      class="max-w-[180px] truncate text-[10px] text-blue-600 hover:underline">
+                      {{ user.url }}
                     </a>
-                    <span v-else-if="linkStatus(user) === 'trusted'" data-test="user-link-badge"
-                      :title="trustTitle(user)"
-                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
-                      <i class="fa-solid fa-shield-halved mr-1"></i>{{ t('pages.users.linkTrusted') }}
-                    </span>
                   </div>
                   <span class="text-xs block truncate text-gray-400">{{ user.email }}</span>
                 </div>
                 <!-- 操作区阻断冒泡：否则点「拉黑 / 确认安全」会连带触发整行跳转 -->
                 <div class="flex flex-col gap-1.5 flex-shrink-0" @click.stop>
-                  <button v-if="linkStatus(user) === 'dormant'" @click="trustLink(user)"
+                  <button v-if="features.linkSecurityEnabled && linkStatus(user) === 'dormant'" @click="trustLink(user)"
                     data-test="user-trust-button"
                     class="px-3 py-1 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white transition-all">
                     {{ t('pages.users.confirmSafe') }}
                   </button>
-                  <button v-else-if="linkStatus(user) === 'trusted'" @click="revokeLinkTrust(user)"
+                  <button v-else-if="features.linkSecurityEnabled && linkStatus(user) === 'trusted'" @click="revokeLinkTrust(user)"
                     data-test="user-trust-revoke-button"
                     :title="trustTitle(user)"
                     class="px-3 py-1 text-xs font-medium rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-600 hover:text-white transition-all">
@@ -142,7 +153,7 @@
               <tr class="border-b bg-gray-50 border-gray-200">
                 <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colAuthor') }}</th>
                 <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colEmail') }}</th>
-                <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colEmailVerified') }}</th>
+                <th v-if="features.emailVerifyEnabled" class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colEmailVerified') }}</th>
                 <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colLink') }}</th>
                 <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colComments') }}</th>
                 <th class="px-4 py-3 text-xs font-semibold uppercase text-gray-500">{{ t('pages.users.colApproved') }}</th>
@@ -168,7 +179,7 @@
                 <td class="px-4 py-3">
                   <span class="block text-sm text-gray-500 max-w-[220px] truncate" :title="user.email">{{ user.email }}</span>
                 </td>
-                <td class="px-4 py-3">
+                <td v-if="features.emailVerifyEnabled" class="px-4 py-3">
                   <span v-if="user.emailVerified"
                     :title="user.emailVerifiedAt ? t('pages.users.verifiedAt', { time: formatDateTime(user.emailVerifiedAt) }) : t('pages.users.verifiedHint')"
                     class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">
@@ -182,25 +193,35 @@
                   <!-- 个人网站：最新一条非空链接（按邮箱归一身份）；休眠链接用琥珀色提醒并**可点击打开**
                        （管理员要先人工看一眼才能判断是否安全），已人工确认的用蓝色、hover 看到期时间。
                        老后端根本不返回 url 字段时给一个灰色的 —，避免把「后端没下发」误读成「没有链接」 -->
-                  <span v-if="linkStatus(user) === 'unknown'" data-test="user-link-unknown"
-                    :title="LINK_UNKNOWN_TITLE" class="text-sm text-gray-400">—</span>
-                  <span v-else-if="linkStatus(user) === 'none'" data-test="user-link-status"
-                    class="text-sm text-gray-400">{{ t('pages.users.linkNone') }}</span>
-                  <a v-else-if="linkStatus(user) === 'dormant'" data-test="user-link-status" :href="user.url"
-                    target="_blank" rel="noopener noreferrer" :title="t('pages.users.dormantLinkTitle', { url: user.url })"
-                    @click.stop
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-600 border border-amber-200 whitespace-nowrap hover:bg-amber-100 transition-colors">
-                    <i class="fa-solid fa-moon mr-1"></i>{{ t('pages.users.linkDormant') }}
-                  </a>
-                  <span v-else-if="linkStatus(user) === 'trusted'" data-test="user-link-status"
-                    :title="trustTitle(user)"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
-                    <i class="fa-solid fa-shield-halved mr-1"></i>{{ t('pages.users.linkTrusted') }}
-                  </span>
-                  <span v-else data-test="user-link-status" :title="user.url"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 border border-emerald-200 whitespace-nowrap">
-                    <i class="fa-solid fa-link mr-1"></i>{{ t('pages.users.linkNormal') }}
-                  </span>
+                  <template v-if="features.linkSecurityEnabled">
+                    <span v-if="linkStatus(user) === 'unknown'" data-test="user-link-unknown"
+                      :title="LINK_UNKNOWN_TITLE" class="text-sm text-gray-400">—</span>
+                    <span v-else-if="linkStatus(user) === 'none'" data-test="user-link-status"
+                      class="text-sm text-gray-400">{{ t('pages.users.linkNone') }}</span>
+                    <a v-else-if="linkStatus(user) === 'dormant'" data-test="user-link-status" :href="user.url"
+                      target="_blank" rel="noopener noreferrer" :title="t('pages.users.dormantLinkTitle', { url: user.url })"
+                      @click.stop
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-600 border border-amber-200 whitespace-nowrap hover:bg-amber-100 transition-colors">
+                      <i class="fa-solid fa-moon mr-1"></i>{{ t('pages.users.linkDormant') }}
+                    </a>
+                    <span v-else-if="linkStatus(user) === 'trusted'" data-test="user-link-status"
+                      :title="trustTitle(user)"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
+                      <i class="fa-solid fa-shield-halved mr-1"></i>{{ t('pages.users.linkTrusted') }}
+                    </span>
+                    <span v-else data-test="user-link-status" :title="user.url"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-600 border border-emerald-200 whitespace-nowrap">
+                      <i class="fa-solid fa-link mr-1"></i>{{ t('pages.users.linkNormal') }}
+                    </span>
+                  </template>
+                  <template v-else>
+                    <a v-if="user.url" data-test="user-link-plain" :href="user.url" target="_blank"
+                      rel="noopener noreferrer" :title="user.url" @click.stop
+                      class="block max-w-[220px] truncate text-sm text-blue-600 hover:underline">
+                      {{ user.url }}
+                    </a>
+                    <span v-else class="text-sm text-gray-400">{{ t('pages.users.linkNone') }}</span>
+                  </template>
                 </td>
                 <td class="px-4 py-3">
                   <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700">{{ user.commentCount }}</span>
@@ -211,12 +232,12 @@
                 <td class="px-4 py-3 text-sm text-gray-500">{{ formatDate(user.lastCommentDate) }}</td>
                 <td class="px-4 py-3 text-right whitespace-nowrap" @click.stop>
                   <div class="flex items-center justify-end gap-2">
-                    <button v-if="linkStatus(user) === 'dormant'" @click="trustLink(user)"
+                    <button v-if="features.linkSecurityEnabled && linkStatus(user) === 'dormant'" @click="trustLink(user)"
                       data-test="user-trust-button" :title="t('pages.users.trustHint')"
                       class="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white transition-all">
                       {{ t('pages.users.confirmSafe') }}
                     </button>
-                    <button v-else-if="linkStatus(user) === 'trusted'" @click="revokeLinkTrust(user)"
+                    <button v-else-if="features.linkSecurityEnabled && linkStatus(user) === 'trusted'" @click="revokeLinkTrust(user)"
                       data-test="user-trust-revoke-button"
                       :title="trustTitle(user)"
                       class="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-600 hover:text-white transition-all">
@@ -238,7 +259,7 @@
                 </td>
               </tr>
               <tr v-if="users.length === 0">
-                <td colspan="10" class="px-5 py-8 text-center text-sm text-gray-400">
+                <td :colspan="features.emailVerifyEnabled ? 10 : 9" class="px-5 py-8 text-center text-sm text-gray-400">
                   {{ searchKeyword.trim() || verifiedFilter !== 'all' || linkStatusFilter !== 'all' ? t('pages.users.noMatchingUsers') : t('pages.users.emptyUsers') }}
                 </td>
               </tr>
@@ -275,6 +296,7 @@ import { t } from '../i18n';
 import AdminLayout from '../components/AdminLayout.vue';
 import SelectMenu from '../components/SelectMenu.vue';
 import { LINK_UNKNOWN_TITLE, linkStatus, trustTitle } from '../utils/userLink';
+import { useFeatureSettings } from '../composables/useFeatureSettings';
 
 const router = useRouter();
 const loading = ref(false);
@@ -286,6 +308,7 @@ const searchKeyword = ref('');
 const verifiedFilter = ref('all');
 // 网站链接状态筛选：all / dormant（休眠）/ trusted（已确认）/ normal（正常）/ none（无链接）
 const linkStatusFilter = ref('all');
+const { features, loadFeatures } = useFeatureSettings();
 
 const fetchUsers = async (page = 1) => {
   loading.value = true;
@@ -293,8 +316,8 @@ const fetchUsers = async (page = 1) => {
     const params = { page, limit: 20 };
     const keyword = searchKeyword.value.trim();
     if (keyword) params.search = keyword;
-    if (verifiedFilter.value !== 'all') params.verified = verifiedFilter.value;
-    if (linkStatusFilter.value !== 'all') params.linkStatus = linkStatusFilter.value;
+    if (features.emailVerifyEnabled && verifiedFilter.value !== 'all') params.verified = verifiedFilter.value;
+    if (features.linkSecurityEnabled && linkStatusFilter.value !== 'all') params.linkStatus = linkStatusFilter.value;
     const res = await request.get('/admin/stats/users', { params });
     if (res.data) {
       users.value = res.data.users || [];
@@ -308,6 +331,11 @@ const fetchUsers = async (page = 1) => {
 };
 
 const handleFilterChange = () => {
+  fetchUsers(1);
+};
+
+const refreshAll = () => {
+  loadFeatures();
   fetchUsers(1);
 };
 
@@ -404,5 +432,8 @@ const logout = () => {
   router.push('/login');
 };
 
-onMounted(() => fetchUsers(1));
+onMounted(() => {
+  loadFeatures();
+  fetchUsers(1);
+});
 </script>

@@ -37,15 +37,24 @@ const makeUser = (overrides = {}) => ({
 let router;
 let wrapper;
 
-const mountUsers = async (users) => {
-	requestMock.get.mockResolvedValue({
-		code: 200,
-		data: { users, pagination: { page: 1, limit: 20, totalPage: 1 } },
+const FEATURES_ON = {
+	email_verify_enabled: 'true',
+	link_security_enabled: 'true',
+};
+
+const mountUsers = async (users, settings = FEATURES_ON) => {
+	requestMock.get.mockImplementation((url) => {
+		if (url === '/admin/settings') return Promise.resolve({ code: 200, data: settings });
+		return Promise.resolve({
+			code: 200,
+			data: { users, pagination: { page: 1, limit: 20, totalPage: 1 } },
+		});
 	});
 	router = await createTestRouter('/users');
 	wrapper = mount(Users, {
 		global: { plugins: [router], stubs: { AdminLayout: AdminLayoutStub } },
 	});
+	await flushPromises();
 	await flushPromises();
 	return wrapper;
 };
@@ -288,8 +297,8 @@ describe('Users - 人工确认休眠链接（确认安全 / 撤销）', () => {
 			email: 'zhangsan@example.com',
 			url: URL_,
 		});
-		// 刷新：挂载时 1 次 + 确认后 1 次
-		expect(requestMock.get).toHaveBeenCalledTimes(2);
+		// 刷新：挂载时设置 + 列表 2 次，确认后再拉列表 1 次
+		expect(requestMock.get).toHaveBeenCalledTimes(3);
 		expect(toastMock.success).toHaveBeenCalled();
 	});
 
@@ -301,7 +310,7 @@ describe('Users - 人工确认休眠链接（确认安全 / 撤销）', () => {
 		await flushPromises();
 
 		expect(toastMock.error).toHaveBeenCalledWith('确认失败，请重试');
-		expect(requestMock.get).toHaveBeenCalledTimes(1);
+		expect(requestMock.get).toHaveBeenCalledTimes(2);
 	});
 
 	it('已确认时按钮变为「撤销确认」，确认后调用删除接口并刷新', async () => {
@@ -324,7 +333,7 @@ describe('Users - 人工确认休眠链接（确认安全 / 撤销）', () => {
 		expect(requestMock.delete).toHaveBeenCalledWith('/admin/links/trust', {
 			params: { email: 'zhangsan@example.com', url: URL_ },
 		});
-		expect(requestMock.get).toHaveBeenCalledTimes(2);
+		expect(requestMock.get).toHaveBeenCalledTimes(3);
 		expect(toastMock.success).toHaveBeenCalledWith('已撤销人工确认');
 		vi.unstubAllGlobals();
 	});
@@ -339,7 +348,7 @@ describe('Users - 人工确认休眠链接（确认安全 / 撤销）', () => {
 		await flushPromises();
 
 		expect(requestMock.delete).not.toHaveBeenCalled();
-		expect(requestMock.get).toHaveBeenCalledTimes(1);
+		expect(requestMock.get).toHaveBeenCalledTimes(2);
 		vi.unstubAllGlobals();
 	});
 
@@ -372,7 +381,7 @@ describe('Users - 网站链接状态筛选', () => {
 
 	it('选择「休眠」后带上 linkStatus=dormant 并回到第一页', async () => {
 		await mountUsers([makeUser()]);
-		expect(requestMock.get).toHaveBeenCalledTimes(1);
+		expect(requestMock.get).toHaveBeenCalledTimes(2);
 
 		await pickSelectOption(wrapper, '休眠', '[data-test="user-link-filter"] [role="combobox"]');
 		await flushPromises();
@@ -444,5 +453,30 @@ describe('Users - 行点击进入用户详情', () => {
 		await flushPromises();
 
 		expect(router.currentRoute.value.path).toBe('/user-comments');
+	});
+});
+
+describe('Users - 功能开关', () => {
+	it('关闭邮箱验证时隐藏验证列、筛选与移动端徽章，空态 colspan 同步', async () => {
+		await mountUsers([], { ...FEATURES_ON, email_verify_enabled: 'false' });
+		expect(wrapper.findAll('thead th').map((th) => th.text())).not.toContain('邮箱验证');
+		expect(wrapper.find('[data-test="user-verified-filter"]').exists()).toBe(false);
+		expect(wrapper.findAll('thead th')).toHaveLength(9);
+		expect(wrapper.get('tbody td[colspan]').attributes('colspan')).toBe('9');
+	});
+
+	it('关闭链接安全时保留网址，隐藏状态筛选、徽章与确认按钮', async () => {
+		const url = 'https://zhangsan.example.com';
+		await mountUsers([makeUser({ url, urlDormant: true })], {
+			...FEATURES_ON,
+			link_security_enabled: 'false',
+		});
+		expect(wrapper.find('[data-test="user-link-filter"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="user-link-status"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="user-link-unknown"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="user-trust-button"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="user-trust-revoke-button"]').exists()).toBe(false);
+		expect(wrapper.get('[data-test="user-link-plain"]').attributes('href')).toBe(url);
+		expect(wrapper.get('[data-test="user-link-plain-mobile"]').attributes('href')).toBe(url);
 	});
 });

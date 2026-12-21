@@ -1,5 +1,5 @@
 <template>
-  <AdminLayout :baseUrl="apiUrl" @logout="logout" @refresh="fetchComments(1)">
+    <AdminLayout :baseUrl="apiUrl" @logout="logout" @refresh="refreshAll">
     <div v-if="loading" class="flex justify-center py-20">
       <div class="animate-spin rounded-full h-10 w-10 border-4 border-blue-500 border-t-transparent"></div>
     </div>
@@ -16,14 +16,16 @@
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold text-gray-800">{{ author }}</span>
-                <span v-if="summary?.emailVerified"
-                  class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">
-                  <i class="fa-solid fa-envelope-circle-check mr-1"></i>{{ t('pages.users.verifiedYes') }}
-                </span>
-                <span v-else-if="summary"
-                  class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200">
-                  <i class="fa-solid fa-envelope mr-1"></i>{{ t('pages.users.verifiedNo') }}
-                </span>
+                <template v-if="features.emailVerifyEnabled">
+                  <span v-if="summary?.emailVerified"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">
+                    <i class="fa-solid fa-envelope-circle-check mr-1"></i>{{ t('pages.users.verifiedYes') }}
+                  </span>
+                  <span v-else-if="summary"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200">
+                    <i class="fa-solid fa-envelope mr-1"></i>{{ t('pages.users.verifiedNo') }}
+                  </span>
+                </template>
                 <span v-if="summary?.blacklisted"
                   class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-50 text-red-600 border border-red-200">
                   <i class="fa-solid fa-ban mr-1"></i>{{ t('pages.users.blacklisted') }}
@@ -38,18 +40,20 @@
                 <template v-else>
                   <a :href="summary.url" target="_blank" rel="noopener noreferrer"
                     class="text-blue-600 hover:underline break-all">{{ summary.url }}</a>
-                  <span v-if="linkState === 'dormant'"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-600 border border-amber-200">
-                    <i class="fa-solid fa-moon mr-1"></i>{{ t('pages.userComments.linkDormant') }}
-                  </span>
-                  <span v-else-if="linkState === 'trusted'" :title="trustTitle(summary)"
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-600 border border-blue-200">
-                    <i class="fa-solid fa-shield-halved mr-1"></i>{{ t('pages.userComments.linkTrusted') }}
-                  </span>
-                  <span v-else
-                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">
-                    <i class="fa-solid fa-link mr-1"></i>{{ t('pages.userComments.linkNormal') }}
-                  </span>
+                  <template v-if="features.linkSecurityEnabled">
+                    <span v-if="linkState === 'dormant'"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-600 border border-amber-200">
+                      <i class="fa-solid fa-moon mr-1"></i>{{ t('pages.userComments.linkDormant') }}
+                    </span>
+                    <span v-else-if="linkState === 'trusted'" :title="trustTitle(summary)"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-600 border border-blue-200">
+                      <i class="fa-solid fa-shield-halved mr-1"></i>{{ t('pages.userComments.linkTrusted') }}
+                    </span>
+                    <span v-else
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">
+                      <i class="fa-solid fa-link mr-1"></i>{{ t('pages.userComments.linkNormal') }}
+                    </span>
+                  </template>
                 </template>
               </div>
             </div>
@@ -214,6 +218,7 @@
       @edit="editComment"
       @view-user="viewUserComments"
       @reply="postReply"
+      :features="features"
     />
   </AdminLayout>
 </template>
@@ -230,6 +235,7 @@ import AdminLayout from '../components/AdminLayout.vue';
 import CommentDetailModal from '../components/CommentDetailModal.vue';
 import BatchActionBar from '../components/BatchActionBar.vue';
 import { LINK_UNKNOWN_TITLE, linkStatus, trustTitle } from '../utils/userLink';
+import { useFeatureSettings } from '../composables/useFeatureSettings';
 import {
   BATCH_CASCADE_STATUSES,
   BATCH_STATUS_LABELS,
@@ -250,6 +256,7 @@ const selectedComment = ref({});
 const summary = ref(null);
 const batchLoading = ref(false);
 const selectedIds = ref([]);
+const { features, loadFeatures } = useFeatureSettings();
 
 const linkState = computed(() => linkStatus(summary.value));
 
@@ -314,6 +321,11 @@ const fetchComments = async (page = 1) => {
 const refresh = (page = pagination.value.page) => {
   fetchComments(page);
   fetchUserSummary();
+};
+
+const refreshAll = () => {
+  loadFeatures();
+  refresh();
 };
 
 const updateStatus = async (id, status) => {
@@ -445,6 +457,7 @@ const logout = () => {
 };
 
 onMounted(() => {
+  loadFeatures();
   fetchComments(1);
   fetchUserSummary();
 });

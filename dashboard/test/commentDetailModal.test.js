@@ -369,3 +369,25 @@ describe('CommentDetailModal - 状态操作', () => {
 		expect(wrapper.find('button .fa-check').exists()).toBe(false);
 	});
 });
+
+describe('CommentDetailModal - 功能开关', () => {
+	it('关闭置顶 / 精选 / 博主赞时隐藏对应按钮', () => {
+		const wrapper = mountModal({
+			features: {
+				commentPinEnabled: false,
+				commentFeaturedEnabled: false,
+				bloggerLikeEnabled: false,
+			},
+		});
+		expect(wrapper.find('[data-test="admin-pin-toggle"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="admin-feature-toggle"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test="admin-blogger-like-toggle"]').exists()).toBe(false);
+	});
+
+	it('默认显示置顶 / 精选 / 博主赞按钮', () => {
+		const wrapper = mountModal();
+		expect(wrapper.find('[data-test="admin-pin-toggle"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test="admin-feature-toggle"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test="admin-blogger-like-toggle"]').exists()).toBe(true);
+	});
+});
