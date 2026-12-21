@@ -1,5 +1,5 @@
 # Stage 1: Build Go binary (native platform, cross-compile for target)
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /app

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineWorkersConfig } from '@cloudflare/vitest-pool-workers/config';
+import { defineConfig } from 'vitest/config';
+import { cloudflareTest } from '@cloudflare/vitest-plugin';
 
 // wrangler.jsonc 的 assets.directory 指向 ./public —— 该目录由 CI 注入 dashboard 产物，
 // 本地全新克隆时并不存在，而 vitest-pool-workers 在启动 miniflare 时就会校验它。
@@ -44,7 +45,21 @@ for (const required of ['/api/*', '/admin/*', '/health']) {
 	}
 }
 
-export default defineWorkersConfig({
+export default defineConfig({
+	plugins: [
+		cloudflareTest({
+			wrangler: { configPath: './wrangler.jsonc' },
+			miniflare: {
+				// 测试用绑定：与 wrangler.jsonc 中（默认注释掉的）生产绑定同名，
+				// 由 miniflare 在本地提供内存版 D1 与 KV
+				d1Databases: ['MOMO_DB'],
+				kvNamespaces: ['MOMO_AUTH_KV'],
+				bindings: {
+					TEST_SCHEMA_STATEMENTS: schemaStatements,
+				},
+			},
+		}),
+	],
 	resolve: {
 		alias: {
 			// 真实 nodemailer@8 依赖 node:http/https/net，pool 的模块加载器无法解析；
@@ -58,20 +73,6 @@ export default defineWorkersConfig({
 	// 因此测试用 vi.mock 整体替换 hashwx 模块，见 test/helpers/hashwxMock.ts。
 	test: {
 		include: ['test/**/*.test.ts'],
-		setupFiles: ['./test/helpers/hashwxMock.ts'],
-		poolOptions: {
-			workers: {
-				wrangler: { configPath: './wrangler.jsonc' },
-				miniflare: {
-					// 测试用绑定：与 wrangler.jsonc 中（默认注释掉的）生产绑定同名，
-					// 由 miniflare 在本地提供内存版 D1 与 KV
-					d1Databases: ['MOMO_DB'],
-					kvNamespaces: ['MOMO_AUTH_KV'],
-					bindings: {
-						TEST_SCHEMA_STATEMENTS: schemaStatements,
-					},
-				},
-			},
-		},
+		setupFiles: ['./test/helpers/hashwxMock.ts', './test/helpers/isolatedStorage.ts'],
 	},
 });

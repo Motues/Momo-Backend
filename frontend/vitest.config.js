@@ -7,6 +7,7 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			'@': path.resolve(__dirname, './src'),
+			'dompurify': path.resolve(__dirname, './tests/support/dompurify-jsdom.js'),
 		},
 		// Svelte 5 通过 package exports 的 browser 条件暴露客户端实现
 		conditions: ['browser'],
