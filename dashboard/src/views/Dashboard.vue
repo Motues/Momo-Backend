@@ -34,25 +34,25 @@
         <input v-model="keywordInput" type="search" :placeholder="t('pages.dashboard.searchPlaceholder')"
           :aria-label="t('pages.dashboard.keywordSearchAria')" data-test="comment-keyword"
           @keydown.enter.prevent="applyFilters"
-          class="flex-1 min-w-[180px] sm:max-w-xs px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+          class="h-[38px] flex-1 min-w-[180px] sm:max-w-xs px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
         <label class="flex items-center gap-1 text-xs text-gray-500">
           {{ t('pages.dashboard.from') }}
           <DatePicker v-model="fromInput" :aria-label="t('pages.dashboard.startDateAria')" data-test="comment-from"
-            :max="toInput || undefined" class="w-32" @change="applyFilters" />
+            :max="toInput || undefined" class="w-36" @change="applyFilters" />
         </label>
         <label class="flex items-center gap-1 text-xs text-gray-500">
           {{ t('pages.dashboard.to') }}
           <DatePicker v-model="toInput" :aria-label="t('pages.dashboard.endDateAria')" data-test="comment-to"
-            :min="fromInput || undefined" class="w-32" @change="applyFilters" />
+            :min="fromInput || undefined" class="w-36" @change="applyFilters" />
         </label>
         <SelectMenu v-model="sortInput" class="w-32" :options="sortOptions" :title="t('pages.dashboard.sortTitle')"
           @update:model-value="applyFilters" />
         <button @click="applyFilters"
-          class="px-3 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+          class="h-[38px] inline-flex items-center justify-center px-3 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors">
           {{ t('pages.dashboard.filterButton') }}
         </button>
         <button v-if="hasFilters" @click="clearFilters"
-          class="px-3 py-2 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 transition-colors">
+          class="h-[38px] inline-flex items-center justify-center px-3 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 transition-colors">
           {{ t('pages.dashboard.clearFilters') }}
         </button>
       </div>

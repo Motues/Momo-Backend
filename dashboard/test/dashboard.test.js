@@ -164,6 +164,24 @@ describe('Dashboard - 按文章筛选', () => {	it('点击来源文章：请求�
 });
 
 describe('Dashboard - 筛选栏与功能开关', () => {
+	it('关键词、日期、下拉与筛选按钮统一为 38px 高度', async () => {
+		const wrapper = await mountDashboard();
+		for (const selector of [
+			'[data-test="comment-keyword"]',
+			'[data-test="comment-from"]',
+			'[data-test="comment-to"]',
+			'[role="combobox"]',
+		]) {
+			expect(wrapper.get(selector).classes(), selector).toContain('h-[38px]');
+		}
+		const filterButton = wrapper.findAll('button').find((button) => button.text().trim() === '筛选');
+		expect(filterButton.classes()).toContain('h-[38px]');
+
+		await wrapper.get('[data-test="comment-keyword"]').setValue('x');
+		const clearButton = wrapper.findAll('button').find((button) => button.text().trim() === '清除筛选');
+		expect(clearButton.classes()).toContain('h-[38px]');
+	});
+
 	it('读取设置后按开关隐藏点赞列', async () => {
 		const wrapper = await mountDashboard(undefined, {
 			settings: { ...FEATURES_ON, comment_likes_enabled: 'false' },

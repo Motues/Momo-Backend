@@ -8,7 +8,7 @@
       aria-haspopup="dialog"
       :disabled="disabled"
       :class="[
-        'w-full inline-flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs border rounded-lg bg-white text-left transition-colors',
+        'w-full h-[38px] inline-flex items-center justify-between gap-2 px-3 text-sm border rounded-lg bg-white text-left transition-colors',
         'border-gray-200 text-gray-700 hover:border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent',
         disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
       ]"

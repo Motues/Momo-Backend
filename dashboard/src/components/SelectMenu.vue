@@ -9,7 +9,7 @@
       :disabled="disabled"
       :title="title || selectedLabel"
       :class="[
-        'w-full flex items-center justify-between gap-2 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-left transition-colors',
+        'w-full h-[38px] flex items-center justify-between gap-2 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm text-left transition-colors',
         'hover:border-gray-400 focus:outline-none focus:ring-2 focus:border-transparent',
         disabled ? 'cursor-not-allowed bg-gray-50' : 'cursor-pointer',
         isOpen ? ['ring-2', 'border-transparent'] : '',
