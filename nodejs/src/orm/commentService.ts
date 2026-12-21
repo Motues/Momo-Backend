@@ -538,7 +538,7 @@ class CommentService {
    * 修改评论内容
    */
   async updateComment(id: number, fields: Record<string, any>): Promise<Comment> {
-    const allowed = ["author", "email", "content_text", "content_html", "url", "is_pinned", "is_featured", "blogger_liked"];
+    const allowed = ["post_slug", "author", "email", "content_text", "content_html", "url", "is_pinned", "is_featured", "blogger_liked"];
     const data: Record<string, any> = {};
     for (const key of allowed) {
       if (fields[key] !== undefined) {

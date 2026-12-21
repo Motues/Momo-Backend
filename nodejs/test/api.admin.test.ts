@@ -1001,7 +1001,7 @@ describe("PUT /admin/comments/edit", () => {
   it("字段类型错误返回 400", async () => {
     const token = await loginToken();
     const id = seedComment({ post_slug: "/posts/edit" });
-    for (const field of ["author", "email", "content_text", "content_html", "url"]) {
+    for (const field of ["post_slug", "author", "email", "content_text", "content_html", "url"]) {
       const res = await api("/admin/comments/edit", {
         method: "PUT",
         token,
@@ -1037,6 +1037,48 @@ describe("PUT /admin/comments/edit", () => {
     const row = db.get(sql`SELECT * FROM "Comment" WHERE "id" = ${id}`) as any;
     expect(row.author).toBe("新昵称");
     expect(row.email).toBe("new@example.com"); // 邮箱被 trim
+  });
+
+  it("更新来源文章并去除两端空白", async () => {
+    const token = await loginToken();
+    const id = seedComment({ post_slug: "/posts/old" });
+    const res = await api("/admin/comments/edit", {
+      method: "PUT",
+      token,
+      body: { id, post_slug: "  /posts/new  " },
+    });
+    expect(res.status).toBe(200);
+
+    const row = db.get(sql`SELECT * FROM "Comment" WHERE "id" = ${id}`) as any;
+    expect(row.post_slug).toBe("/posts/new");
+  });
+
+  it("来源文章为空或超出 200 码点返回 400", async () => {
+    const token = await loginToken();
+    const id = seedComment({ post_slug: "/posts/old" });
+
+    const empty = await api("/admin/comments/edit", {
+      method: "PUT",
+      token,
+      body: { id, post_slug: "   " },
+    });
+    expect(empty.status).toBe(400);
+    expect((await json(empty)).message).toBe("post_slug is required");
+
+    const tooLong = await api("/admin/comments/edit", {
+      method: "PUT",
+      token,
+      body: { id, post_slug: "文".repeat(201) },
+    });
+    expect(tooLong.status).toBe(400);
+    expect((await json(tooLong)).message).toBe("Field length limit exceeded");
+
+    const ok = await api("/admin/comments/edit", {
+      method: "PUT",
+      token,
+      body: { id, post_slug: "文".repeat(200) },
+    });
+    expect(ok.status).toBe(200);
   });
 
   it("只改 content_text 时自动重新渲染 content_html", async () => {

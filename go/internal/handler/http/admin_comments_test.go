@@ -526,6 +526,31 @@ func TestUpdateCommentContentHTMLIsSanitized(t *testing.T) {
 	}
 }
 
+func TestUpdateCommentPostSlug(t *testing.T) {
+	resetState(t)
+	c := seedComment(t, &model.Comment{
+		PostSlug: "/old", Author: "a", Email: "a@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 1000,
+	})
+	token := adminToken(t)
+
+	body := fmt.Sprintf(`{"id":%d,"post_slug":"  /new  "}`, c.ID)
+	w := callWithToken(t, "PUT", "/admin/comments/edit", body, token)
+	requireStatus(t, w, 200)
+	requireBodyCode(t, w, 200)
+	if got := commentByID(t, c.ID); got.PostSlug != "/new" {
+		t.Errorf("post_slug 期望去除两端空白后保存 /new，实际 %q", got.PostSlug)
+	}
+
+	empty := fmt.Sprintf(`{"id":%d,"post_slug":"   "}`, c.ID)
+	w = callWithToken(t, "PUT", "/admin/comments/edit", empty, token)
+	requireStatus(t, w, 400)
+	m := decodeJSON(t, w)
+	if m["message"] != "post_slug is required" {
+		t.Errorf("message 期望 post_slug is required，实际 %v", m["message"])
+	}
+}
+
 func TestUpdateCommentSanitizesAuthorAndURL(t *testing.T) {
 	resetState(t)
 	c := seedComment(t, &model.Comment{
@@ -629,6 +654,8 @@ func TestUpdateCommentLengthLimits(t *testing.T) {
 		{"url 501 字节", fmt.Sprintf(`{"id":%d,"url":"https://a.com/%s"}`, c.ID, strings.Repeat("u", 487)), 400},
 		{"email 恰好 254 字节", fmt.Sprintf(`{"id":%d,"email":%q}`, c.ID, strings.Repeat("a", 248)+"@b.com"), 200},
 		{"email 255 字节", fmt.Sprintf(`{"id":%d,"email":%q}`, c.ID, strings.Repeat("a", 249)+"@b.com"), 400},
+		{"post_slug 恰好 200 个字符", fmt.Sprintf(`{"id":%d,"post_slug":%q}`, c.ID, strings.Repeat("文", 200)), 200},
+		{"post_slug 201 个字符", fmt.Sprintf(`{"id":%d,"post_slug":%q}`, c.ID, strings.Repeat("文", 201)), 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := callWithToken(t, "PUT", "/admin/comments/edit", tc.body, token)

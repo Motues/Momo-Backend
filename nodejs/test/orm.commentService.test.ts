@@ -286,9 +286,10 @@ describe("ORM CommentService — 状态与删除", () => {
     });
     expect(updated.author).toBe("新作者");
     expect(updated.content_text).toBe("新内容");
+    // post_slug 已加入后台可编辑白名单
+    expect(updated.post_slug).toBe("/hacked");
     // 非白名单字段被忽略
     expect(updated.status).toBe("approved");
-    expect(updated.post_slug).toBe("/svc/status");
     expect(updated.pub_date.getTime()).not.toBe(1);
     expect(updated.ip_address).toBeNull(); // seed() 未写 ip_address
   });

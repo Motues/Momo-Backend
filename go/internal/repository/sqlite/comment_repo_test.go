@@ -711,7 +711,7 @@ func TestUpdateCommentIgnoresUnknownAndUnsafeFields(t *testing.T) {
 
 	c := mustCreate(t, repo, sampleComment("/p", "原作者", "orig@x.com", 1712345678901, "approved"))
 
-	// 白名单之外的键必须被忽略（含 SQL 注入式列名与状态字段）
+	// 白名单之外的键必须被忽略（含 SQL 注入式列名与状态字段）；post_slug 已加入白名单
 	err := repo.UpdateComment(context.Background(), c.ID, map[string]interface{}{
 		"status":               "deleted",
 		"id":                   int64(999999),
@@ -734,8 +734,8 @@ func TestUpdateCommentIgnoresUnknownAndUnsafeFields(t *testing.T) {
 	if got.PubDate != 1712345678901 {
 		t.Errorf("pub_date 不应被修改，实际 %d", got.PubDate)
 	}
-	if got.PostSlug != "/p" {
-		t.Errorf("post_slug 不应被修改，实际 %q", got.PostSlug)
+	if got.PostSlug != "/hacked" {
+		t.Errorf("post_slug 应被更新，实际 %q", got.PostSlug)
 	}
 	if got.Author != "原作者" {
 		t.Errorf("author 不应被修改，实际 %q", got.Author)

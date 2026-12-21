@@ -534,6 +534,7 @@ func (h *CommentHandler) UpdateCommentStatus(c *gin.Context) {
 func (h *CommentHandler) UpdateComment(c *gin.Context) {
 	var req struct {
 		ID           int64   `json:"id" binding:"required"`
+		PostSlug     *string `json:"post_slug"`
 		Author       *string `json:"author"`
 		Email        *string `json:"email"`
 		ContentText  *string `json:"content_text"`
@@ -549,6 +550,14 @@ func (h *CommentHandler) UpdateComment(c *gin.Context) {
 	}
 
 	fields := make(map[string]interface{})
+	if req.PostSlug != nil {
+		slug := strings.TrimSpace(*req.PostSlug)
+		if slug == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "post_slug is required"})
+			return
+		}
+		fields["post_slug"] = slug
+	}
 	if req.Author != nil {
 		fields["author"] = utils.CheckContent(*req.Author)
 	}
@@ -598,6 +607,10 @@ func (h *CommentHandler) UpdateComment(c *gin.Context) {
 	}
 
 	// 字段长度上限校验
+	if v, ok := fields["post_slug"].(string); ok && utf8.RuneCountInString(v) > MaxPostSlugLen {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Field length limit exceeded"})
+		return
+	}
 	if v, ok := fields["author"].(string); ok && utf8.RuneCountInString(v) > MaxAuthorLen {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Field length limit exceeded"})
 		return

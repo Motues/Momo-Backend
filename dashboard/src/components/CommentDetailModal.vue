@@ -71,7 +71,10 @@
         <section class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-sm">
           <div class="border-b border-slate-50 pb-2">
             <span class="text-[11px] uppercase tracking-wider text-slate-400 block mb-1">{{ t('pages.commentDetailModal.postLabel') }}</span>
-            <span class="text-slate-700 font-medium truncate block text-xs">{{ comment.postSlug || t('pages.commentDetailModal.unknown') }}</span>
+            <span v-if="!editing" class="text-slate-700 font-medium truncate block text-xs">{{ comment.postSlug || t('pages.commentDetailModal.unknown') }}</span>
+            <input v-else v-model="form.post_slug" type="text" :aria-label="t('pages.commentDetailModal.postLabel')"
+              :placeholder="t('pages.commentDetailModal.postSlugPlaceholder')"
+              class="w-full px-2 py-1 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
           </div>
 
           <div class="border-b border-slate-50 pb-2">
@@ -202,6 +205,7 @@ const editing = ref(false);
 const replyContent = ref('');
 const dialogRef = ref(null);
 const form = reactive({
+  post_slug: '',
   author: '',
   email: '',
   content_text: '',
@@ -253,6 +257,7 @@ const onDialogKeydown = (event) => {
 };
 
 const resetForm = () => {
+  form.post_slug = props.comment.postSlug || '';
   form.author = props.comment.author || '';
   form.email = props.comment.email || '';
   form.content_text = props.comment.contentText || '';
@@ -279,6 +284,7 @@ const saveEdit = () => {
   if (form.email !== (props.comment.email || '')) payload.email = form.email;
   if (form.content_text !== (props.comment.contentText || '')) payload.content_text = form.content_text;
   if (form.url !== (props.comment.url || '')) payload.url = form.url;
+  if (form.post_slug !== (props.comment.postSlug || '')) payload.post_slug = form.post_slug;
 
   if (Object.keys(payload).length <= 1) {
     editing.value = false;

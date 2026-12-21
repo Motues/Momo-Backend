@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { adminToken, api, bearer } from '../helpers/http';
 import { allComments, createSchema, getComment, seedComment, seedCommentLike, seedSettings } from '../helpers/db';
-import { MAX_AUTHOR, MAX_CONTENT, MAX_URL } from '../../src/utils/security/security';
+import { MAX_AUTHOR, MAX_CONTENT, MAX_POST_SLUG, MAX_URL } from '../../src/utils/security/security';
 
 let token: string;
 
@@ -335,7 +335,7 @@ describe('PUT /admin/comments/edit', () => {
 
 	it('字段类型不是字符串返回 400', async () => {
 		const id = await seedComment();
-		for (const field of ['author', 'email', 'content_text', 'url']) {
+		for (const field of ['post_slug', 'author', 'email', 'content_text', 'url']) {
 			const res = await edit({ id, [field]: 123 });
 			expect(res.status).toBe(400);
 			expect(res.body.message).toBe('Invalid field type');
@@ -350,6 +350,26 @@ describe('PUT /admin/comments/edit', () => {
 		expect(row?.author).toBe('NewName');
 		expect(row?.email).toBe('new@example.com');
 		expect(row?.url).toBe('https://new.example.com');
+	});
+
+	it('更新来源文章并去除两端空白', async () => {
+		const id = await seedComment({ post_slug: '/posts/old' });
+		const res = await edit({ id, post_slug: '  /posts/new  ' });
+		expect(res.status).toBe(200);
+		expect((await getComment(id))?.post_slug).toBe('/posts/new');
+	});
+
+	it('来源文章为空或超出 200 码点返回 400', async () => {
+		const id = await seedComment({ post_slug: '/posts/old' });
+		const empty = await edit({ id, post_slug: '   ' });
+		expect(empty.status).toBe(400);
+		expect(empty.body.message).toBe('post_slug is required');
+
+		const tooLong = await edit({ id, post_slug: '文'.repeat(MAX_POST_SLUG + 1) });
+		expect(tooLong.status).toBe(400);
+		expect(tooLong.body.message).toBe('Field length limit exceeded');
+
+		expect((await edit({ id, post_slug: '文'.repeat(MAX_POST_SLUG) })).status).toBe(200);
 	});
 
 	it('email 两端空白被裁剪', async () => {

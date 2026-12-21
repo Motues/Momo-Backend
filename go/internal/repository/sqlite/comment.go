@@ -294,6 +294,7 @@ func (r *commentRepo) UpdateStatus(ctx context.Context, id int64, status string)
 
 func (r *commentRepo) UpdateComment(ctx context.Context, id int64, fields map[string]interface{}) error {
 	allowed := map[string]string{
+		"post_slug":     "post_slug",
 		"author":        "author",
 		"email":         "email",
 		"content_text":  "content_text",

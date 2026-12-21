@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
-import { checkKey, extractToken, checkContent, sanitizeHtml, sanitizeUrl } from "../../utils/security/security";
+import { checkKey, extractToken, checkContent, sanitizeHtml, sanitizeUrl, countCodePoints, MAX_POST_SLUG } from "../../utils/security/security";
 import { parseMarkdown } from "../../utils/core/markdown";
 
 // 与公开提交路径一致的字段长度上限
@@ -25,7 +25,7 @@ export default async (c: Context): Promise<Response> => {
     return c.json({ code: 400, message: "Invalid request parameters" }, 400);
   }
 
-  const allowed = ["author", "email", "content_text", "content_html", "url", "is_pinned", "is_featured", "blogger_liked"];
+  const allowed = ["post_slug", "author", "email", "content_text", "content_html", "url", "is_pinned", "is_featured", "blogger_liked"];
   const fields: Record<string, any> = {};
   for (const fieldKey of allowed) {
     if (body[fieldKey] !== undefined) {
@@ -47,6 +47,7 @@ export default async (c: Context): Promise<Response> => {
   }
 
   if (
+    (fields.post_slug !== undefined && typeof fields.post_slug !== "string") ||
     (fields.author !== undefined && typeof fields.author !== "string") ||
     (fields.email !== undefined && typeof fields.email !== "string") ||
     (fields.content_text !== undefined && typeof fields.content_text !== "string") ||
@@ -59,6 +60,10 @@ export default async (c: Context): Promise<Response> => {
   // 净化：后台写路径必须与前台一致，否则可直接写入 javascript: 链接
   if (fields.author !== undefined) fields.author = checkContent(fields.author);
   if (fields.email !== undefined) fields.email = fields.email.trim();
+  if (fields.post_slug !== undefined) {
+    fields.post_slug = fields.post_slug.trim();
+    if (!fields.post_slug) return c.json({ code: 400, message: "post_slug is required" }, 400);
+  }
   if (fields.url !== undefined) fields.url = sanitizeUrl(fields.url);
   if (fields.content_text !== undefined) fields.content_text = checkContent(fields.content_text);
   if (fields.content_html !== undefined) fields.content_html = sanitizeHtml(fields.content_html);
@@ -69,6 +74,7 @@ export default async (c: Context): Promise<Response> => {
   }
 
   const overLimit =
+    (fields.post_slug !== undefined && countCodePoints(fields.post_slug) > MAX_POST_SLUG) ||
     (fields.author !== undefined && fields.author.length > MAX_AUTHOR) ||
     (fields.email !== undefined && fields.email.length > MAX_EMAIL) ||
     (fields.content_text !== undefined && fields.content_text.length > MAX_CONTENT) ||

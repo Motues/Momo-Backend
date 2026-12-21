@@ -379,6 +379,7 @@ export default {
   'pages.commentDetailModal.emailPlaceholder': '邮箱地址',
   'pages.commentDetailModal.contentPlaceholder': '评论内容',
   'pages.commentDetailModal.postLabel': '来源文章',
+  'pages.commentDetailModal.postSlugPlaceholder': '文章标识（postSlug）',
   'pages.commentDetailModal.unknown': '未知',
   'pages.commentDetailModal.ipLabel': 'IP 地址',
   'pages.commentDetailModal.osBrowserLabel': '操作系统 / 浏览器',

@@ -14,14 +14,15 @@
 
 ## 修改评论内容 (PUT `/admin/comments/edit`)
 
-**请求体**：`id` 必填；`author`、`email`、`content_text`、`content_html`、`url`、`is_pinned`、`is_featured`、`blogger_liked` 至少一个，未传不修改。
+**请求体**：`id` 必填；`post_slug`、`author`、`email`、`content_text`、`content_html`、`url`、`is_pinned`、`is_featured`、`blogger_liked` 至少一个，未传不修改。
 
+- `post_slug` 必须是字符串，保存前去除两端空白且不能为空（`400 post_slug is required`），长度上限 200 个 Unicode 码点（超出返回 `400 Field length limit exceeded`）。
 - `is_pinned` / `is_featured` / `blogger_liked` 接受布尔或 `0`/`1`，落库 `0/1`，否则 `400 Invalid field type`。
-- 文本均净化；仅传 `content_text` 时自动渲染并净化 `content_html`；长度上限 `author` 100、`email` 254、`content_text` 2000、`content_html` 50000、`url` 500。
+- 除 `post_slug` 仅去除两端空白外，其余文本均净化；仅传 `content_text` 时自动渲染并净化 `content_html`；长度上限 `author` 100、`email` 254、`content_text` 2000、`content_html` 50000、`url` 500。
 - 三个标记仅在公开列表对应开关开启时下发；置顶优先。
 
 **成功**：`200 Comment updated`。
-**失败**：`400` `Invalid request parameters`（缺少 `id`）/ `No fields to update` / `Invalid field type` / `Field length limit exceeded`；`404 Comment not found`。
+**失败**：`400` `Invalid request parameters`（缺少 `id`）/ `No fields to update` / `Invalid field type` / `post_slug is required` / `Field length limit exceeded`；`404 Comment not found`。
 
 ## 管理员回复 (POST `/admin/comments/reply`)
 

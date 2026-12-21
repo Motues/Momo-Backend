@@ -1,7 +1,7 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
 import { parseMarkdown } from '../../utils/core/markdown';
-import { checkContent, sanitizeUrl, MAX_CONTENT, MAX_CONTENT_HTML, MAX_AUTHOR, MAX_EMAIL, MAX_URL } from '../../utils/security/security';
+import { checkContent, sanitizeUrl, countCodePoints, MAX_POST_SLUG, MAX_CONTENT, MAX_CONTENT_HTML, MAX_AUTHOR, MAX_EMAIL, MAX_URL } from '../../utils/security/security';
 
 export const updateComment = async (c: Context<{ Bindings: Bindings }>) => {
   const body = await c.req.json();
@@ -14,7 +14,7 @@ export const updateComment = async (c: Context<{ Bindings: Bindings }>) => {
     }, 400);
   }
 
-  const allowed = ['author', 'email', 'content_text', 'url', 'is_pinned', 'is_featured', 'blogger_liked'];
+  const allowed = ['post_slug', 'author', 'email', 'content_text', 'url', 'is_pinned', 'is_featured', 'blogger_liked'];
 
   for (const key of allowed) {
     if (fields[key] !== undefined && typeof fields[key] !== 'string') {
@@ -36,10 +36,15 @@ export const updateComment = async (c: Context<{ Bindings: Bindings }>) => {
   // 后台写路径必须与前台一致地净化，否则可直接写入 javascript: 链接
   if (fields.author !== undefined) fields.author = checkContent(fields.author);
   if (fields.email !== undefined) fields.email = fields.email.trim();
+  if (fields.post_slug !== undefined) {
+    fields.post_slug = fields.post_slug.trim();
+    if (!fields.post_slug) return c.json({ code: 400, message: 'post_slug is required' }, 400);
+  }
   if (fields.url !== undefined) fields.url = sanitizeUrl(fields.url);
   if (fields.content_text !== undefined) fields.content_text = checkContent(fields.content_text);
 
   if (
+    (fields.post_slug !== undefined && countCodePoints(fields.post_slug) > MAX_POST_SLUG) ||
     (fields.author !== undefined && fields.author.length > MAX_AUTHOR) ||
     (fields.email !== undefined && fields.email.length > MAX_EMAIL) ||
     (fields.content_text !== undefined && fields.content_text.length > MAX_CONTENT) ||

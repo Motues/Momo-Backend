@@ -218,6 +218,16 @@ describe('CommentDetailModal - 编辑流程', () => {
 		expect(wrapper.find('input[placeholder="个人网站 URL"]').element.value).toBe('https://x.example.com');
 	});
 
+	it('编辑态预填来源文章并可单独修改 post_slug', async () => {
+		const wrapper = mountModal({ comment: makeComment({ id: 12, postSlug: 'old-slug' }) });
+		await startEditing(wrapper);
+		const input = wrapper.find('input[placeholder="文章标识（postSlug）"]');
+		expect(input.element.value).toBe('old-slug');
+		await input.setValue('new-slug');
+		await byText(wrapper, '保存').trigger('click');
+		expect(wrapper.emitted('edit')).toEqual([[{ id: 12, post_slug: 'new-slug' }]]);
+	});
+
 	it('编辑态隐藏只读内容并显示可编辑控件', async () => {
 		const wrapper = mountModal({ comment: makeComment({ contentText: '原始内容' }) });
 		await startEditing(wrapper);
