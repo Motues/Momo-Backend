@@ -1,3 +1,8 @@
+# pnpm 9（Cloudflare Workers Builds 镜像默认版本）要求 packages 字段非空，
+# pnpm 11+ 仅需 allowBuilds；两者并存可同时兼容低版本与新版 pnpm。
+packages:
+  - '.'
+
 allowBuilds:
   esbuild: true
   sharp: true
