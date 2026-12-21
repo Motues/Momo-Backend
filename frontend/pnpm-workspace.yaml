@@ -1,2 +1,6 @@
+# pnpm 9 要求 packages 字段非空，pnpm 11+ 仅需 allowBuilds；两者并存以兼容。
+packages:
+  - '.'
+
 allowBuilds:
   esbuild: true
