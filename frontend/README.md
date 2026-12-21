@@ -1,10 +1,12 @@
 # Momo Comment Frontend
 
-Momo Backend 的评论组件，使用 Svelte 5 构建，以 `@motues/momo-comment` 发布。支持 CDN 单文件引入、ESM、Web Component，以及嵌套回复、点赞、排序、表情、暗色模式和中英文界面。
+**English** | [简体中文](./README.zh-CN.md)
 
-接入方式、配置项与自定义样式请阅读 [前端部署指南](../doc/guide/frontend.md)。
+The comment widget for Momo Backend, built with Svelte 5 and published as `@motues/momo-comment`. It supports single-file CDN loading, ESM, Web Components, nested replies, likes, sorting, emoji, dark mode, and Chinese/English UI.
 
-## 本地开发
+See the [Frontend Deployment guide](../doc/en/guide/frontend.md) for integration options, configuration and custom styles.
+
+## Local development
 
 ```bash
 pnpm install

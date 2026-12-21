@@ -307,6 +307,7 @@ export default defineConfig({
     'TODO.md',
     'CLAUDE.md',
     'README.md',
+    'README.zh-CN.md',
     'dashboard/**',
     'examples/**',
     'frontend/**',

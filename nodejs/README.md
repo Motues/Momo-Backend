@@ -1,15 +1,17 @@
 # Momo Backend Node.js
 
-Node.js 后端实现，基于 Hono 4、Drizzle ORM 与 better-sqlite3，与 Docker、Go、Cloudflare Worker 使用同一套 HTTP 契约。
+**English** | [简体中文](./README.zh-CN.md)
 
-部署、配置与升级请阅读 [Node.js 部署指南](../doc/guide/backend/nodejs.md)；接口与数据口径见 [参考文档](../doc/README.md)。
+The Node.js backend implementation, built with Hono 4, Drizzle ORM and better-sqlite3. It shares the same HTTP contract as Docker, Go and Cloudflare Worker.
 
-## 本地开发
+For deployment, configuration and upgrades, read the [Node.js deployment guide](../doc/en/guide/backend/nodejs.md); for API and data semantics, see the [reference docs](../doc/en/README.md).
+
+## Local development
 
 ```bash
 pnpm install
-pnpm dev       # 开发模式
-pnpm build     # 编译到 dist/
-pnpm start     # 运行编译产物
-pnpm test      # 运行测试
+pnpm dev       # development mode
+pnpm build     # compile to dist/
+pnpm start     # run the compiled output
+pnpm test      # run tests
 ```

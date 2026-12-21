@@ -1,6 +1,8 @@
-# Momo 评论组件接入示例
+# Momo Comment Widget Integration Examples
 
-这些示例演示在常见静态站与框架中加载 `@motues/momo-comment`（单文件 IIFE）：
+**English** | [简体中文](./README.zh-CN.md)
+
+These examples show how to load `@motues/momo-comment` (single-file IIFE) in common static sites and frameworks:
 
 - [Hugo](#hugo)
 - [Hexo](#hexo)
@@ -11,9 +13,9 @@
 - [Svelte](#svelte)
 - [Angular](#angular)
 
-所有示例的最小用法相同：引入 CDN 脚本后调用 `window.momo.init`，
-把 `apiUrl` 换成你的 Momo 后端地址，`slugId` 换成文章唯一标识。
-不要在 `apiUrl` 末尾加斜杠。
+All examples share the same minimal usage: include the CDN script and call `window.momo.init`,
+replacing `apiUrl` with your Momo backend URL and `slugId` with the post's unique identifier.
+Do not add a trailing slash to `apiUrl`.
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
@@ -23,13 +25,13 @@
 </script>
 ```
 
-> 单文件 IIFE 构建已把样式内联进 JS（具体以当前版本的 `dist/momo-comment.min.js` 为准）；
-> 如果存在独立 CSS 产物，请按发布的 `dist/` 目录实际文件引用。
+> The single-file IIFE build inlines styles into the JS (check the `dist/momo-comment.min.js` of the current release);
+> if a standalone CSS artifact exists, reference the actual files in the published `dist/` directory.
 
 ## Hugo
 
-模板文件见 [hugo/layouts/partials/momo-comments.html](./hugo/layouts/partials/momo-comments.html)。
-在 `layouts/_default/single.html`（或主题对应模板）中需要评论的位置加入：
+See [hugo/layouts/partials/momo-comments.html](./hugo/layouts/partials/momo-comments.html) for the template file.
+Add the following where you want comments in `layouts/_default/single.html` (or the equivalent template in your theme):
 
 ```go-html-template
 {{ if .Params.comments | default true }}
@@ -37,21 +39,21 @@
 {{ end }}
 ```
 
-`slugId` 使用 `.File.UniqueID`（或 `.RelPermalink`）保证文章切换时唯一。
+`slugId` uses `.File.UniqueID` (or `.RelPermalink`) so it stays unique when switching posts.
 
 ## Hexo
 
-在主题的 `layout/post.ejs`（或 `_partial/article.ejs`）文章末尾加入：
+Add the following to the end of a post in your theme's `layout/post.ejs` (or `_partial/article.ejs`):
 
 ```ejs
 <%- partial('_partial/momo-comments', { slugId: 'post/' + page.slug || page.path, title: page.title }) %>
 ```
 
-主题 `layout/_partial/momo-comments.ejs` 内容见 [hexo/momo-comments.ejs](./hexo/momo-comments.ejs)。
+The theme's `layout/_partial/momo-comments.ejs` content is in [hexo/momo-comments.ejs](./hexo/momo-comments.ejs).
 
 ## Astro
 
-把 [astro/MomoComments.astro](./astro/MomoComments.astro) 放到 `src/components/`，在文章页使用：
+Place [astro/MomoComments.astro](./astro/MomoComments.astro) in `src/components/` and use it on the post page:
 
 ```astro
 ---
@@ -63,19 +65,19 @@ const slugId = `blog/${Astro.params.slug}`;
 
 ## Next.js
 
-把 [nextjs/MomoComments.tsx](./nextjs/MomoComments.tsx) 放到组件目录，在文章页使用：
+Place [nextjs/MomoComments.tsx](./nextjs/MomoComments.tsx) in your components directory and use it on the post page:
 
 ```tsx
 import MomoComments from '@/app/components/MomoComments';
 
 export default function PostPage({ params }: { params: { slug: string } }) {
-  return <MomoComments apiUrl="https://api.example.com" slugId={`blog/${params.slug}`} title="文章评论" />;
+  return <MomoComments apiUrl="https://api.example.com" slugId={`blog/${params.slug}`} title="Comments" />;
 }
 ```
 
 ## Vue 3
 
-把 [vue/MomoComments.vue](./vue/MomoComments.vue) 放到组件目录，在文章页使用：
+Place [vue/MomoComments.vue](./vue/MomoComments.vue) in your components directory and use it on the post page:
 
 ```vue
 <script setup>
@@ -83,27 +85,27 @@ import MomoComments from '../components/MomoComments.vue';
 </script>
 
 <template>
-  <MomoComments api-url="https://api.example.com" :slug-id="`blog/${$route.params.slug}`" title="文章评论" />
+  <MomoComments api-url="https://api.example.com" :slug-id="`blog/${$route.params.slug}`" title="Comments" />
 </template>
 ```
 
-组件会按唯一 ID 复用同一个脚本标签，切换文章时销毁旧实例并重新初始化。
+The component reuses the same script tag by unique ID; when switching posts it destroys the old instance and reinitializes.
 
 ## React
 
-把 [react/MomoComments.tsx](./react/MomoComments.tsx) 放到组件目录，在页面中使用：
+Place [react/MomoComments.tsx](./react/MomoComments.tsx) in your components directory and use it on the page:
 
 ```tsx
 import MomoComments from './components/MomoComments';
 
 export default function PostPage({ slug }: { slug: string }) {
-  return <MomoComments apiUrl="https://api.example.com" slugId={`blog/${slug}`} title="文章评论" />;
+  return <MomoComments apiUrl="https://api.example.com" slugId={`blog/${slug}`} title="Comments" />;
 }
 ```
 
 ## Svelte
 
-把 [svelte/MomoComments.svelte](./svelte/MomoComments.svelte) 放到组件目录，在文章页使用：
+Place [svelte/MomoComments.svelte](./svelte/MomoComments.svelte) in your components directory and use it on the post page:
 
 ```svelte
 <script lang="ts">
@@ -111,12 +113,12 @@ export default function PostPage({ slug }: { slug: string }) {
   export let slug: string;
 </script>
 
-<MomoComments apiUrl="https://api.example.com" slugId={`blog/${slug}`} title="文章评论" />
+<MomoComments apiUrl="https://api.example.com" slugId={`blog/${slug}`} title="Comments" />
 ```
 
 ## Angular
 
-把 [angular/momo-comments.component.ts](./angular/momo-comments.component.ts) 放到组件目录，在独立组件或模块中导入 `MomoCommentsComponent` 后使用：
+Place [angular/momo-comments.component.ts](./angular/momo-comments.component.ts) in your components directory, import `MomoCommentsComponent` in a standalone component or module, then use it:
 
 ```ts
 import { Component } from '@angular/core';
@@ -126,14 +128,14 @@ import { MomoCommentsComponent } from './components/momo-comments.component';
   selector: 'app-post',
   standalone: true,
   imports: [MomoCommentsComponent],
-  template: `<momo-comments [apiUrl]="apiUrl" [slugId]="'blog/' + slug" title="文章评论" />`,
+  template: `<momo-comments [apiUrl]="apiUrl" [slugId]="'blog/' + slug" title="Comments" />`,
 })
 export class PostComponent {}
 ```
 
-## 接入检查清单
+## Integration checklist
 
-- 后端 `allow_origin` 包含站点域名（写接口会校验 Origin/Referer/post 来源）；
-- 生产环境使用 HTTPS 的 `apiUrl`，避免混合内容；
-- 评论容器 ID 在全页唯一；单页应用切换文章时按组件生命周期销毁并重建（后续实例 API 见发布说明）；
-- 首次接入可先在测试站点验证评论提交、审核与点赞开关。
+- The backend's `allow_origin` includes your site's domain (write endpoints validate the Origin/Referer/post source);
+- Use an HTTPS `apiUrl` in production to avoid mixed content;
+- Keep the comment container ID unique on the page; when a single-page app switches posts, destroy and recreate through the component lifecycle (see release notes for the instance API);
+- For a first integration, verify comment submission, moderation and the like toggle on a test site.

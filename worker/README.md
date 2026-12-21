@@ -1,10 +1,12 @@
 # Momo Backend Worker
 
-Cloudflare Worker 后端实现，基于 Hono 4、D1 与 KV，无需自备服务器；与 Docker、Go、Node.js 使用同一套 HTTP 契约。
+**English** | [简体中文](./README.zh-CN.md)
 
-部署、配置与升级请阅读 [Cloudflare Worker 部署指南](../doc/guide/backend/worker.md)；接口与数据口径见 [参考文档](../doc/README.md)。
+The Cloudflare Worker backend implementation, built with Hono 4, D1 and KV. It needs no server of your own and shares the same HTTP contract as Docker, Go and Node.js.
 
-## 本地开发
+For deployment, configuration and upgrades, read the [Cloudflare Worker deployment guide](../doc/en/guide/backend/worker.md); for API and data semantics, see the [reference docs](../doc/en/README.md).
+
+## Local development
 
 ```bash
 pnpm install
