@@ -539,6 +539,25 @@ describe('Comments —— 后端下发的展示配置', () => {
 		expect(container.querySelector('[data-test="emoji-trigger"]')).toBeTruthy();
 	});
 
+	it('press=false 时容器与主表单 / 回复框的表情按钮都带 is-press-off', async () => {
+		fetchMock(async () =>
+			jsonResponse(
+				listBody([makeComment()], { emoji_cdn_urls: ['https://cdn.example.com/owo.json'] })
+			)
+		);
+		const { container } = renderComments({ press: false });
+		await waitFor(() => expect(container.textContent).toContain('1 条评论'));
+
+		expect(container.querySelector('.comment-container').classList.contains('is-press-off')).toBe(true);
+		expect(container.querySelector('[data-test="emoji-trigger"]').classList.contains('is-press-off')).toBe(true);
+
+		await fireEvent.click(findButton(container, '回复'));
+		await waitFor(() => expect(container.querySelector('#reply-author-1')).toBeTruthy());
+		const triggers = [...container.querySelectorAll('[data-test="emoji-trigger"]')];
+		expect(triggers.length).toBeGreaterThanOrEqual(2);
+		expect(triggers.every((btn) => btn.classList.contains('is-press-off'))).toBe(true);
+	});
+
 	it('emoji_cdn_urls 多来源原样传给面板：首屏零请求，打开面板时按顺序并发拉取', async () => {
 		const cdnA = 'https://a.example.com/owo.json';
 		const cdnB = 'https://b.example.com/owo.json';

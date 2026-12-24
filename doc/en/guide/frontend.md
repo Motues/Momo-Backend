@@ -36,7 +36,8 @@ Save it as an HTML file or paste it directly into your blog template:
       slugId: 'blog/hello',               // required: unique identifier for this post
       title: 'Hello World',               // optional: post title, defaults to document.title
       lang: 'en',                         // optional: zh-cn (default) or en
-      reveal: true                        // optional: reveal animation on scroll, true by default
+      reveal: true,                       // optional: reveal animation on scroll, true by default
+      press: true                         // optional: press feedback, true by default
     });
   </script>
 </body>
@@ -55,6 +56,7 @@ The `1.9.0` in the example matches the current package version; check the compat
 | `title` | No | Post title; defaults to `document.title` |
 | `lang` | No | UI language: `zh-cn` (default) or `en` |
 | `reveal` | No | Whether to enable the scroll reveal animation; defaults to `true` |
+| `press` | No | Whether to enable press feedback (active color / outline on buttons, links, emoji and verification retry); defaults to `true`; hover and reveal are unaffected when off |
 | `notify` | No | Notification style: `'native'` (default, `alert`), `'toast'` or `(message, kind) => void` |
 | `hooks` | No | Render hooks: `content(comment, contentHtml)` rewrites the comment HTML, `avatar(comment, defaultAvatar)` returns a custom avatar, and `className(comment, depth)` appends a class to the comment node |
 
@@ -94,6 +96,8 @@ Web Component usage (call `defineMomoElement()` first in ESM; call `momo.defineE
   lang="zh-cn"
 ></momo-comments>
 ```
+
+`<momo-comments>` attributes map to init options and remount when changed: `api-url`, `slug-id`, `lang`, `title`, `reveal`, `press`, `notify` (pass `"false"` or `"0"` to `reveal` / `press` to turn them off; omitting keeps the default on).
 
 ## Version Compatibility
 

@@ -36,7 +36,8 @@
       slugId: 'blog/hello',               // 必填：文章唯一标识
       title: 'Hello World',               // 可选：文章标题，默认取 document.title
       lang: 'zh-cn',                      // 可选：zh-cn（默认）或 en
-      reveal: true                        // 可选：滚动入场动画，默认 true
+      reveal: true,                       // 可选：滚动入场动画，默认 true
+      press: true                         // 可选：按压反馈样式，默认 true
     });
   </script>
 </body>
@@ -55,6 +56,7 @@
 | `title` | 否 | 文章标题，默认使用 `document.title` |
 | `lang` | 否 | 界面语言：`zh-cn`（默认）或 `en` |
 | `reveal` | 否 | 是否启用滚动上浮入场动画，默认 `true` |
+| `press` | 否 | 是否启用按压反馈样式（按钮 / 链接 / 表情等按下变色与描边），默认 `true`；关闭后保留 hover 与入场动画 |
 | `notify` | 否 | 提示方式：`'native'`（默认，`alert`）、`'toast'` 或 `(message, kind) => void` |
 | `hooks` | 否 | 渲染钩子：`content(comment, contentHtml)` 改写正文 HTML、`avatar(comment, defaultAvatar)` 自定义头像、`className(comment, depth)` 追加评论节点 class |
 
@@ -94,6 +96,8 @@ Web Component 用法（ESM 中先调用 `defineMomoElement()`，CDN 场景调用
   lang="zh-cn"
 ></momo-comments>
 ```
+
+`<momo-comments>` 的属性对应初始化选项并实时重新挂载：`api-url`、`slug-id`、`lang`、`title`、`reveal`、`press`、`notify`（`reveal` / `press` 传 `"false"` 或 `"0"` 关闭，不传则保持默认开启）。
 
 ## 版本兼容
 

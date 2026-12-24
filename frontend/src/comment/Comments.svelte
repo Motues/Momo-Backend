@@ -29,6 +29,7 @@
   export let postTitle: string;
   export let apiUrl: string;
   export let reveal: boolean = true;
+  export let press: boolean = true;
   // 提示方式：native（默认 alert）/ toast / 自定义函数
   export let notifyOption: NotifyOption = 'native';
   // 宿主可选的少量渲染钩子
@@ -468,7 +469,7 @@
   /** 通知 + 同步屏幕阅读器状态区（toast/native/custom 都走同一条链路） */
   function notifyUser(message: string, kind: 'info' | 'success' | 'error' | 'warning' = 'info'): void {
     statusMessage = message;
-    notifyMessage(message, notifyOption, kind);
+    notifyMessage(message, notifyOption, kind, press);
   }
 
   function markReady(): void {
@@ -782,7 +783,7 @@
   });
 </script>
 
-<div class="mt-4 mx-auto comment-container" class:is-reveal-off={!reveal} id="comments">
+<div class="mt-4 mx-auto comment-container" class:is-reveal-off={!reveal} class:is-press-off={!press} id="comments">
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-test="comments-status">{statusMessage}</p>
   <div data-reveal="rise" class="mt-4">
     <!-- novalidate：接管浏览器原生校验气泡，改用内容输入区下方的一条表单级内联错误 -->
@@ -863,7 +864,7 @@
       <div class="relative flex flex-wrap justify-between items-center gap-3">
         <!-- 表情按钮：后端关闭表情或地址列表为空时不渲染 -->
         {#if emojiAvailable}
-          <EmojiPicker {language} cdnUrls={emojiCdnUrls} disabled={showPreview}
+          <EmojiPicker {language} cdnUrls={emojiCdnUrls} disabled={showPreview} {press}
             bind:emojiSet onPick={insertEmoji} />
         {/if}
 
@@ -882,12 +883,12 @@
             type="button"
             on:click={togglePreview}
             disabled={!showPreview && !content.trim()}
-            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:bg-transparent"
+            class="comment-press-btn rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
           >
             {showPreview ? t('comments.write') : t('comments.preview')}
           </button>
           <button type="submit" disabled={submitting || !canSubmit}
-            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:bg-transparent">
+            class="comment-press-btn rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent">
             {submitting ? t('comments.sending') : t('comments.send')}
           </button>
         </div>
@@ -924,7 +925,7 @@
               <button type="button" data-test={`comment-sort-${option}`}
                 aria-pressed={sortOrder === option}
                 on:click={() => handleSortChange(option)}
-                class="cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === option ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
+                class="comment-sort-btn cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === option ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
                 {sortLabel(option)}
               </button>
             {/each}
@@ -939,7 +940,7 @@
           <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
             {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
             emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady} {likesEnabled}
-            {notifyOption} {hooks} {focusCommentId} {onError}
+            {notifyOption} {press} {hooks} {focusCommentId} {onError}
             on:emojiSetChange={(e) => (emojiSet = e.detail)}
             on:reply={(e) => setReplyingTo(e.detail)}
             on:cancel={() => setReplyingTo(null)}
@@ -960,7 +961,7 @@
         <div class="flex justify-center mt-8">
           <button on:click={loadMoreComments}
             disabled={loadingMore}
-            class="rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+            class="comment-press-btn rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent transition-colors duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
             {#if loadingMore}
               <svg class="animate-spin h-4 w-4 text-[var(--text-color)]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

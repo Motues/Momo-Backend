@@ -113,6 +113,18 @@ describe('main.ts —— 全局入口', () => {
 		expect(container.classList.contains('is-reveal-on')).toBe(true);
 	});
 
+	it('press:false 时关闭按压反馈：容器带 is-press-off；默认不带', async () => {
+		const offTarget = mountTarget('momo-press-off');
+		window.momo.init({ el: offTarget, apiUrl: API_URL, slugId: '/posts/demo', press: false });
+		await waitFor(() => expect(offTarget.querySelector('#comments')).toBeTruthy());
+		expect(offTarget.querySelector('.comment-container').classList.contains('is-press-off')).toBe(true);
+
+		const onTarget = mountTarget('momo-press-on');
+		window.momo.init({ el: onTarget, apiUrl: API_URL, slugId: '/posts/demo' });
+		await waitFor(() => expect(onTarget.querySelector('#comments')).toBeTruthy());
+		expect(onTarget.querySelector('.comment-container').classList.contains('is-press-off')).toBe(false);
+	});
+
 	it('未传 title 时回退到 document.title（提交请求里会带上）', async () => {
 		const alertSpy = vi.fn();
 		vi.stubGlobal('alert', alertSpy);

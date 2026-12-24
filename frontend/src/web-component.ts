@@ -1,15 +1,15 @@
 import { init } from './api';
 import type { MomoInstance } from './types';
 
-const OBSERVED_ATTRIBUTES = ['api-url', 'slug-id', 'lang', 'title', 'reveal', 'notify'];
+const OBSERVED_ATTRIBUTES = ['api-url', 'slug-id', 'lang', 'title', 'reveal', 'press', 'notify'];
 
-function parseReveal(value: string | null): boolean | undefined {
+function parseBoolean(value: string | null): boolean | undefined {
   if (value === null) return undefined;
   return value !== 'false' && value !== '0';
 }
 
 /**
- * <momo-comments api-url="..." slug-id="..." lang="zh-cn" title="..." reveal="true" notify="native">
+ * <momo-comments api-url="..." slug-id="..." lang="zh-cn" title="..." reveal="true" press="true" notify="native">
  *
  * 轻型 Web Component 封装：内部复用同一套 init/实例生命周期，属性变化会更新或重挂载。
  * 需要在浏览器中调用 `defineMomoElement()`（ESM 入口会自动注册一次）。
@@ -52,7 +52,8 @@ class MomoCommentsElement extends HTMLElement {
       slugId,
       lang: this.getAttribute('lang') || undefined,
       title: this.getAttribute('title') || undefined,
-      reveal: parseReveal(this.getAttribute('reveal')),
+      reveal: parseBoolean(this.getAttribute('reveal')),
+      press: parseBoolean(this.getAttribute('press')),
       notify: (this.getAttribute('notify') as 'native' | 'toast' | null) || 'native',
       onReady: (detail: any) => this._emit('ready', detail),
       onSubmitSuccess: (detail: any) => this._emit('submit-success', detail),

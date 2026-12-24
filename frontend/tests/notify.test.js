@@ -150,6 +150,16 @@ describe("notify —— 'toast' 模式", () => {
 		expect(document.querySelector('[data-momo-toast-host]')).toBeNull();
 		expect(document.querySelectorAll('[data-test="momo-toast"]').length).toBe(0);
 	});
+
+	it('press=false 时 toast 带 is-press-off（notify 第四参 / showToast 第三参），默认不带', () => {
+		notify('关闭按压', 'toast', 'info', false);
+		const toast = document.querySelector('[data-test="momo-toast"]');
+		expect(toast.classList.contains('is-press-off')).toBe(true);
+
+		showToast('默认开启', 'info');
+		const toasts = document.querySelectorAll('[data-test="momo-toast"]');
+		expect(toasts[1].classList.contains('is-press-off')).toBe(false);
+	});
 });
 
 describe('notify —— 自定义函数与确认框', () => {

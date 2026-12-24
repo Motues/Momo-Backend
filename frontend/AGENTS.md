@@ -55,15 +55,16 @@ pnpm test:coverage
 <script>momo.init({ el: '#momo-comment', apiUrl: 'https://api.example.com', slugId: 'blog/x' });</script>
 ```
 
-`src/main.ts` 的选项：`el`（CSS 选择器或 DOM 元素） / `apiUrl` / `slugId` 必填，`lang`、`title`、`reveal`、`notify`、`hooks`、`onReady`、`onSubmitSuccess`、`onError` 可选；`apiUrl` 不要带尾斜杠（代码直接拼 `${apiUrl}/api/...`）。`init` 返回 `{ update({ slugId, title }), destroy() }`，同一容器重复初始化会先清理旧实例。
+`src/main.ts` 的选项：`el`（CSS 选择器或 DOM 元素） / `apiUrl` / `slugId` 必填，`lang`、`title`、`reveal`、`press`、`notify`、`hooks`、`onReady`、`onSubmitSuccess`、`onError` 可选；`apiUrl` 不要带尾斜杠（代码直接拼 `${apiUrl}/api/...`）。`init` 返回 `{ update({ slugId, title }), destroy() }`，同一容器重复初始化会先清理旧实例。
 
 公开查询方法：`window.momo.getCommentCount({ apiUrl, postSlug })`（ESM 默认对象/命名导出一致）→ `GET /api/comments/count?post_slug=<slug>`，返回 `Promise<number>`；参数非空校验失败、HTTP 非 200 或 `data.count` 非数字都会 reject。
 
 ## 4. 关键约定
 
-- **与 `../Momo/src/components/comment/**` 对齐**：类名、令牌、HTML 契约保持一致，样式才能整段复制。`CommentItem.svelte` 与 Momo 版只差 import 路径；`Comments.svelte` 额外有 `apiUrl` / `reveal` props、`momo_comment_user_info` 存储键和 reveal 初始化；`owo.ts`、`render.ts`、`hashwx*.ts`、`sha256.ts` 逐字节相同。同步改动时两边一起改。
+- **与 `../Momo/src/components/comment/**` 对齐**：类名、令牌、HTML 契约保持一致，样式才能整段复制。`CommentItem.svelte` 与 Momo 版只差 import 路径和 `press` 透传；`Comments.svelte` 额外有 `apiUrl` / `reveal` / `press` props、`momo_comment_user_info` 存储键和 reveal 初始化；`owo.ts`、`render.ts`、`hashwx*.ts`、`sha256.ts` 逐字节相同。同步改动时两边一起改。
 - **776px 断点**：移动端拍平、表情面板自动收起用 `matchMedia('(max-width: 776px)')`，第三方验证容器的响应式样式也用同断点；涉及处：`CommentItem.svelte`、`EmojiPicker.svelte`、`SilentVerify.svelte`、`CaptchaVerify.svelte`，改动时保持同步。
 - **入场动画**：模板写 `data-reveal="rise"`，**禁用 `data-aos`**；只有顶层评论带这个属性，回复跟随根评论一起浮出。脚本 `utils/reveal.ts` 只加 `.is-revealed`，样式挂在 `.comment-container.is-reveal-on` 闸门下；`reveal: false` 时不初始化观察器。
+- **按压反馈开关**：`press`（默认 `true`）关闭时容器带 `is-press-off`，只禁用组件内 `:active` 按压反馈（按钮 / 链接 / 排序 / 头像 / 表情 / 验证重试 / toast 关闭 / 回复父评论下划线），hover 与入场动画不变；表情面板 portal 到 body、toast 挂到 body，各自也接收 `press` 并带自己的 `is-press-off`。
 - **设计令牌**：数值只在 `src/style/main.css`；模板用 `rounded-[var(--momo-radius-sm)]`（默认 6px）、`text-[var(--text-color-70)]` 等任意值引用。圆角/动画默认值挂在 `:where(:root)`，颜色在 `.comment-container` 上以 `var(--momo-*, 默认值)` 落地，宿主覆盖同名变量即可。
 - **多语言**：调用统一 `t('comments.xxx')`，`src/i18n/key.ts` 是键契约，`zh-cn` 是回退语言；新增文案要同步 `key.ts`、`zh-cn.ts`、`en.ts` 与测试键集快照。
 - **暗色模式**：宿主在 `html`/`body` 挂 `[data-theme="dark"]`；未挂时验证配色跟随 `prefers-color-scheme`，`[data-theme="light"]` 可把验证配色锁回浅色。
@@ -92,7 +93,7 @@ pnpm test:coverage
 - 所有网络调用用 `vi.stubGlobal('fetch', ...)` / `tests/helpers.js` 替换，测试离线运行，不连真实后端、CDN 或 SMTP。
 - 合入前至少跑 `pnpm test`；改 `src/style/main.css` 时 `tests/theme.test.js` 会按文本断言 token、暗色、reveal，以及「普通 CSS 里禁止 `:global(`」。
 - `tests/` 按模块拆分：`comments.test.js`、`comment-item.test.js`、`silent-verify.test.js`、`emoji-*.test.js`、`theme.test.js`、`main-entry.test.js` 等；`theme.test.js` 直接读源码文件做文本断言，改 CSS/模板时最容易撞上。
-- `tests/main-entry.test.js` 覆盖 `window.momo`、默认语言、`slugId` 请求参数与 `reveal:false`；改 `src/main.ts` 必须跑它。
+- `tests/main-entry.test.js` 覆盖 `window.momo`、默认语言、`slugId` 请求参数、`reveal:false` 与 `press:false`；改 `src/main.ts` 必须跑它。
 - 用例直接 import `src/*.svelte` / `src/*.ts`，不读 `dist/`；改源码即可测试，不需要先 build。
 - `npm publish` 通过 GitHub Actions 的 npm Trusted Publishing（OIDC）发布：工作流 `.github/workflows/publish-npm.yml` 由 `v*` 标签或手动 `workflow_dispatch` 触发，无需 `NPM_TOKEN`；`package.json` 的 `repository.url` 必须与 GitHub 仓库一致。npmjs.com 的 Trusted Publisher 需配置 Organization/user、Repository、Workflow filename（`publish-npm.yml`）并允许 `npm publish`。改版本号、打 tag 与手动发布都不要自行执行；只有用户明确要求时才发布。
 

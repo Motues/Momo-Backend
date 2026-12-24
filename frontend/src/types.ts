@@ -18,6 +18,8 @@ export interface MomoInitOptions {
   lang?: string;
   title?: string;
   reveal?: boolean;
+  /** 按压反馈样式，默认 true；关闭后只禁用组件内 :active 按压反馈，hover 保留 */
+  press?: boolean;
   /** 提示方式，默认 'native'（alert） */
   notify?: NotifyOption;
   /** 少量渲染钩子 */

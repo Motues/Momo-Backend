@@ -103,7 +103,30 @@ describe('主题样式 —— 设计 token（与 Momo 同名同值）', () => {
 		expect(css).toContain('--momo-radius-xs: 4px');
 		expect(css).toContain('--momo-radius-sm: 6px');
 		expect(css).toContain('--momo-t-reveal:');
+		expect(css).toContain('--momo-t-fast: 140ms');
+		expect(css).toContain('--momo-t-press: 90ms');
 		expect(css).toContain('--momo-rise-prose:');
+	});
+
+	it('评论按压反馈类与 Momo 同步：hover / active 分档，关闭时由 is-press-off 闸门禁用', () => {
+		expect(css).toContain('.comment-press-btn:not(:disabled):hover');
+		expect(css).toContain('.comment-container:not(.is-press-off) .comment-press-btn:not(:disabled):active');
+		expect(css).toContain('.comment-container:not(.is-press-off) .comment-action-link:not(:disabled):active');
+		expect(css).toContain('.comment-container:not(.is-press-off) .comment-sort-btn:active');
+		expect(css).toContain('.comment-container:not(.is-press-off) .comment-avatar-btn:active');
+		expect(css).toContain('.momo-toast:not(.is-press-off) .momo-toast-close:active');
+	});
+
+	it('组件内 scoped 的 :active 规则同样受 is-press-off 控制（表情面板 / 无感验证）', () => {
+		expect(picker).toContain('.emoji-panel:not(.is-press-off) .emoji-tab-active:active');
+		expect(picker).toContain('.emoji-panel:not(.is-press-off) .emoji-hoverable:active');
+		expect(picker).toContain('.emoji-trigger:not(.is-press-off):active');
+		expect(picker).toContain('.emoji-panel:not(.is-press-off) .emoji-refresh:active');
+		expect(picker).toContain('.emoji-panel:not(.is-press-off) .emoji-action:active');
+		const verify = read('../src/verify/SilentVerify.svelte');
+		expect(verify).toContain(
+			':global(.comment-container:not(.is-press-off)) .verify-error.verify-retryable:active'
+		);
 	});
 
 	it('次要文字色 --text-color-70 由正文色推导（宿主换 --momo-text-color 时一起变）', () => {
@@ -157,6 +180,10 @@ describe('主题样式 —— 表情面板（portal 到 body 后的文字颜色�
 		expect(picker).toMatch(/emoji-text-item[^"]*text-\[var\(--text-color\)\]/);
 		// 图片包里的兜底字符（没有 shortcode 的分支）
 		expect(picker).toMatch(/<span class="text-base leading-none text-\[var\(--text-color\)\]">/);
+	});
+
+	it('面板 portal 后仍能拿到 --accent-soft（表情重试 / 部分失败按钮的 hover 底色）', () => {
+		expect(picker).toContain("'--accent-soft'");
 	});
 });
 

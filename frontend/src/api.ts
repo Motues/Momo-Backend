@@ -122,6 +122,7 @@ export function init(options: MomoInitOptions): MomoInstance | undefined {
       language: options.lang || 'zh-cn',
       postTitle: currentTitle,
       reveal: options.reveal !== false,
+      press: options.press !== false,
       notifyOption: options.notify ?? 'native',
       hooks: options.hooks ?? null,
       controller,

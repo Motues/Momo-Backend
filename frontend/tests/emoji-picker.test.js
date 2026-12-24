@@ -83,6 +83,16 @@ describe('EmojiPicker —— 打开与关闭', () => {
 		expect(fetch.calls).toEqual([]);
 	});
 
+	it('press=false 时触发按钮与 portal 面板都带 is-press-off', async () => {
+		fetchMock(async () => jsonResponse(OWO));
+		const { container } = renderPicker({ press: false });
+		expect(trigger(container).classList.contains('is-press-off')).toBe(true);
+
+		await fireEvent.click(trigger(container));
+		await waitFor(() => expect(panel()).toBeTruthy());
+		expect(panel().classList.contains('is-press-off')).toBe(true);
+	});
+
 	it('首次打开面板时只请求配置的 owo.json（绝不请求本站 /api/emoji）', async () => {
 		const fetch = fetchMock(async () => jsonResponse(OWO));
 		const { container } = renderPicker();

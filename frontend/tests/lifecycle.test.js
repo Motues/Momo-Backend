@@ -367,6 +367,11 @@ describe('Web Component 封装与 ESM 入口', () => {
 		el.setAttribute('slug-id', '/posts/two');
 		await waitFor(() => expect(fetch.mock.calls.some((c) => String(c[0]).includes('post_slug=%2Fposts%2Ftwo'))).toBe(true));
 
+		el.setAttribute('press', 'false');
+		await waitFor(() => expect(el.querySelector('.comment-container')?.classList.contains('is-press-off')).toBe(true));
+		el.setAttribute('press', 'true');
+		await waitFor(() => expect(el.querySelector('.comment-container')?.classList.contains('is-press-off')).toBe(false));
+
 		el.remove();
 		expect(el.querySelector('#comments')).toBeNull();
 	});
