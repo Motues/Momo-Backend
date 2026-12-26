@@ -19,7 +19,7 @@ const { apiUrl, slugId, title = '', lang = 'zh-cn' } = Astro.props;
     };
     if (window.momo) return ensure();
     var script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js';
+    script.src = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.1/dist/momo-comment.min.js';
     script.onload = ensure;
     document.head.appendChild(script);
   })();

@@ -9,7 +9,7 @@
   type MomoInstance = { destroy?: () => void };
 
   const SCRIPT_ID = 'momo-comment-script';
-  const SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js';
+  const SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.1/dist/momo-comment.min.js';
 
   let container: HTMLDivElement;
   let instance: MomoInstance | null = null;

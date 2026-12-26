@@ -13,7 +13,7 @@ Go 版 Momo Backend 的落地细节。全局契约（三端一致、同步规则
 ## 2. 目录地图
 
 ```
-main.go                          入口：读配置 → sqlite.OpenDB → InitSchema → 注册路由 → 优雅关闭（Version 1.9.0）
+main.go                          入口：读配置 → sqlite.OpenDB → InitSchema → 注册路由 → 优雅关闭（Version 1.9.1）
 internal/config/config.go        ./config/config.yaml 的读取与首次生成：PORT、可选 TRUST_PROXY
 internal/handler/http/           Gin 层。router.go 是全部路由（/api 公开、/admin 走 AuthMiddleware）；
                                  admin.go / comment.go / comment_like.go / link_*.go / verify*.go / health.go 按资源分文件
@@ -39,7 +39,7 @@ internal/pkg/utils/internal/testutil/  子包测试共用的临时 sqlite 与 do
 ```bash
 cd go
 go run main.go                              # 按 ./config/config.yaml 的 PORT 监听（默认 3000）
-go build -o ./build/momo-backend main.go    # 与 Dockerfile 同款；--version 打印 1.9.0
+go build -o ./build/momo-backend main.go    # 与 Dockerfile 同款；--version 打印 1.9.1
 go test ./...                               # 全量，未缓存约 2–3 分钟（handler/http 最慢，首次含编译更久）
 go test ./internal/repository/sqlite -run Migrate -v   # 只跑迁移用例
 ```

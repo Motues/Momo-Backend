@@ -16,7 +16,7 @@ type Props = {
 };
 
 const SCRIPT_ID = 'momo-comment-script';
-const SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js';
+const SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.1/dist/momo-comment.min.js';
 
 export default function MomoComments({ apiUrl, slugId, title = '', lang = 'zh-cn' }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);

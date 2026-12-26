@@ -11,7 +11,7 @@
 4. Make sure the backend `allow_origin` includes your site's domain; use HTTPS in production.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.1/dist/momo-comment.min.js"></script>
 <div id="momo-comment"></div>
 <script>
   momo.init({

@@ -1,6 +1,6 @@
 # 前端部署
 
-评论组件 `@motues/momo-comment` 使用 Svelte 5 构建，支持 CDN 单文件引入、ESM / npm 与 Web Component 三种用法。当前版本为 `1.9.0`。
+评论组件 `@motues/momo-comment` 使用 Svelte 5 构建，支持 CDN 单文件引入、ESM / npm 与 Web Component 三种用法。当前版本为 `1.9.1`。
 
 ## 准备后端地址与跨域
 
@@ -28,7 +28,7 @@
   <!-- 必填：评论容器，el 要指向这个元素 -->
   <div id="momo-comment"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.0/dist/momo-comment.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@motues/momo-comment@1.9.1/dist/momo-comment.min.js"></script>
   <script>
     momo.init({
       el: '#momo-comment',                // 必填：CSS 选择器或 DOM 元素
@@ -44,7 +44,7 @@
 </html>
 ```
 
-示例中的 `1.9.0` 与当前包版本一致；升级前请对照下方兼容表。
+示例中的 `1.9.1` 与当前包版本一致；升级前请对照下方兼容表。
 
 ## 初始化选项
 
@@ -108,7 +108,7 @@ Web Component 用法（ESM 中先调用 `defineMomoElement()`，CDN 场景调用
 | 1.5.0 及更早 | v1 后端（旧版 SHA-256 无感验证） |
 | 1.6.0 – 1.6.x | v2 后端（HashWX + Instrumentation 环境质询） |
 | 1.7.0 – 1.7.x | v2 后端 + 表情配置契约 v2（`emoji_enabled` / `emoji_cdn_url`） |
-| 1.8.0 及以后（当前 1.9.0） | v2 后端 + 表情配置契约 v3（`emoji_cdn_urls` 多来源，回落 `emoji_cdn_url`）+ 链接安全审查（`urlDormant` / `admin_email_hashes`） |
+| 1.8.0 及以后（当前 1.9.1） | v2 后端 + 表情配置契约 v3（`emoji_cdn_urls` 多来源，回落 `emoji_cdn_url`）+ 链接安全审查（`urlDormant` / `admin_email_hashes`） |
 
 ## 自定义样式
 
