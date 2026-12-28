@@ -1135,6 +1135,86 @@ describe("PUT /admin/comments/edit", () => {
   });
 });
 
+describe("PUT /admin/comments/post-slug", () => {
+  it("缺少 token 返回 401", async () => {
+    const res = await api("/admin/comments/post-slug", {
+      method: "PUT",
+      body: { from_slug: "/posts/old", post_slug: "/posts/new" },
+    });
+    expect(res.status).toBe(401);
+    expect((await json(res)).message).toBe("Invalid token");
+  });
+
+  it("参数缺失、类型错误、空标识、超长或相同标识返回 400", async () => {
+    const token = await loginToken();
+    const cases: Array<[unknown, string]> = [
+      [{}, "Invalid request parameters"],
+      [{ from_slug: 1, post_slug: "/posts/new" }, "Invalid request parameters"],
+      [{ from_slug: "/posts/old", post_slug: null }, "Invalid request parameters"],
+      [{ from_slug: "   ", post_slug: "/posts/new" }, "from_slug is required"],
+      [{ from_slug: "/posts/old", post_slug: "  " }, "post_slug is required"],
+      [{ from_slug: "/posts/old", post_slug: "文".repeat(201) }, "Field length limit exceeded"],
+      [{ from_slug: "/posts/same", post_slug: "  /posts/same  " }, "from_slug and post_slug must be different"],
+    ];
+    for (const [body, message] of cases) {
+      const res = await api("/admin/comments/post-slug", { method: "PUT", token, body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect((await json(res)).message, JSON.stringify(body)).toBe(message);
+    }
+  });
+
+  it("迁移旧文章下全部状态评论，保留 ID、回复关系与点赞，并合并到新文章", async () => {
+    const token = await loginToken();
+    const root = seedComment({ post_slug: "/posts/old", status: "approved", author: "root" });
+    const child = seedComment({
+      post_slug: "/posts/old",
+      status: "pending",
+      parent_id: root,
+      author: "child",
+    });
+    const rejected = seedComment({ post_slug: "/posts/old", status: "rejected", author: "rejected" });
+    const deleted = seedComment({ post_slug: "/posts/old", status: "deleted", author: "deleted" });
+    const other = seedComment({ post_slug: "/posts/other", author: "other" });
+    const existingNew = seedComment({ post_slug: "/posts/new", author: "existing-new" });
+    db.run(sql`
+      INSERT INTO "CommentLike" ("comment_id", "visitor_hash", "created_at")
+      VALUES (${root}, 'visitor-1', ${1700000000000})
+    `);
+
+    const res = await api("/admin/comments/post-slug", {
+      method: "PUT",
+      token,
+      body: { from_slug: "  /posts/old  ", post_slug: "  /posts/new  " },
+    });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({
+      code: 200,
+      message: "Comments migrated successfully",
+      data: { updated: 4 },
+    });
+
+    const rows = db.all(sql`SELECT id, post_slug, parent_id, status FROM "Comment" ORDER BY id`) as any[];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get(root)).toMatchObject({ post_slug: "/posts/new", status: "approved", parent_id: null });
+    expect(byId.get(child)).toMatchObject({ post_slug: "/posts/new", parent_id: root, status: "pending" });
+    expect(byId.get(rejected)).toMatchObject({ post_slug: "/posts/new", status: "rejected" });
+    expect(byId.get(deleted)).toMatchObject({ post_slug: "/posts/new", status: "deleted" });
+    expect(byId.get(other)?.post_slug).toBe("/posts/other");
+    expect(byId.get(existingNew)?.post_slug).toBe("/posts/new");
+
+    const like = db.get(sql`SELECT comment_id FROM "CommentLike" WHERE visitor_hash = 'visitor-1'`) as any;
+    expect(like.comment_id).toBe(root);
+
+    const again = await api("/admin/comments/post-slug", {
+      method: "PUT",
+      token,
+      body: { from_slug: "/posts/old", post_slug: "/posts/new" },
+    });
+    expect(again.status).toBe(200);
+    expect((await json(again)).data).toEqual({ updated: 0 });
+  });
+});
+
 describe("PUT /admin/password", () => {
   it("缺少 token 返回 401", async () => {
     const res = await api("/admin/password", {

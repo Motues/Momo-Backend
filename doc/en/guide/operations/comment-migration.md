@@ -14,6 +14,14 @@
 - The dashboard does not overwrite existing comments; the file size limit is 10 MB.
 - Node.js / Go / Worker share the same import flow.
 
+## Migrate Existing Comments After a Post Identifier Change
+
+Existing comments do not follow automatically when a post identifier (`post_slug`) changes. In the admin dashboard, open “Comments” and click “Migrate post comments”, then enter the old and new post identifiers and confirm:
+
+- All comments under the old identifier (including pending, rejected and deleted ones) are migrated to the new identifier in one operation; comment IDs, likes and reply relationships stay unchanged, and comments already under the new identifier are merged.
+- Only comment data is migrated; `VerifyRecord` authentication records and `EmailVerification` email verification records are not modified.
+- For API usage, see `PUT /admin/comments/post-slug` in the [Comment Management API](../../api/admin-comments.md).
+
 ## Supported Sources
 
 | `--source` | Input | Key notes |

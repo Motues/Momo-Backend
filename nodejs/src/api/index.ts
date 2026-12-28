@@ -16,6 +16,7 @@ import verifySolution from "./public/verifySolution";
 import getAllComments from "./admin/getAllComments";
 import changeCommentStatus from "./admin/changeCommentStatus";
 import updateComment from "./admin/updateComment";
+import migrateComments from "./admin/migrateComments";
 import postReply from "./admin/postReply";
 import login from "./admin/login";
 import getStatsOverview from "./admin/getStatsOverview";
@@ -35,4 +36,4 @@ import health from "./health";
 import { getSecuritySessions, revokeAllSessions } from "./admin/adminSecurity";
 
 export { getCommentBySlug, getCommentCount, unsubscribeReply, postComment, verifyEmail, verifyChallenge, verifySolution, linkSyncConfirm, linkDormantNoticePage, linkDormantNoticeConfirm, linkDormantNoticeUpdate, likeComment, unlikeComment };
-export { getAllComments, changeCommentStatus, updateComment, postReply, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, getSecuritySessions, revokeAllSessions, health };
+export { getAllComments, changeCommentStatus, updateComment, migrateComments, postReply, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, getSecuritySessions, revokeAllSessions, health };

@@ -18,6 +18,7 @@ import {
   getAllComments,
   changeCommentStatus,
   updateComment,
+  migrateComments,
   postReply,
   login,
   getStatsOverview,
@@ -87,6 +88,7 @@ router.post("/admin/security/sessions/revoke-all", revokeAllSessions);
 router.get("/admin/comments/list", getAllComments);
 router.put("/admin/comments/status", changeCommentStatus);
 router.put("/admin/comments/edit", updateComment);
+router.put("/admin/comments/post-slug", migrateComments);
 router.post("/admin/comments/reply", postReply);
 router.post("/admin/login", login);
 

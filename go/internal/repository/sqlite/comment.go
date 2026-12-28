@@ -324,6 +324,16 @@ func (r *commentRepo) UpdateComment(ctx context.Context, id int64, fields map[st
 	return err
 }
 
+// UpdatePostSlugBySlug 按旧文章标识批量迁移评论，返回实际改写的行数。
+// 只改 post_slug，评论 id / parent_id / 状态 / 点赞记录保持不动。
+func (r *commentRepo) UpdatePostSlugBySlug(ctx context.Context, fromSlug, toSlug string) (int64, error) {
+	res, err := r.db.ExecContext(ctx, "UPDATE Comment SET post_slug = ? WHERE post_slug = ?", toSlug, fromSlug)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // SetParentID 数据导入回填父评论 id（导入时先以 NULL 写入，源 id 映射完成后再回填）。
 func (r *commentRepo) SetParentID(ctx context.Context, id, parentID int64) error {
 	_, err := r.db.ExecContext(ctx, "UPDATE Comment SET parent_id = ? WHERE id = ?", parentID, id)

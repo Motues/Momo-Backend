@@ -14,6 +14,8 @@ type CommentRepository interface {
 	ListFiltered(ctx context.Context, offset, limit int, filter model.CommentListFilter) ([]*model.Comment, int64, error)
 	UpdateStatus(ctx context.Context, id int64, status string) error
 	UpdateComment(ctx context.Context, id int64, fields map[string]interface{}) error
+	// UpdatePostSlugBySlug 按旧文章标识批量迁移评论：把 post_slug = fromSlug 的全部评论改为 toSlug，返回受影响行数。
+	UpdatePostSlugBySlug(ctx context.Context, fromSlug, toSlug string) (int64, error)
 	// SetParentID 仅用于数据导入时回填父评论（源 id 已映射为新 id）。
 	SetParentID(ctx context.Context, id, parentID int64) error
 	Delete(ctx context.Context, id int64) error

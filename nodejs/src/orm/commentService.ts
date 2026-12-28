@@ -559,6 +559,21 @@ class CommentService {
   }
 
   /*
+   * 按旧文章标识批量迁移评论：把 post_slug = fromSlug 的全部评论改为 toSlug。
+   *
+   * 只改 Comment.post_slug，评论 id / parent_id / 状态 / 点赞记录保持不动，
+   * 因此回复链完整保留；新文章已有评论时直接合并。返回实际改写的行数。
+   */
+  async updateCommentsPostSlug(fromSlug: string, toSlug: string): Promise<number> {
+    const result = await db
+      .update(schema.comments)
+      .set({ post_slug: toSlug })
+      .where(eq(schema.comments.post_slug, fromSlug))
+      .run();
+    return Number(result.changes ?? 0);
+  }
+
+  /*
    * 获取统计概览数据
    */
   async getStatsOverview(range: number = 7) {

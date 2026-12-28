@@ -39,7 +39,7 @@
 | --- | --- |
 | [api/admin-auth.md](./api/admin-auth.md) | `POST /admin/login`、`PUT /admin/password`、`GET /admin/security/sessions`、`POST /admin/security/sessions/revoke-all`、`POST /admin/logout` |
 | [api/admin-settings.md](./api/admin-settings.md) | `GET` / `PUT /admin/settings`、`POST /admin/settings/test-email` |
-| [api/admin-comments.md](./api/admin-comments.md) | `GET /admin/comments/list`、`PUT /admin/comments/status`、`PUT /admin/comments/edit`、`POST /admin/comments/reply` |
+| [api/admin-comments.md](./api/admin-comments.md) | `GET /admin/comments/list`、`PUT /admin/comments/status`、`PUT /admin/comments/edit`、`PUT /admin/comments/post-slug`、`POST /admin/comments/reply` |
 | [api/admin-insights.md](./api/admin-insights.md) | `GET /admin/stats/overview`、`GET /admin/verify/overview`、`GET /admin/verify/records`、`GET /admin/stats/users`、`GET /admin/stats/users/comments` |
 | [api/admin-maintenance.md](./api/admin-maintenance.md) | `POST` / `DELETE /admin/links/trust`、`GET /admin/mails`、`POST` / `DELETE /admin/users/blacklist` |
 | [api/admin-data.md](./api/admin-data.md) | `GET /admin/data/export/comments`、`GET /admin/data/export/settings`、`POST /admin/data/import/comments`、`POST /admin/data/import/settings` |

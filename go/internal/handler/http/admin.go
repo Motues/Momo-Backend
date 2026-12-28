@@ -654,6 +654,49 @@ func (h *CommentHandler) UpdateComment(c *gin.Context) {
 	})
 }
 
+// UpdateCommentsPostSlug 按旧文章标识批量迁移评论（所有状态一起迁移）。
+func (h *CommentHandler) UpdateCommentsPostSlug(c *gin.Context) {
+	var req struct {
+		FromSlug *string `json:"from_slug"`
+		PostSlug *string `json:"post_slug"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.FromSlug == nil || req.PostSlug == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Invalid request parameters"})
+		return
+	}
+
+	fromSlug := strings.TrimSpace(*req.FromSlug)
+	postSlug := strings.TrimSpace(*req.PostSlug)
+	if fromSlug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "from_slug is required"})
+		return
+	}
+	if postSlug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "post_slug is required"})
+		return
+	}
+	if utf8.RuneCountInString(postSlug) > MaxPostSlugLen {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Field length limit exceeded"})
+		return
+	}
+	if fromSlug == postSlug {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "from_slug and post_slug must be different"})
+		return
+	}
+
+	updated, err := h.Repo.UpdatePostSlugBySlug(c.Request.Context(), fromSlug, postSlug)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "Failed to migrate comments"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code":    200,
+		"message": "Comments migrated successfully",
+		"data":    gin.H{"updated": updated},
+	})
+}
+
 // GetStatsOverview 统计概览
 func (h *CommentHandler) GetStatsOverview(c *gin.Context) {
 	rangeStr := c.DefaultQuery("range", "7")

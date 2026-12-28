@@ -457,3 +457,73 @@ describe('PUT /admin/comments/edit', () => {
 		expect(rows.find((r) => r.id === second)?.author).toBe('Second');
 	});
 });
+
+describe('PUT /admin/comments/post-slug', () => {
+	const migrate = (body: unknown) =>
+		api('/admin/comments/post-slug', { method: 'PUT', headers: authed(), body });
+
+	it('缺少 token 返回 401', async () => {
+		const res = await api('/admin/comments/post-slug', {
+			method: 'PUT',
+			body: { from_slug: '/posts/old', post_slug: '/posts/new' },
+		});
+		expect(res.status).toBe(401);
+		expect(res.body.code).toBe(401);
+	});
+
+	it('参数缺失、类型错误、空标识、超长或相同标识返回 400', async () => {
+		const cases: Array<[unknown, string]> = [
+			[undefined, 'Invalid request parameters'],
+			[{}, 'Invalid request parameters'],
+			['{', 'Invalid request parameters'],
+			[[], 'Invalid request parameters'],
+			[{ from_slug: 1, post_slug: '/posts/new' }, 'Invalid request parameters'],
+			[{ from_slug: '/posts/old', post_slug: null }, 'Invalid request parameters'],
+			[{ from_slug: '   ', post_slug: '/posts/new' }, 'from_slug is required'],
+			[{ from_slug: '/posts/old', post_slug: '  ' }, 'post_slug is required'],
+			[{ from_slug: '/posts/old', post_slug: '文'.repeat(MAX_POST_SLUG + 1) }, 'Field length limit exceeded'],
+			[{ from_slug: '/posts/same', post_slug: '  /posts/same  ' }, 'from_slug and post_slug must be different'],
+		];
+
+		for (const [body, message] of cases) {
+			const res = await migrate(body);
+			expect(res.status, JSON.stringify(body)).toBe(400);
+			expect(res.body.message, JSON.stringify(body)).toBe(message);
+		}
+	});
+
+	it('迁移旧文章下全部状态评论，保留 ID 与回复关系，并合并到新文章', async () => {
+		const root = await seedComment({ post_slug: '/posts/old', status: 'approved', author: 'root' });
+		const child = await seedComment({
+			post_slug: '/posts/old',
+			status: 'pending',
+			parent_id: root,
+			author: 'child',
+		});
+		const rejected = await seedComment({ post_slug: '/posts/old', status: 'rejected', author: 'rejected' });
+		const deleted = await seedComment({ post_slug: '/posts/old', status: 'deleted', author: 'deleted' });
+		const other = await seedComment({ post_slug: '/posts/other', author: 'other' });
+		const existingNew = await seedComment({ post_slug: '/posts/new', author: 'existing-new' });
+
+		const res = await migrate({ from_slug: '  /posts/old  ', post_slug: '  /posts/new  ' });
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({
+			code: 200,
+			message: 'Comments migrated successfully',
+			data: { updated: 4 },
+		});
+
+		for (const id of [root, child, rejected, deleted]) {
+			expect((await getComment(id))?.post_slug).toBe('/posts/new');
+		}
+		const childRow = await getComment(child);
+		expect(childRow?.parent_id).toBe(root);
+		expect(childRow?.status).toBe('pending');
+		expect((await getComment(other))?.post_slug).toBe('/posts/other');
+		expect((await getComment(existingNew))?.post_slug).toBe('/posts/new');
+
+		const again = await migrate({ from_slug: '/posts/old', post_slug: '/posts/new' });
+		expect(again.status).toBe(200);
+		expect(again.body.data).toEqual({ updated: 0 });
+	});
+});

@@ -55,6 +55,10 @@
           class="h-[38px] inline-flex items-center justify-center px-3 text-xs font-medium rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 transition-colors">
           {{ t('pages.dashboard.clearFilters') }}
         </button>
+        <button type="button" data-test="migrate-post-open" @click="migrateVisible = true"
+          class="h-[38px] inline-flex items-center justify-center gap-1 px-3 text-xs font-medium rounded-lg border border-blue-200 bg-white text-blue-600 hover:bg-blue-50 transition-colors">
+          <i class="fa-solid fa-right-left"></i>{{ t('pages.dashboard.migratePost') }}
+        </button>
       </div>
 
       <CommentList
@@ -72,6 +76,14 @@
         @batch-export="handleBatchExport"
         @reply="postReply"
       />
+
+      <MigratePostModal
+        :visible="migrateVisible"
+        :initial-from-slug="currentSlug"
+        :loading="migrating"
+        @close="migrateVisible = false"
+        @submit="handleMigratePost"
+      />
     </template>
   </AdminLayout>
 </template>
@@ -85,6 +97,7 @@ import { notifyError } from '../utils/apiError';
 import { t } from '../i18n';
 import AdminLayout from '../components/AdminLayout.vue';
 import CommentList from '../components/CommentList.vue';
+import MigratePostModal from '../components/MigratePostModal.vue';
 import SelectMenu from '../components/SelectMenu.vue';
 import DatePicker from '../components/DatePicker.vue';
 import { buildCommentExportFile } from '../utils/commentExport';
@@ -105,6 +118,8 @@ const currentStatus = ref('');
 /** 按文章标识精确筛选（数据统计页跳转带上 `?slug=`），空串表示不筛选 */
 const currentSlug = ref('');
 const batchLoading = ref(false);
+const migrateVisible = ref(false);
+const migrating = ref(false);
 const commentListRef = ref(null);
 const keywordInput = ref('');
 const fromInput = ref('');
@@ -310,6 +325,30 @@ const editComment = async (payload) => {
     fetchComments(pagination.value.page);
   } catch (error) {
     notifyError(error, t('pages.dashboard.editFailed'));
+  }
+};
+
+/** 按旧文章标识整体迁移评论；若当前正在筛选旧标识，迁移后自动切到新标识继续查看 */
+const handleMigratePost = async ({ from_slug, post_slug }) => {
+  migrating.value = true;
+  try {
+    const res = await request.put('/admin/comments/post-slug', { from_slug, post_slug });
+    const updated = Number(res?.data?.updated ?? 0);
+    toast.success(t('pages.dashboard.migrateSuccess', { count: updated }));
+    migrateVisible.value = false;
+
+    let page = pagination.value.page;
+    if (currentSlug.value.trim() === from_slug) {
+      currentSlug.value = post_slug;
+      pagination.value.page = 1;
+      page = 1;
+      syncQuery();
+    }
+    await fetchComments(page);
+  } catch (error) {
+    notifyError(error, t('pages.dashboard.migrateFailed'));
+  } finally {
+    migrating.value = false;
   }
 };
 

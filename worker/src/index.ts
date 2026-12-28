@@ -21,6 +21,7 @@ import { changePassword, adminLogout } from './api/admin/password'
 import { listComments } from './api/admin/listComments'
 import { updateStatus } from './api/admin/updateStatus'
 import { updateComment } from './api/admin/updateComment'
+import { migrateComments } from './api/admin/migrateComments'
 import { postReply } from './api/admin/postReply'
 import { getSecuritySessions, revokeAllSessions } from './api/admin/adminSecurity'
 import { statsOverview } from './api/admin/statsOverview'
@@ -85,6 +86,7 @@ app.post('/admin/security/sessions/revoke-all', revokeAllSessions);
 app.get('/admin/comments/list', listComments);
 app.put('/admin/comments/status', updateStatus);
 app.put('/admin/comments/edit', updateComment);
+app.put('/admin/comments/post-slug', migrateComments);
 app.post('/admin/comments/reply', postReply);
 app.get('/admin/stats/overview', statsOverview);
 // 认证记录（无感验证的签发/通过/失败统计与明细）

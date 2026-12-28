@@ -682,3 +682,111 @@ func TestUpdateCommentNonexistentID(t *testing.T) {
 		t.Errorf("message 期望 Comment not found，实际 %v", m["message"])
 	}
 }
+
+// ---------------------------------------------------------------------------
+// PUT /admin/comments/post-slug
+// ---------------------------------------------------------------------------
+
+func TestMigrateCommentsPostSlug(t *testing.T) {
+	resetState(t)
+	root := seedComment(t, &model.Comment{
+		PostSlug: "/posts/old", Author: "root", Email: "root@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 1000,
+	})
+	child := seedComment(t, &model.Comment{
+		PostSlug: "/posts/old", Author: "child", Email: "child@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", ParentID: &root.ID, Status: "pending", PubDate: 2000,
+	})
+	rejected := seedComment(t, &model.Comment{
+		PostSlug: "/posts/old", Author: "rejected", Email: "r@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "rejected", PubDate: 3000,
+	})
+	deleted := seedComment(t, &model.Comment{
+		PostSlug: "/posts/old", Author: "deleted", Email: "d@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "deleted", PubDate: 4000,
+	})
+	other := seedComment(t, &model.Comment{
+		PostSlug: "/posts/other", Author: "other", Email: "o@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 5000,
+	})
+	existingNew := seedComment(t, &model.Comment{
+		PostSlug: "/posts/new", Author: "new", Email: "n@x.com",
+		ContentText: "t", ContentHTML: "<p>t</p>", Status: "approved", PubDate: 6000,
+	})
+	token := adminToken(t)
+
+	body := `{"from_slug":"  /posts/old  ","post_slug":"  /posts/new  "}`
+	w := callWithToken(t, "PUT", "/admin/comments/post-slug", body, token)
+	requireStatus(t, w, 200)
+	requireBodyCode(t, w, 200)
+
+	payload := struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Data    struct {
+			Updated int64 `json:"updated"`
+		} `json:"data"`
+	}{}
+	decodeInto(t, w, &payload)
+	if payload.Message != "Comments migrated successfully" {
+		t.Errorf("message 期望 Comments migrated successfully，实际 %q", payload.Message)
+	}
+	if payload.Data.Updated != 4 {
+		t.Errorf("updated 期望 4，实际 %d", payload.Data.Updated)
+	}
+
+	for _, c := range []*model.Comment{root, child, rejected, deleted} {
+		got := commentByID(t, c.ID)
+		if got.PostSlug != "/posts/new" {
+			t.Errorf("评论 %d 的 post_slug 期望 /posts/new，实际 %q", c.ID, got.PostSlug)
+		}
+	}
+	if got := commentByID(t, child.ID); got.ParentID == nil || *got.ParentID != root.ID || got.Status != "pending" {
+		t.Errorf("子评论 parent_id/status 不应变化: parent=%v status=%q", got.ParentID, got.Status)
+	}
+	if got := commentByID(t, other.ID); got.PostSlug != "/posts/other" {
+		t.Errorf("其他文章评论不应迁移，实际 %q", got.PostSlug)
+	}
+	if got := commentByID(t, existingNew.ID); got.PostSlug != "/posts/new" {
+		t.Errorf("新文章已有评论不应变化，实际 %q", got.PostSlug)
+	}
+
+	// 幂等：旧标识下已无评论时 updated 为 0
+	w = callWithToken(t, "PUT", "/admin/comments/post-slug", `{"from_slug":"/posts/old","post_slug":"/posts/new"}`, token)
+	requireStatus(t, w, 200)
+	decodeInto(t, w, &payload)
+	if payload.Data.Updated != 0 {
+		t.Errorf("重复迁移 updated 期望 0，实际 %d", payload.Data.Updated)
+	}
+}
+
+func TestMigrateCommentsPostSlugValidation(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	for _, tc := range []struct {
+		name    string
+		body    string
+		message string
+	}{
+		{"空请求体", "", "Invalid request parameters"},
+		{"非法 JSON", "{", "Invalid request parameters"},
+		{"JSON 数组", "[]", "Invalid request parameters"},
+		{"缺少字段", `{}`, "Invalid request parameters"},
+		{"from_slug 类型错误", `{"from_slug":1,"post_slug":"/posts/new"}`, "Invalid request parameters"},
+		{"post_slug 为 null", `{"from_slug":"/posts/old","post_slug":null}`, "Invalid request parameters"},
+		{"from_slug 为空", `{"from_slug":"   ","post_slug":"/posts/new"}`, "from_slug is required"},
+		{"post_slug 为空", `{"from_slug":"/posts/old","post_slug":"  "}`, "post_slug is required"},
+		{"post_slug 超长", fmt.Sprintf(`{"from_slug":"/posts/old","post_slug":%q}`, strings.Repeat("文", 201)), "Field length limit exceeded"},
+		{"两个标识相同", `{"from_slug":"/posts/same","post_slug":"  /posts/same  "}`, "from_slug and post_slug must be different"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := callWithToken(t, "PUT", "/admin/comments/post-slug", tc.body, token)
+			requireStatus(t, w, 400)
+			requireBodyCode(t, w, 400)
+			if m := decodeJSON(t, w); m["message"] != tc.message {
+				t.Errorf("message 期望 %q，实际 %v", tc.message, m["message"])
+			}
+		})
+	}
+}

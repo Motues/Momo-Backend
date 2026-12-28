@@ -23,6 +23,17 @@
 **Success**: `200 Comment updated`.
 **Failures**: `400` `Invalid request parameters` (missing `id`) / `No fields to update` / `Invalid field type` / `Field length limit exceeded`; `404 Comment not found`.
 
+## Bulk migrate comment post slug (PUT `/admin/comments/post-slug`)
+
+**Request body**: `from_slug` (old post identifier) and `post_slug` (new post identifier) are required strings.
+
+- Atomically updates **all comments** where `post_slug = from_slug` (`approved` / `pending` / `rejected` / `deleted`) to the new identifier; comment `id`, `parent_id`, status, likes and other fields stay unchanged, reply threads remain intact, and comments already under the new identifier are merged with the migrated ones.
+- Both identifiers are trimmed; `from_slug` cannot be empty (`400 from_slug is required`), `post_slug` cannot be empty (`400 post_slug is required`), `post_slug` is limited to 200 Unicode code points (`400 Field length limit exceeded`), and the two identifiers must differ (`400 from_slug and post_slug must be different`).
+- Only the `Comment` table is updated; `VerifyRecord.post_slug` and `EmailVerification.post_slug` are not modified.
+
+**Success**: `200 Comments migrated successfully`, `data: { "updated": 2 }` (`updated` is `0` when no comment matches).
+**Failures**: `400` `Invalid request parameters` / `from_slug is required` / `post_slug is required` / `Field length limit exceeded` / `from_slug and post_slug must be different`.
+
 ## Admin reply (POST `/admin/comments/reply`)
 
 **Request body**: `post_slug` (≤200 code points) and `content` (≤2000 code points) are required (`content` is sanitized and rendered as Markdown like public submissions); `parent_id` is an optional positive integer, and the parent comment must exist and belong to the same `post_slug`; the author is `admin_name`, and the email is the first admin email.

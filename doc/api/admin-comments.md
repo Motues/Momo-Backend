@@ -24,6 +24,17 @@
 **成功**：`200 Comment updated`。
 **失败**：`400` `Invalid request parameters`（缺少 `id`）/ `No fields to update` / `Invalid field type` / `post_slug is required` / `Field length limit exceeded`；`404 Comment not found`。
 
+## 批量迁移评论所属文章 (PUT `/admin/comments/post-slug`)
+
+**请求体**：`from_slug`（旧文章标识）与 `post_slug`（新文章标识）均为必填字符串。
+
+- 将 `post_slug = from_slug` 的**全部评论**（`approved` / `pending` / `rejected` / `deleted`）原子改为新标识；评论 `id`、`parent_id`、状态、点赞等保持不变，回复链完整保留，新标识下已有评论会与新迁入的评论合并。
+- 两个标识保存前都去除两端空白；`from_slug` 不能为空（`400 from_slug is required`），`post_slug` 不能为空（`400 post_slug is required`），`post_slug` 上限 200 个 Unicode 码点（超出 `400 Field length limit exceeded`），且两个标识不能相同（`400 from_slug and post_slug must be different`）。
+- 只迁移 `Comment` 表，不修改 `VerifyRecord.post_slug` 或 `EmailVerification.post_slug`。
+
+**成功**：`200 Comments migrated successfully`，`data: { "updated": 2 }`（无匹配评论时 `updated` 为 `0`）。
+**失败**：`400` `Invalid request parameters` / `from_slug is required` / `post_slug is required` / `Field length limit exceeded` / `from_slug and post_slug must be different`。
+
 ## 管理员回复 (POST `/admin/comments/reply`)
 
 **请求体**：`post_slug`（≤200 码点）、`content`（≤2000 码点）必填（净化 + Markdown 渲染同公开提交）；`parent_id` 可选正整数，父评论须存在且同 `post_slug`；作者 `admin_name`，邮箱取第一管理员邮箱。
