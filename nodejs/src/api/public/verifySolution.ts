@@ -17,6 +17,14 @@ import {
 import { sanitizePostSlug } from "../../utils/security/security";
 import { recordVerifyEvent } from "../../orm/verifyRecordService";
 import LogService from "../../utils/core/log";
+import { allowRequest } from "../../utils/security/rateLimit";
+import { getSetting } from "../../utils/settings/settings";
+import {
+  VERIFY_SOLUTION_RATE_LIMIT_KEY,
+  VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY,
+  resolveVerifySolutionRateLimit,
+  resolveVerifySolutionRateWindowSeconds,
+} from "../../utils/security/rateLimitConfig";
 
 /**
  * 校验无感验证答案并签发票据（POST /api/verify/solution）
@@ -33,6 +41,17 @@ import LogService from "../../utils/core/log";
  */
 export default async (c: Context): Promise<Response> => {
   try {
+    const ip = getClientIP(c);
+    const [rateLimitRaw, rateWindowRaw] = await Promise.all([
+      getSetting(VERIFY_SOLUTION_RATE_LIMIT_KEY),
+      getSetting(VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY),
+    ]);
+    const rateLimit = resolveVerifySolutionRateLimit(rateLimitRaw);
+    const rateWindowMs = resolveVerifySolutionRateWindowSeconds(rateWindowRaw) * 1000;
+    if (rateLimit > 0 && !allowRequest(`verify:solution:${ip}`, rateLimit, rateWindowMs)) {
+      return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+    }
+
     if (!(await isVerifyEnabled())) {
       return c.json({
         code: 200,
@@ -42,7 +61,6 @@ export default async (c: Context): Promise<Response> => {
     }
 
     const data = await c.req.json();
-    const ip = getClientIP(c);
     const postSlug = sanitizePostSlug(data?.post_slug);
     const elapsedMs = Number(data?.elapsed_ms);
     const providerConfig = await getProviderConfig();

@@ -12,6 +12,14 @@ import { DEFAULT_CAP_WIDGET_URL, getCapApiEndpoint, getProviderConfig } from "..
 import { sanitizePostSlug } from "../../utils/security/security";
 import { recordVerifyEvent } from "../../orm/verifyRecordService";
 import LogService from "../../utils/core/log";
+import { allowRequest } from "../../utils/security/rateLimit";
+import { getSetting } from "../../utils/settings/settings";
+import {
+  VERIFY_CHALLENGE_RATE_LIMIT_KEY,
+  VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY,
+  resolveVerifyChallengeRateLimit,
+  resolveVerifyChallengeRateWindowSeconds,
+} from "../../utils/security/rateLimitConfig";
 
 /**
  * 签发无感验证挑战（POST /api/verify/challenge）
@@ -29,6 +37,17 @@ import LogService from "../../utils/core/log";
  */
 export default async (c: Context): Promise<Response> => {
   try {
+    const ip = getClientIP(c);
+    const [rateLimitRaw, rateWindowRaw] = await Promise.all([
+      getSetting(VERIFY_CHALLENGE_RATE_LIMIT_KEY),
+      getSetting(VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY),
+    ]);
+    const rateLimit = resolveVerifyChallengeRateLimit(rateLimitRaw);
+    const rateWindowMs = resolveVerifyChallengeRateWindowSeconds(rateWindowRaw) * 1000;
+    if (rateLimit > 0 && !allowRequest(`verify:challenge:${ip}`, rateLimit, rateWindowMs)) {
+      return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+    }
+
     let postSlug = "";
     let postUrl: unknown = undefined;
     try {
@@ -47,7 +66,6 @@ export default async (c: Context): Promise<Response> => {
       });
     }
 
-    const ip = getClientIP(c);
     const domain = await checkVerifyDomain({
       origin: c.req.header("origin"),
       referer: c.req.header("referer"),

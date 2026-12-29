@@ -93,6 +93,10 @@ func (h *CommentHandler) loadDormantNotice(c *gin.Context, token string) (*model
 //
 // token 有效时下发中文 HTML 页面（含当前链接、两个表单与有效期说明）。
 func (h *CommentHandler) GetDormantNoticePage(c *gin.Context) {
+	if !utils.AllowPublicTokenRequest(utils.GetClientIP(c)) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many requests. Please slow down."})
+		return
+	}
 	record, message := h.loadDormantNotice(c, c.Query("token"))
 	if record == nil {
 		dormantResult(c, false, message)
@@ -108,6 +112,10 @@ func (h *CommentHandler) GetDormantNoticePage(c *gin.Context) {
 // 「我仍在使用」：写一条 source='self' 的 TrustedLink（有效期 = 现在 + link_dormant_days 天）
 // 并删除该 DormantNotice 记录 —— 删记录是为了：确认到期后若仍没评论，会再次休眠并再发一封提醒。
 func (h *CommentHandler) ConfirmDormantNotice(c *gin.Context) {
+	if !utils.AllowPublicTokenRequest(utils.GetClientIP(c)) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many requests. Please slow down."})
+		return
+	}
 	token := c.Query("token")
 	record, message := h.loadDormantNotice(c, token)
 	if record == nil {
@@ -134,6 +142,10 @@ func (h *CommentHandler) ConfirmDormantNotice(c *gin.Context) {
 // 的 TrustedLink（**新链接**）并删除旧 DormantNotice 记录 —— 否则新链接会因为
 // 「最后评论时间没变」立刻又被判休眠（任务规范第 8.3 节）。
 func (h *CommentHandler) UpdateDormantNotice(c *gin.Context) {
+	if !utils.AllowPublicTokenRequest(utils.GetClientIP(c)) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many requests. Please slow down."})
+		return
+	}
 	token := c.Query("token")
 	record, message := h.loadDormantNotice(c, token)
 	if record == nil {

@@ -17,6 +17,7 @@ import {
 } from '../../utils/comment/linkSecurity';
 import { VERIFY_BASE_URL_KEY } from '../../utils/verify/verifySettings';
 import { normalizeEmail } from '../../utils/settings/adminEmails';
+import { allowPublicTokenRequest } from '../../utils/security/publicTokenRateLimit';
 
 interface LinkSyncRecord {
 	id: number;
@@ -113,6 +114,10 @@ export async function requestLinkSyncIfNeeded(
  * 端点不需要登录（与邮箱验证端点同一模型：邮件链接即凭据）。
  */
 export const linkSyncConfirm = async (c: Context<{ Bindings: Bindings }>) => {
+	const clientIp = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+	if (!allowPublicTokenRequest(clientIp)) {
+		return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+	}
 	const token = c.req.query('token');
 	const email = c.req.query('email');
 

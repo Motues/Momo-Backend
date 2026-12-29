@@ -17,6 +17,14 @@ import {
 import { sanitizePostSlug } from '../../utils/security/security';
 import { fromBase64url } from '../../utils/verify/verifyCrypto';
 import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verify/verifyRecord';
+import { getSetting } from '../../utils/settings/settings';
+import { allowRequest } from '../../utils/security/rateLimit';
+import {
+  VERIFY_SOLUTION_RATE_LIMIT_KEY,
+  VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY,
+  resolveVerifySolutionRateLimit,
+  resolveVerifySolutionRateWindowSeconds,
+} from '../../utils/security/rateLimitConfig';
 
 /**
  * 校验无感验证答案并签发票据（POST /api/verify/solution）
@@ -36,6 +44,17 @@ import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/v
  */
 export const verifySolutionHandler = async (c: Context<{ Bindings: Bindings }>) => {
   try {
+    const ip = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+    const [rateLimitRaw, rateWindowRaw] = await Promise.all([
+      getSetting(c.env, VERIFY_SOLUTION_RATE_LIMIT_KEY),
+      getSetting(c.env, VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY),
+    ]);
+    const rateLimit = resolveVerifySolutionRateLimit(rateLimitRaw);
+    const rateWindowMs = resolveVerifySolutionRateWindowSeconds(rateWindowRaw) * 1000;
+    if (rateLimit > 0 && !allowRequest(`verify:solution:${ip}`, rateLimit, rateWindowMs)) {
+      return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+    }
+
     if (!(await isVerifyEnabled(c.env))) {
       return c.json({
         code: 200,
@@ -45,7 +64,6 @@ export const verifySolutionHandler = async (c: Context<{ Bindings: Bindings }>) 
     }
 
     const data = await c.req.json();
-    const ip = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
     const postSlug = sanitizePostSlug(data?.post_slug);
     const elapsedMs = Number(data?.elapsed_ms);
     const providerConfig = await getProviderConfig(c.env);

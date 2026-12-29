@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"strings"
+	"time"
 
 	"momo-backend-go/internal/model"
 	"momo-backend-go/internal/pkg/utils"
@@ -90,6 +91,17 @@ func sanitizePostSlug(raw string) string {
 // allow_origin 白名单站点的请求（白名单不可用时 fail-closed），并把来源哈希签进
 // 挑战载荷；未通过时返回 403 + reason: DOMAIN_NOT_ALLOWED，不签发任何挑战。
 func (h *CommentHandler) VerifyChallenge(c *gin.Context) {
+	clientIP := utils.GetClientIP(c)
+	challengeLimit := utils.ResolveVerifyChallengeRateLimit(utils.GetSetting(utils.VerifyChallengeRateLimitKey))
+	challengeWindow := time.Duration(utils.ResolveVerifyChallengeRateWindowSeconds(utils.GetSetting(utils.VerifyChallengeRateWindowSecondsKey))) * time.Second
+	if challengeLimit > 0 && !utils.AllowRequest("verify:challenge:"+clientIP, challengeLimit, challengeWindow) {
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"code":    429,
+			"message": "Too many requests. Please slow down.",
+		})
+		return
+	}
+
 	var req VerifyChallengeRequest
 	// 无请求体也允许，仅用于探测开关状态
 	_ = c.ShouldBindJSON(&req)
@@ -107,8 +119,6 @@ func (h *CommentHandler) VerifyChallenge(c *gin.Context) {
 		})
 		return
 	}
-
-	clientIP := utils.GetClientIP(c)
 
 	// 来源域名绑定：必须在签发挑战之前拒绝，白名单外的站点连挑战都不该拿到。
 	domain := utils.CheckVerifyDomain(c.GetHeader("Origin"), c.GetHeader("Referer"), req.PostURL)
@@ -221,6 +231,17 @@ func (h *CommentHandler) VerifyChallenge(c *gin.Context) {
 // 来源域名绑定：开启时先校验来源命中白名单（fail-closed），再用本次请求观测到的来源
 // 哈希与挑战载荷里的 org 比对；签出的票据同样带上 org，投评论时还要再比一次。
 func (h *CommentHandler) VerifySolution(c *gin.Context) {
+	clientIP := utils.GetClientIP(c)
+	solutionLimit := utils.ResolveVerifySolutionRateLimit(utils.GetSetting(utils.VerifySolutionRateLimitKey))
+	solutionWindow := time.Duration(utils.ResolveVerifySolutionRateWindowSeconds(utils.GetSetting(utils.VerifySolutionRateWindowSecondsKey))) * time.Second
+	if solutionLimit > 0 && !utils.AllowRequest("verify:solution:"+clientIP, solutionLimit, solutionWindow) {
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"code":    429,
+			"message": "Too many requests. Please slow down.",
+		})
+		return
+	}
+
 	if !utils.IsVerifyEnabled() {
 		c.JSON(http.StatusOK, gin.H{
 			"code":    200,
@@ -242,7 +263,6 @@ func (h *CommentHandler) VerifySolution(c *gin.Context) {
 		return
 	}
 
-	clientIP := utils.GetClientIP(c)
 	// 与签发挑战时使用同一套净化规则，否则会出现「同一篇文章两次净化结果不同」的假拒绝
 	postSlug := sanitizePostSlug(req.PostSlug)
 	providerConfig := utils.GetProviderConfig()

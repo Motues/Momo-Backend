@@ -1,6 +1,7 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
 import { approvePendingComments } from '../../utils/mail/email';
+import { allowPublicTokenRequest } from '../../utils/security/publicTokenRateLimit';
 
 interface VerifRecord {
   id: number;
@@ -15,6 +16,10 @@ interface VerifRecord {
 }
 
 export const verifyEmail = async (c: Context<{ Bindings: Bindings }>) => {
+  const clientIp = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+  if (!allowPublicTokenRequest(clientIp)) {
+    return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+  }
   const token = c.req.query('token');
   const email = c.req.query('email');
 

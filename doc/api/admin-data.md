@@ -15,7 +15,7 @@
 
 ## 导出系统设置 (GET `/admin/data/export/settings`)
 
-> 导出完整设置快照：全部 **80** 个可写设置键都会出现在 `settings` 里；库中不存在的键按**生效默认值**补全（如 `email_secure` 缺省为 `"false"`），口径见 [`vectors/settings-export-v1.json`](https://github.com/Motues/Momo-Backend/blob/main/doc/vectors/settings-export-v1.json)。
+> 导出完整设置快照：全部 **84** 个可写设置键都会出现在 `settings` 里；库中不存在的键按**生效默认值**补全（如 `email_secure` 缺省为 `"false"`），口径见 [`vectors/settings-export-v1.json`](https://github.com/Motues/Momo-Backend/blob/main/doc/vectors/settings-export-v1.json)。
 > `admin_name` 正常导出，保证「导出 → 导入」往返后管理员身份不丢失。
 > 敏感键 `email_password`、`admin_comment_key`、`comment_verify_turnstile_secret_key`、`comment_verify_hcaptcha_secret_key`、`comment_verify_cap_secret_key` 一律置空；`sensitiveOmitted` 列出库中原有非空值而被置空的键，导入后手工补填。
 > `emoji_cdn_urls` 为空或缺失时按「旧单地址键 `emoji_cdn_url` → 内置默认源」解析后导出**生效列表**（导入时列表优先）。

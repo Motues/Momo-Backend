@@ -11,6 +11,14 @@ import {
 import { DEFAULT_CAP_WIDGET_URL, getCapApiEndpoint, getProviderConfig } from '../../utils/verify/verifyProvider';
 import { sanitizePostSlug } from '../../utils/security/security';
 import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/verify/verifyRecord';
+import { getSetting } from '../../utils/settings/settings';
+import { allowRequest } from '../../utils/security/rateLimit';
+import {
+  VERIFY_CHALLENGE_RATE_LIMIT_KEY,
+  VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY,
+  resolveVerifyChallengeRateLimit,
+  resolveVerifyChallengeRateWindowSeconds,
+} from '../../utils/security/rateLimitConfig';
 
 /**
  * 签发无感验证挑战（POST /api/verify/challenge）
@@ -31,6 +39,17 @@ import { extractCfGeo, recordVerifyEvent, resolveWaitUntil } from '../../utils/v
  */
 export const verifyChallenge = async (c: Context<{ Bindings: Bindings }>) => {
   try {
+    const ip = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+    const [rateLimitRaw, rateWindowRaw] = await Promise.all([
+      getSetting(c.env, VERIFY_CHALLENGE_RATE_LIMIT_KEY),
+      getSetting(c.env, VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY),
+    ]);
+    const rateLimit = resolveVerifyChallengeRateLimit(rateLimitRaw);
+    const rateWindowMs = resolveVerifyChallengeRateWindowSeconds(rateWindowRaw) * 1000;
+    if (rateLimit > 0 && !allowRequest(`verify:challenge:${ip}`, rateLimit, rateWindowMs)) {
+      return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+    }
+
     let postSlug = '';
     let postUrl: unknown = undefined;
     try {
@@ -49,7 +68,6 @@ export const verifyChallenge = async (c: Context<{ Bindings: Bindings }>) => {
       });
     }
 
-    const ip = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
     const waitUntil = resolveWaitUntil(c);
 
     // 来源域名绑定：白名单外的站点连挑战都不该拿到

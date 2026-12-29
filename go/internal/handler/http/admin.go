@@ -111,7 +111,7 @@ func (h *CommentHandler) GetSettings(c *gin.Context) {
 	settingsGroups := map[string][]string{
 		"basic":    {"site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_pin_enabled", "comment_featured_enabled", "blogger_like_enabled", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url"},
 		"email":    {"smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template", "email_notify_new_comment", "email_notify_reply", "webhook_url", "webhook_type", "webhook_events"},
-		"security": {"allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_provider", "comment_verify_turnstile_site_key", "comment_verify_turnstile_secret_key", "comment_verify_hcaptcha_site_key", "comment_verify_hcaptcha_secret_key", "comment_verify_cap_instance_url", "comment_verify_cap_site_key", "comment_verify_cap_secret_key", "comment_verify_cap_widget_url", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy", "comment_cooldown_seconds", "comment_list_rate_limit", "comment_list_rate_window_seconds", "comment_like_rate_limit", "comment_like_rate_window_seconds", "login_attempt_limit", "login_lockout_minutes", "login_attempt_window_minutes"},
+		"security": {"allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_provider", "comment_verify_turnstile_site_key", "comment_verify_turnstile_secret_key", "comment_verify_hcaptcha_site_key", "comment_verify_hcaptcha_secret_key", "comment_verify_cap_instance_url", "comment_verify_cap_site_key", "comment_verify_cap_secret_key", "comment_verify_cap_widget_url", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy", "comment_cooldown_seconds", "comment_list_rate_limit", "comment_list_rate_window_seconds", "comment_like_rate_limit", "comment_like_rate_window_seconds", "verify_challenge_rate_limit", "verify_challenge_rate_window_seconds", "verify_solution_rate_limit", "verify_solution_rate_window_seconds", "login_attempt_limit", "login_lockout_minutes", "login_attempt_window_minutes"},
 		// account 分组：管理员凭据相关（登录有效期也归在这里，见 doc/comment_features.md 第 1 节）
 		"account": {"admin_name", "admin_token_ttl_minutes"},
 		// 表情设置：是否启用 + OwO 来源地址数组（外加兼容用的旧单地址键，见 doc/emoji.md）
@@ -1360,6 +1360,10 @@ func normalizeSettingsWrite(body map[string]string) (map[string]string, string) 
 		utils.CommentListRateWindowSecondsKey,
 		utils.CommentLikeRateLimitKey,
 		utils.CommentLikeRateWindowSecondsKey,
+		utils.VerifyChallengeRateLimitKey,
+		utils.VerifyChallengeRateWindowSecondsKey,
+		utils.VerifySolutionRateLimitKey,
+		utils.VerifySolutionRateWindowSecondsKey,
 		utils.LoginAttemptLimitKey,
 		utils.LoginLockoutMinutesKey,
 		utils.LoginAttemptWindowMinutesKey,
@@ -1652,6 +1656,8 @@ func (h *CommentHandler) ImportSettings(c *gin.Context) {
 		// 可配置限流与登录保护策略
 		"comment_cooldown_seconds": true, "comment_list_rate_limit": true, "comment_list_rate_window_seconds": true,
 		"comment_like_rate_limit": true, "comment_like_rate_window_seconds": true,
+		"verify_challenge_rate_limit": true, "verify_challenge_rate_window_seconds": true,
+		"verify_solution_rate_limit": true, "verify_solution_rate_window_seconds": true,
 		"login_attempt_limit": true, "login_lockout_minutes": true, "login_attempt_window_minutes": true,
 		"email_notify_new_comment": true, "email_notify_reply": true,
 		"webhook_url": true, "webhook_type": true, "webhook_events": true,

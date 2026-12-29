@@ -3,8 +3,13 @@ import { db, schema } from "../../orm/client";
 import { eq, and } from "drizzle-orm";
 import { approvePendingComments } from "../../utils/mail/email";
 import LogService from "../../utils/core/log";
+import { getClientIP } from "../../utils/security/ip";
+import { allowPublicTokenRequest } from "../../utils/security/publicTokenRateLimit";
 
 export default async (c: Context): Promise<Response> => {
+  if (!allowPublicTokenRequest(getClientIP(c))) {
+    return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+  }
   const token = c.req.query("token");
   const email = c.req.query("email");
 

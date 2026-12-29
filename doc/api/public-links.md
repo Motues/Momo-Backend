@@ -6,6 +6,8 @@
 
 从**链接同步确认邮件**打开的 HTML 页面（非 JSON）：把该评论者全部历史评论的网址改为新网址；令牌一次性、24 小时有效，口径见 [link_security.md](../link_security.md)。
 
+**限流**：`/api/verify-email/verify`、`/api/link-sync/confirm`、`/api/link-dormant/*` 共享同一个固定令牌桶（同 IP 每 60 秒最多 30 次）；超限返回 `429` + `{"code":429,"message":"Too many requests. Please slow down."}`。
+
 **查询参数**：`token`（必需）、`email`（必需，须与令牌匹配）。结果页：缺少参数 `缺少确认参数`；令牌/邮箱不匹配 `确认链接无效`；已确认 `该链接同步已完成`；过期 `确认链接已过期，请重新提交评论以获取新的确认邮件`；成功 `链接同步完成！共 N 条历史评论的网址已更新`。仅改 `url`，跳过 `rejected` / `deleted` 及无网址评论，幂等。
 
 ## 休眠链接提醒页 (GET `/api/link-dormant/notice?token=`)

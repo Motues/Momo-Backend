@@ -7,6 +7,10 @@ export const COMMENT_LIST_RATE_LIMIT_KEY = 'comment_list_rate_limit';
 export const COMMENT_LIST_RATE_WINDOW_SECONDS_KEY = 'comment_list_rate_window_seconds';
 export const COMMENT_LIKE_RATE_LIMIT_KEY = 'comment_like_rate_limit';
 export const COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY = 'comment_like_rate_window_seconds';
+export const VERIFY_CHALLENGE_RATE_LIMIT_KEY = 'verify_challenge_rate_limit';
+export const VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY = 'verify_challenge_rate_window_seconds';
+export const VERIFY_SOLUTION_RATE_LIMIT_KEY = 'verify_solution_rate_limit';
+export const VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY = 'verify_solution_rate_window_seconds';
 export const LOGIN_ATTEMPT_LIMIT_KEY = 'login_attempt_limit';
 export const LOGIN_LOCKOUT_MINUTES_KEY = 'login_lockout_minutes';
 export const LOGIN_ATTEMPT_WINDOW_MINUTES_KEY = 'login_attempt_window_minutes';
@@ -17,6 +21,10 @@ export const RATE_LIMIT_SETTINGS = [
   COMMENT_LIST_RATE_WINDOW_SECONDS_KEY,
   COMMENT_LIKE_RATE_LIMIT_KEY,
   COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY,
+  VERIFY_CHALLENGE_RATE_LIMIT_KEY,
+  VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY,
+  VERIFY_SOLUTION_RATE_LIMIT_KEY,
+  VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY,
   LOGIN_ATTEMPT_LIMIT_KEY,
   LOGIN_LOCKOUT_MINUTES_KEY,
   LOGIN_ATTEMPT_WINDOW_MINUTES_KEY,
@@ -28,6 +36,10 @@ export const RATE_LIMIT_DEFAULTS: Record<string, number> = {
   [COMMENT_LIST_RATE_WINDOW_SECONDS_KEY]: 60,
   [COMMENT_LIKE_RATE_LIMIT_KEY]: 30,
   [COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY]: 60,
+  [VERIFY_CHALLENGE_RATE_LIMIT_KEY]: 60,
+  [VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY]: 60,
+  [VERIFY_SOLUTION_RATE_LIMIT_KEY]: 30,
+  [VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY]: 60,
   [LOGIN_ATTEMPT_LIMIT_KEY]: 5,
   [LOGIN_LOCKOUT_MINUTES_KEY]: 30,
   [LOGIN_ATTEMPT_WINDOW_MINUTES_KEY]: 10,
@@ -39,6 +51,10 @@ export const RATE_LIMIT_RANGES: Record<string, [number, number]> = {
   [COMMENT_LIST_RATE_WINDOW_SECONDS_KEY]: [1, 86400],
   [COMMENT_LIKE_RATE_LIMIT_KEY]: [0, 100000],
   [COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY]: [1, 86400],
+  [VERIFY_CHALLENGE_RATE_LIMIT_KEY]: [0, 100000],
+  [VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY]: [1, 86400],
+  [VERIFY_SOLUTION_RATE_LIMIT_KEY]: [0, 100000],
+  [VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY]: [1, 86400],
   [LOGIN_ATTEMPT_LIMIT_KEY]: [1, 100],
   [LOGIN_LOCKOUT_MINUTES_KEY]: [1, 1440],
   [LOGIN_ATTEMPT_WINDOW_MINUTES_KEY]: [1, 1440],
@@ -86,6 +102,14 @@ export const resolveCommentLikeRateLimit = (raw: unknown): number =>
   resolveRateLimitSetting(raw, COMMENT_LIKE_RATE_LIMIT_KEY);
 export const resolveCommentLikeRateWindowSeconds = (raw: unknown): number =>
   resolveRateLimitSetting(raw, COMMENT_LIKE_RATE_WINDOW_SECONDS_KEY);
+export const resolveVerifyChallengeRateLimit = (raw: unknown): number =>
+  resolveRateLimitSetting(raw, VERIFY_CHALLENGE_RATE_LIMIT_KEY);
+export const resolveVerifyChallengeRateWindowSeconds = (raw: unknown): number =>
+  resolveRateLimitSetting(raw, VERIFY_CHALLENGE_RATE_WINDOW_SECONDS_KEY);
+export const resolveVerifySolutionRateLimit = (raw: unknown): number =>
+  resolveRateLimitSetting(raw, VERIFY_SOLUTION_RATE_LIMIT_KEY);
+export const resolveVerifySolutionRateWindowSeconds = (raw: unknown): number =>
+  resolveRateLimitSetting(raw, VERIFY_SOLUTION_RATE_WINDOW_SECONDS_KEY);
 
 export interface LoginRateLimitPolicy {
   maxAttempts: number;

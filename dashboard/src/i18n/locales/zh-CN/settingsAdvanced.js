@@ -45,7 +45,7 @@ export default {
   'settingsAdvanced.security.emailBlacklist.removeAria': '移除邮箱 {entry}',
   'settingsAdvanced.security.emailBlacklist.empty': '暂无邮箱黑名单条目',
   'settingsAdvanced.security.rateLimits.title': '限流与登录保护',
-  'settingsAdvanced.security.rateLimits.descBeforeZero': '调整评论提交冷却、公开列表 / 点赞限流与管理员登录失败封禁策略；任一项设为 ',
+  'settingsAdvanced.security.rateLimits.descBeforeZero': '调整评论提交冷却、公开列表 / 点赞 / 人机验证限流与管理员登录失败封禁策略；任一项设为 ',
   'settingsAdvanced.security.rateLimits.descAfterZero': ' 表示关闭。',
   'settingsAdvanced.security.rateLimits.fieldLabel': '{label}（{unit}）',
   'settingsAdvanced.security.rateLimits.range': '范围 {min}–{max}{hint}',

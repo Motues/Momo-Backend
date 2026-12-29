@@ -15,6 +15,7 @@ import {
 	DormantNoticeRow,
 	getDormantNoticeByToken,
 } from '../../utils/mail/dormantNotice';
+import { allowPublicTokenRequest } from '../../utils/security/publicTokenRateLimit';
 
 /**
  * 休眠提醒的三个公共端点（任务规范 §8.3，不需要登录：邮件令牌即凭据）。
@@ -63,6 +64,10 @@ function isExpired(record: DormantNoticeRow, now: number): boolean {
  * 缺 token / 查不到记录 / 已过期一律返回失败结果页。
  */
 export const dormantNoticePage = async (c: Context<{ Bindings: Bindings }>) => {
+	const clientIp = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+	if (!allowPublicTokenRequest(clientIp)) {
+		return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+	}
 	const token = c.req.query('token');
 	if (!token) return c.html(dormantResultPage(false, MSG_MISSING_TOKEN));
 
@@ -86,6 +91,10 @@ export const dormantNoticePage = async (c: Context<{ Bindings: Bindings }>) => {
  * （删记录是为了：确认到期后若仍没评论，会再次休眠并再发一封提醒）。
  */
 export const dormantLinkConfirm = async (c: Context<{ Bindings: Bindings }>) => {
+	const clientIp = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+	if (!allowPublicTokenRequest(clientIp)) {
+		return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+	}
 	const token = c.req.query('token');
 	if (!token) return c.html(dormantResultPage(false, MSG_MISSING_TOKEN));
 
@@ -123,6 +132,10 @@ export const dormantLinkConfirm = async (c: Context<{ Bindings: Bindings }>) => 
  *    （否则新链接会因为「最后评论时间没变」立刻又被判休眠）。
  */
 export const dormantLinkUpdate = async (c: Context<{ Bindings: Bindings }>) => {
+	const clientIp = c.req.header('cf-connecting-ip') || c.req.header('x-real-ip') || '127.0.0.1';
+	if (!allowPublicTokenRequest(clientIp)) {
+		return c.json({ code: 429, message: 'Too many requests. Please slow down.' }, 429);
+	}
 	const token = c.req.query('token');
 	if (!token) return c.html(dormantResultPage(false, MSG_MISSING_TOKEN));
 

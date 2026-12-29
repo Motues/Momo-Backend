@@ -2,14 +2,19 @@ package http
 
 import (
 	"fmt"
-	"time"
 	"log"
+	"momo-backend-go/internal/pkg/utils"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"net/http"
 )
 
 func (h *CommentHandler) VerifyEmail(c *gin.Context) {
+	if !utils.AllowPublicTokenRequest(utils.GetClientIP(c)) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many requests. Please slow down."})
+		return
+	}
 	token := c.Query("token")
 	email := c.Query("email")
 

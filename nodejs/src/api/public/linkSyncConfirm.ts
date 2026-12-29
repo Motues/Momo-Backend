@@ -6,6 +6,8 @@ import {
 } from "../../orm/linkSyncService";
 import { verificationResultPage } from "./verifyEmail";
 import LogService from "../../utils/core/log";
+import { getClientIP } from "../../utils/security/ip";
+import { allowPublicTokenRequest } from "../../utils/security/publicTokenRateLimit";
 
 /**
  * 历史链接批量更新的**确认端点**（见 doc/link_security.md 第 3.4 节）。
@@ -17,6 +19,9 @@ import LogService from "../../utils/core/log";
  * 令牌一次性（确认后不可重放）、24 小时过期。
  */
 export default async (c: Context): Promise<Response> => {
+  if (!allowPublicTokenRequest(getClientIP(c))) {
+    return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+  }
   const token = c.req.query("token");
   const email = c.req.query("email");
 

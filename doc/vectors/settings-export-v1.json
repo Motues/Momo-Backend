@@ -81,7 +81,11 @@
     "smtp_host": "",
     "smtp_port": "465",
     "trust_proxy": "false",
-    "verify_base_url": ""
+    "verify_base_url": "",
+    "verify_challenge_rate_limit": "60",
+    "verify_challenge_rate_window_seconds": "60",
+    "verify_solution_rate_limit": "30",
+    "verify_solution_rate_window_seconds": "60"
   },
   "sensitiveBlanked": [
     "email_password",

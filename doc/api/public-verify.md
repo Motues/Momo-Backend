@@ -6,6 +6,8 @@
 
 从验证邮件链接访问的 HTML 页面（非 JSON）。**查询参数**：`token`（必需）、`email`（必需）。成功显示「邮箱验证成功！共 N 条评论已通过审核。」；失败显示具体错误原因（链接无效、已过期等）。
 
+**限流**：与 `/api/link-sync/confirm`、`/api/link-dormant/*` 共享同一个固定令牌桶（同 IP 每 60 秒最多 30 次）；超限返回 `429` + `{"code":429,"message":"Too many requests. Please slow down."}`。
+
 ## 人机验证（无感验证 · 协议 v2）
 
 `comment_verify_enabled`（默认 `"false"`）控制开关；`comment_verify_provider` 为 `"pow"`（默认，HashWX）或 `"turnstile"` / `"hcaptcha"` / `"cap"`（第三方，第八节）。PoW 流程：`POST /api/verify/challenge` 取挑战 → 第一层 HashWX（及开启时的第二层程序与环境采集）→ `POST /api/verify/solution` 换 `ticket` → 评论提交携带 `verify_ticket` 校验。来源域名绑定（`comment_verify_domain_enabled`，默认关闭）是可选第三道闸门（第六节）；第三方 provider 下难度与第二层开关不生效，其余复用。协议 v2 与 v1 不兼容（第九节）。
@@ -24,6 +26,8 @@
 
 ### 四、签发挑战（POST `/api/verify/challenge`）
 
+**限流**：按客户端 IP 限流，默认 60 次/60 秒（`verify_challenge_rate_limit` / `verify_challenge_rate_window_seconds`，`0` 关闭）；超限返回 `429` + `{"code":429,"message":"Too many requests. Please slow down."}`，不签发挑战、不写认证记录，且早于请求体解析与验算。
+
 **请求体**：`{ "post_slug", "post_url" }`；`post_url` 可选，与 `Origin` / `Referer` 一起做来源校验（开启域名绑定时所有已声明来源均须命中白名单）。
 
 **响应（开启验证）**：`200`，`message: "Challenge issued"`，`data`：`enabled: true`、`version: 2`、`provider: "pow"`、`post_slug`、`challenge_id`、`prefix`、`sig`、`expires_in: 600`、`pow: { algo: "hashwx", c, d: 250000, n: 65536, count: 4 }`、可选 `instr: { ops, fonts: 17 }`（仅第二层开启时出现）。`prefix` 为 base64url 编码、字段顺序固定的载荷 `{"v":2,"cid":…,"iph":…,"slug":…,"iat":…}`，`sig` 为 HMAC-SHA256；开启域名绑定时末尾追加 `org`，关闭时不出现。载荷 `slug` 与答案 `post_slug` 均按同一规则净化（`checkContent` 后按 Unicode 码点截断到 200，见 `doc/vectors/sanitize-v2.json`），不一致返回 `reason: "slug mismatch"`；`c` 不参与签名，但校验时由 `(secret, cid)` 派生。有效期 10 分钟，绑定来源 IP。
@@ -31,6 +35,8 @@
 **响应（验证关闭）**：`200`，`message: "Verification disabled"`，`data: { "enabled": false, "version": 2 }`；前端不应渲染验证框。
 
 ### 五、提交答案（POST `/api/verify/solution`）
+
+**限流**：按客户端 IP 限流，默认 30 次/60 秒（`verify_solution_rate_limit` / `verify_solution_rate_window_seconds`，`0` 关闭）；超限返回 `429` + `{"code":429,"message":"Too many requests. Please slow down."}`，不进入验算、不写认证记录。
 
 **请求体（PoW）**：`{ "post_slug", "post_url", "prefix", "sig", "nonces": ["…"], "elapsed_ms", "hp", "instr": { "regs": [...], "env": {...}, "lw": ..., "lh": ..., "tm": [...] } }`。`nonces` 为对应子挑战的 u64 十进制字符串数组，长度须等于 `pow.count`；`post_url` 须与挑战域名一致，否则 `domain mismatch`；`hp` 为蜜罐字段（字段名取自 `verify_honeypot`），留空，非空拒绝为 `honeypot`；第二层开启时 `instr` 必填（`regs` 比对结果，其余判定环境）。最小解题耗时 50ms，上限为挑战有效期。第三方请求体为 `{ "post_slug", "post_url", "provider_token", "challenge_id"?, "elapsed_ms"?, "hp"? }`，无需 `prefix` / `sig` / `nonces` / `instr`。
 
@@ -60,6 +66,10 @@
 | `comment_verify_retention_days` | `"30"` | 保留天数：`0` 或负数永久保留，上限 3650，非法值按 30；超期惰性清理 |
 | `comment_verify_log_challenge` | `"true"` | 是否记录签发挑战（非 `"false"` 即记录） |
 | `comment_verify_secret` | 自动生成 | 首次使用生成并写入 `Settings`，不对外读写 |
+| `verify_challenge_rate_limit` | `"60"` | 挑战签发限流次数（`0–100000`，`0` 关闭） |
+| `verify_challenge_rate_window_seconds` | `"60"` | 挑战签发限流窗口（`1–86400` 秒） |
+| `verify_solution_rate_limit` | `"30"` | 答案校验限流次数（`0–100000`，`0` 关闭） |
+| `verify_solution_rate_window_seconds` | `"60"` | 答案校验限流窗口（`1–86400` 秒） |
 
 ### 八、可选第三方验证（Turnstile / hCaptcha / Cap）
 

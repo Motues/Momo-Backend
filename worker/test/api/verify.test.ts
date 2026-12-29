@@ -28,7 +28,14 @@ beforeEach(async () => {
 
 /** 开启验证（可选：附带第二层设置项） */
 async function enableVerify(extra: Record<string, string> = {}) {
-	await seedSettings({ comment_verify_enabled: 'true', ...extra });
+	// 本文件聚焦验证协议本身，用例共享同一 IP；关闭两项验证限流，
+	// 避免累计请求触发 429 干扰协议断言（限流行为由 test/api/rateLimit.verify.test.ts 覆盖）。
+	await seedSettings({
+		comment_verify_enabled: 'true',
+		verify_challenge_rate_limit: '0',
+		verify_solution_rate_limit: '0',
+		...extra,
+	});
 }
 
 interface ChallengeData {
@@ -633,6 +640,8 @@ describe('第二层依赖的 D1 状态保持干净', () => {
 			comment_verify_difficulty: '1000',
 			comment_verify_enabled: 'true',
 			comment_verify_instr_enabled: 'true',
+			verify_challenge_rate_limit: '0',
+			verify_solution_rate_limit: '0',
 		});
 	});
 

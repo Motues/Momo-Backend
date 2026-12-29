@@ -13,6 +13,8 @@ import {
   resolveDormantDays,
 } from "../../utils/comment/linkSecurity";
 import LogService from "../../utils/core/log";
+import { getClientIP } from "../../utils/security/ip";
+import { allowPublicTokenRequest } from "../../utils/security/publicTokenRateLimit";
 
 /**
  * 休眠链接提醒页（见 doc/link_security.md 第 2.7 节）。
@@ -210,6 +212,9 @@ async function resolveNotice(c: Context) {
 /** GET /api/link-dormant/notice?token= */
 export async function linkDormantNoticePage(c: Context): Promise<Response> {
   try {
+    if (!allowPublicTokenRequest(getClientIP(c))) {
+      return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+    }
     const resolved = await resolveNotice(c);
     if (resolved.response) return resolved.response;
 
@@ -237,6 +242,9 @@ export async function linkDormantNoticePage(c: Context): Promise<Response> {
  */
 export async function linkDormantNoticeConfirm(c: Context): Promise<Response> {
   try {
+    if (!allowPublicTokenRequest(getClientIP(c))) {
+      return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+    }
     const resolved = await resolveNotice(c);
     if (resolved.response) return resolved.response;
     const record = resolved.record!;
@@ -270,6 +278,9 @@ export async function linkDormantNoticeConfirm(c: Context): Promise<Response> {
  */
 export async function linkDormantNoticeUpdate(c: Context): Promise<Response> {
   try {
+    if (!allowPublicTokenRequest(getClientIP(c))) {
+      return c.json({ code: 429, message: "Too many requests. Please slow down." }, 429);
+    }
     const resolved = await resolveNotice(c);
     if (resolved.response) return resolved.response;
     const record = resolved.record!;

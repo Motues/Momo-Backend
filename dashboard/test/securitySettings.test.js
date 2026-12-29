@@ -374,6 +374,10 @@ describe('SecuritySettings（访问控制）- 保存载荷', () => {
 			'login_attempt_window_minutes',
 			'login_lockout_minutes',
 			'trust_proxy',
+			'verify_challenge_rate_limit',
+			'verify_challenge_rate_window_seconds',
+			'verify_solution_rate_limit',
+			'verify_solution_rate_window_seconds',
 		]);
 	});
 

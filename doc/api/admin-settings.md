@@ -30,7 +30,7 @@
 
 ## 设置键参考
 
-> 80 个可写键。开关类键（`email_verify_enabled`、`comment_likes_enabled`、`comment_sort_switchable`、`comment_pin_enabled`、`comment_featured_enabled`、`blogger_like_enabled`、`email_notify_new_comment`、`email_notify_reply`、`link_security_enabled`、`link_sync_enabled`、`link_dormant_notice_enabled`、`emoji_enabled`、`avatar_enabled`）只接受 `""` / `"true"` / `"false"`，否则 `400 <key> 只能是 true 或 false`；数值类键只接受范围内的十进制整数（前导零归一化），否则 `400 <key> 必须是 <min>-<max> 之间的整数`；URL 类键（`verify_base_url`、`comment_verify_cap_instance_url`、`comment_verify_cap_widget_url`）错误为 `<key> 必须是 http(s) 开头的完整地址` / `<key> 不能超过 500 个字符`。读取脏值回落默认或夹取；`admin_password`、`comment_verify_secret` 不开放读写，`trust_proxy_override` 仅由 `GET` 下发。
+> 84 个可写键。开关类键（`email_verify_enabled`、`comment_likes_enabled`、`comment_sort_switchable`、`comment_pin_enabled`、`comment_featured_enabled`、`blogger_like_enabled`、`email_notify_new_comment`、`email_notify_reply`、`link_security_enabled`、`link_sync_enabled`、`link_dormant_notice_enabled`、`emoji_enabled`、`avatar_enabled`）只接受 `""` / `"true"` / `"false"`，否则 `400 <key> 只能是 true 或 false`；数值类键只接受范围内的十进制整数（前导零归一化），否则 `400 <key> 必须是 <min>-<max> 之间的整数`；URL 类键（`verify_base_url`、`comment_verify_cap_instance_url`、`comment_verify_cap_widget_url`）错误为 `<key> 必须是 http(s) 开头的完整地址` / `<key> 不能超过 500 个字符`。读取脏值回落默认或夹取；`admin_password`、`comment_verify_secret` 不开放读写，`trust_proxy_override` 仅由 `GET` 下发。
 
 ### `basic` 组
 
@@ -88,7 +88,7 @@
 - `comment_verify_retention_days`（`30`）：认证记录（`VerifyRecord`）保留天数，`0` = 永久保留，上限 3650
 - `comment_verify_log_challenge`（`true`）：记录签发挑战事件；`"false"` 仅记录通过/失败
 - `trust_proxy`（`false`）：信任反向代理 IP 头；开启后 `x-forwarded-for` 取最右一跳；可被环境变量 / 配置强制指定
-- 限流键：`comment_cooldown_seconds`（`60`，0–86400，`0` 关闭冷却）、`comment_list_rate_limit`（`120`，0–100000，`0` 不限流）、`comment_list_rate_window_seconds`（`60`，1–86400）、`comment_like_rate_limit`（`30`，0–100000，`0` 不限流）、`comment_like_rate_window_seconds`（`60`，1–86400）、`login_attempt_limit`（`5`，1–100）、`login_lockout_minutes`（`30`，1–1440）、`login_attempt_window_minutes`（`10`，1–1440）
+- 限流键：`comment_cooldown_seconds`（`60`，0–86400，`0` 关闭冷却）、`comment_list_rate_limit`（`120`，0–100000，`0` 不限流）、`comment_list_rate_window_seconds`（`60`，1–86400）、`comment_like_rate_limit`（`30`，0–100000，`0` 不限流）、`comment_like_rate_window_seconds`（`60`，1–86400）、`verify_challenge_rate_limit`（`60`，0–100000，`0` 不限流）、`verify_challenge_rate_window_seconds`（`60`，1–86400）、`verify_solution_rate_limit`（`30`，0–100000，`0` 不限流）、`verify_solution_rate_window_seconds`（`60`，1–86400）、`login_attempt_limit`（`5`，1–100）、`login_lockout_minutes`（`30`，1–1440）、`login_attempt_window_minutes`（`10`，1–1440）
 
 > **第三方验证跨键校验**：`comment_verify_enabled = "true"` 时，`turnstile` 须有 Site Key 与 Secret Key（Secret 留空按库中现值），否则 `400 Turnstile 验证开启时必须填写 Site Key 和 Secret Key`；`hcaptcha` 对应 `400 hCaptcha 验证开启时必须填写 Site Key 和 Secret Key`；`cap` 须有实例地址、Site Key 与 Secret Key，否则 `400 Cap 验证开启时必须填写实例地址、Site Key 和 Secret Key`；关闭总开关或 `pow` 不要求。
 

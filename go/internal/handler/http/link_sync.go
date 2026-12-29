@@ -158,6 +158,10 @@ func resolvePublicBaseURL(c *gin.Context) string {
 //
 // 邮件链接即凭据（与邮箱验证同一模型），不需要登录；不写认证记录、不落 IP。
 func (h *CommentHandler) ConfirmLinkSync(c *gin.Context) {
+	if !utils.AllowPublicTokenRequest(utils.GetClientIP(c)) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"code": 429, "message": "Too many requests. Please slow down."})
+		return
+	}
 	token := c.Query("token")
 	email := c.Query("email")
 	if token == "" || email == "" {
