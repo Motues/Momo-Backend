@@ -20,7 +20,7 @@
 - `src/utils/`：`request.js`（Axios 封装与拦截器）、`apiUrl.js`（API 地址白名单）、`runtimeInfo.js`（`/health` → 部署方式）、`version.js`（版本解析 / 比较 / 远端查询）、`updateGuide.js`（升级指南静态数据）、`settingsCatalog.js`（设置搜索目录）、`commentMigration.js`（Twikoo / Valine / Waline / Artalk / WordPress / Disqus 文件转换，浏览器端无 Node 依赖）、`theme.js`、`baseUrl.js`、`mailTemplates.js`、`emails.js`、`emoji.js`、`avatar.js`、`linkSecurity.js`、`batchModeration.js`、`chart.js`、`time.js`、`toast.js`、`userLink.js`。
 - `src/i18n/`：`index.js`（`t(key, params)`、`locale`、`setLocale` / `initLocale`、`zh-CN` 回退与 localStorage 持久化）、`locales/zh-CN/*.js`（按命名空间分文件：common / shell / pages / settings / settingsAdvanced / guides）；组件与工具通过 `import { t } from '../i18n'` 使用，新增语言时新增语言目录并注册到 `i18n/index.js`。
 - `src/assets/`：`logo.svg`。页面样式与主题在 `src/style.css`（Tailwind 入口、调色板变量、`[data-theme="dark"]` 覆盖）。
-- `test/`：49 个 `*.test.js` 与 `support/harness.js`；`dist/`、`node_modules/` 被 `.gitignore` 忽略。
+- `test/`：52 个 `*.test.js` 与 `support/harness.js`；`dist/`、`node_modules/` 被 `.gitignore` 忽略。
 
 ## 3. 常用命令
 

@@ -19,7 +19,7 @@ internal/handler/http/           Gin 层。router.go 是全部路由（/api 公�
                                  admin.go / comment.go / comment_like.go / link_*.go / verify*.go / health.go 按资源分文件
 internal/repository/interface.go CommentRepository 接口，handler 只依赖它
 internal/repository/sqlite/      comment.go=InitSchema 建表 DDL + 全部查询；migrate.go=启动自迁移；
-                                 db.go=唯一连接出口（DSN 带 busy_timeout）；verifyRecord.go、comment_like.go
+                                 db.go=唯一连接出口（DSN 带 busy_timeout / WAL / foreign_keys / synchronous）；verifyRecord.go、comment_like.go
 internal/model/                  db tag 与 json tag 同时标注的结构体（API 字段名就在 json tag 上）
 internal/pkg/utils/              兼容门面 utils.go：只做再导出，全仓继续写 utils.Xxx
 internal/pkg/utils/core/         文本计数/截断/HTML 转义/SHA-256/十进制解析
@@ -58,7 +58,7 @@ go test ./internal/repository/sqlite -run Migrate -v   # 只跑迁移用例
 - **响应包**：`gin.H{"code", "message", "data"}`，HTTP 状态码与 `code` 字段始终相等
   （`main_test.go` 的 `requireBodyCode` 会断言）；登录响应额外带 `token` / `needChangePassword`。
 - **数据访问**：`sqlx` 的 `Get`/`Select`/`NamedExec` + `modernc.org/sqlite`；业务代码只经
-  `sqlite.OpenDB`（`db.go` 会加 `busy_timeout(10000)`），不要另开连接或裸 `sqlx.Connect`。
+  `sqlite.OpenDB`（`db.go` 的 DSN 会加 `busy_timeout(10000)`、`journal_mode(WAL)`、`foreign_keys(1)`、`synchronous(NORMAL)`，并按连接生效），不要另开连接或裸 `sqlx.Connect`。
   参数一律用 `?`/命名占位，不拼 SQL。
 - **表名**：PascalCase 单数，`Comment`、`Settings`、`CommentLike`、`MailLog`…，与 Node 的
   `SCHEMA_DDL`、Worker 迁移逐字一致；不要按 ORM 习惯改成 `comments`/`settings` 复数蛇形。
@@ -104,7 +104,7 @@ go test ./internal/repository/sqlite -run Migrate -v   # 只跑迁移用例
 
 ## 7. 常见坑
 
-- **迁移编号是各端私有的**：Go / Node 都到 0008、Worker 到 0009，且同一条迁移的编号互不相同
+- **迁移编号是各端私有的**：Go / Node 都到 0011、Worker 到 0012，且同一条迁移的编号互不相同
   （Go `0006_mail_log` vs Node `0007_mail_log`；Go `0002_verify_record_origin` ≈ Worker `0003`）。
   照另一端的编号给这一端补迁移会撞车，只能在本端序列末尾追加。
 - **同一张表有两份 DDL**：`InitSchema`（建新库）与 `migrate.go`（给旧库补表/补列），改列必须
@@ -117,5 +117,4 @@ go test ./internal/repository/sqlite -run Migrate -v   # 只跑迁移用例
   （`GetSettings` 会回传 `trust_proxy_override` 告知面板）。不要为了省事把默认值写进文件。
 - **路径依赖 cwd**：`main.go` 写死 `./config/config.yaml`、`./data/data.db`、`./public`，
   换目录启动会新建一套空数据。
-- **文档漂移**：`go/README.md` 说数据库是 `./data/momo.db`，代码实际是 `./data/data.db`；以代码为准。
 - `main.go` 只认 `--version` / `-v`，其它参数直接退出 1（不要给它传 run 之类的子命令）。

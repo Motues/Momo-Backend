@@ -62,7 +62,7 @@ export default defineConfig({
 	],
 	resolve: {
 		alias: {
-			// 真实 nodemailer@8 依赖 node:http/https/net，pool 的模块加载器无法解析；
+			// 真实 nodemailer（^10.6.10）依赖 node:http/https/net，pool 的模块加载器无法解析；
 			// 用测试替身替换模块本身，详见 test/stubs/nodemailer.ts
 			nodemailer: fileURLToPath(new URL('./test/stubs/nodemailer.ts', import.meta.url)),
 		},

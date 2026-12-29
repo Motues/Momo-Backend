@@ -17,6 +17,23 @@
 
 > 「不需要手工 SQL」指三端启动时自迁移会补齐；若自迁移失败，或你的库跳过了自迁移，按对应版本的 SQL 手工执行。
 
+## 未发布（下次发版时归入对应版本）
+
+**数据库变更**：
+- 新增公开评论列表与认证明细复合索引：`Comment(post_slug, status, pub_date, id)`、`Comment(parent_id)`、`VerifyRecord(post_slug, created_at)`、`VerifyRecord(ip_address, created_at)`。Node.js / Go 自迁移 `0011_public_list_indexes`，Worker `0012_public_list_indexes`；均为 `CREATE INDEX IF NOT EXISTS`，无需手工 SQL。
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON "Comment"("post_slug", "status", "pub_date", "id");
+CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
+CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
+CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
+```
+
+- **升级**：Node.js / Go 替换代码并重启，自迁移 `0011_public_list_indexes` 自动补索引；Worker 部署后首次请求触发 `0012_public_list_indexes`，也可在 D1 控制台执行上方 SQL（同 `worker/schemas/comment.sql`）。
+- **新增设置键（无需 SQL）**：`verify_challenge_rate_limit`（`"60"`，0 关闭）、`verify_challenge_rate_window_seconds`（`"60"`）、`verify_solution_rate_limit`（`"30"`，0 关闭）、`verify_solution_rate_window_seconds`（`"60"`）。系统设置导出快照随之变为 **84** 个键。
+- **其他行为变化**：三端统一安全响应头（管理面板 CSP + 验证结果页 CSP）、普通请求体上限 1 MiB / 导入接口 16 MiB（超限 413 JSON）、未匹配 `/api/*` 与鉴权后 `/admin/*` 返回 JSON 404、缺失面板返回 503 JSON；`/api/verify/challenge`、`/api/verify/solution` 新增可配置限流，邮件令牌/链接确认类端点共享 30 次/分钟固定令牌桶；分页 `page` 夹取到 1–100000，公开评论列表改为 SQL 层分页，父评论不可见的已审核子评论按顶层展示。
+- **响应形状统一**：Go / Worker 的公开评论嵌套模式不下发 `parentId`、叶子始终带 `replies: []`，扁平模式保留 `parentId`（顶层为 `null`）且不下发 `replies`；后台评论列表、用户评论与评论导出的可空字段统一回落空串（`url` 为空时省略）。`GET /admin/stats/overview` 的 `topCommenters` 并列排序统一为最近评论时间降序、再按 `author` / `email` 升序。
+
 ## `v1.9.0` 版本
 
 **数据库变更**：

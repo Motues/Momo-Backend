@@ -22,11 +22,9 @@ import { hashwxHash, hashwxTarget, hashwxBlockSeed, type HashwxSpec } from "../s
 /* ------------------------------------------------------------------ *
  * 跨语言固定向量（协议 v2）
  *
- * ⚠️ 这批向量已经重算为 v2 口径（载荷带 v 字段、票据 v=2、工作量证明换成 HashWX）。
- * Go 端（go/internal/pkg/utils/verify_consistency_test.go、verify_vectors_test.go）
- * 与 Worker 端（worker/test/unit/verify.test.ts、verifyCrypto.test.ts）
- * **目前仍是 v1 实现与 v1 向量**，尚未同步为 v2——那是后续阶段的独立改动。
- * 三端同步完成后，本文件的向量必须与这两端逐字节一致。
+ * 这批向量已统一为 v2 口径（载荷带 v 字段、票据 v=2、工作量证明换成 HashWX）。
+ * Go 端（verify_vectors_test.go 等）与 Worker 端（vectors.verify-v2.test.ts 等）
+ * 也读取同一份 doc/vectors/verify-v2.json；三端向量必须逐字节一致。
  *
  * 向量一旦变化就说明口径漂移，必须先确认实现改动的正确性再重算，绝不放宽。
  * ------------------------------------------------------------------ */

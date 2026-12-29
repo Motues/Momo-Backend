@@ -49,8 +49,8 @@ vitest-pool-workers. Dashboard: Vue 3.5, Axios, Tailwind 4, Vite 8. Widget: Svel
 ## Sync rules
 
 - Handlers: `nodejs/src/api/`, `go/internal/handler/http/`, `worker/src/api/`.
-- Migrations: `nodejs/src/orm/migrations.ts` (0001–0008), `go/internal/repository/sqlite/migrate.go`
-  (0001–0008), `worker/src/db/migrations.ts` (0001–0009). Append ids, never renumber.
+- Migrations: `nodejs/src/orm/migrations.ts` (0001–0011), `go/internal/repository/sqlite/migrate.go`
+  (0001–0011), `worker/src/db/migrations.ts` (0001–0012). Append ids, never renumber.
 - A field change touches three schemas/migrations, three response builders, the dashboard, the widget
   if public, `doc/data_table.md` and the relevant `doc/api/*.md`.
 - Settings keys need five registration points per backend: write whitelist, settings group, write
