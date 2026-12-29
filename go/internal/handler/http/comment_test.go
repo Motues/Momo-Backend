@@ -1030,8 +1030,8 @@ func TestGetCommentsBuildsReplyTree(t *testing.T) {
 	if gotRoot.Replies[0].ID != child.ID {
 		t.Errorf("回复 id 期望 %d，实际 %d", child.ID, gotRoot.Replies[0].ID)
 	}
-	if gotRoot.Replies[0].ParentID == nil || *gotRoot.Replies[0].ParentID != root.ID {
-		t.Errorf("回复的 parentId 应为根评论 id")
+	if gotRoot.Replies[0].ParentID != nil {
+		t.Errorf("嵌套模式回复不应下发 parentId，实际 %v", *gotRoot.Replies[0].ParentID)
 	}
 	if len(gotRoot.Replies[0].Replies) != 1 {
 		t.Fatalf("二级回复应挂在其父评论下，实际 %d 条", len(gotRoot.Replies[0].Replies))
@@ -1061,9 +1061,9 @@ func TestGetCommentsOrphanReplyBecomesRoot(t *testing.T) {
 	if got.ID != child.ID {
 		t.Errorf("孤儿子评论应作为顶层返回，实际 id=%d", got.ID)
 	}
-	// 记录当前行为：parentId 仍指向未被返回的父评论
-	if got.ParentID == nil || *got.ParentID != parent.ID {
-		t.Errorf("当前实现会保留原 parentId，实际 %v", got.ParentID)
+	// 嵌套模式统一不下发 parentId（与 Node / Worker 一致）
+	if got.ParentID != nil {
+		t.Errorf("嵌套模式的孤儿顶层评论不应下发 parentId，实际 %v", *got.ParentID)
 	}
 }
 
@@ -1097,6 +1097,7 @@ func TestGetCommentsPagination(t *testing.T) {
 		{"page=0 回落 1", "&page=0", 5, 1, 20, 1},
 		{"page 为负回落 1", "&page=-3", 5, 1, 20, 1},
 		{"page 非数字回落 1", "&page=xyz", 5, 1, 20, 1},
+		{"page 超过 100000 被夹取", "&page=999999999", 0, 100000, 20, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := callJSON(t, "GET", "/api/comments?post_slug=/p"+tc.query, "")

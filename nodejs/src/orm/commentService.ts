@@ -133,6 +133,109 @@ class CommentService {
     return rowsToComments(rows);
   }
 
+  /**
+   * 公开列表的 SQL 分页查询：只取当前页的根评论（嵌套）或评论（扁平）以及
+   * 当前页根评论的已审核子孙评论，避免先把整篇文章评论读进内存。
+   *
+   * 口径与 content.ts 的排序一致：
+   *  - 根评论 = parent_id 为 NULL 或父评论不在当前文章已审核集合中的评论（孤儿按顶层展示）；
+   *  - oldest/newest 按 pub_date + id；hottest 在点赞开启时按点赞数（含博主赞）排序，
+   *    关闭时等价 newest；
+   *  - pinEnabled 时置顶根评论始终排在最前（组内保持所选排序）。
+   */
+  async getPublicCommentsPage(
+    postSlug: string,
+    options: {
+      nested: boolean;
+      sort: "oldest" | "newest" | "hottest";
+      pinEnabled: boolean;
+      likesEnabled: boolean;
+      page: number;
+      limit: number;
+    }
+  ): Promise<{ total: number; roots: Comment[]; all: Comment[] }> {
+    const { nested, pinEnabled, likesEnabled, page, limit } = options;
+    const sort = options.sort;
+    const offset = Math.max(0, (page - 1) * limit);
+    const pinPrefix = pinEnabled
+      ? sql`(CASE WHEN c."is_pinned" = 1 THEN 0 ELSE 1 END) ASC, `
+      : sql``;
+    const pubAsc = sql`c."pub_date" ASC, c."id" ASC`;
+    const pubDesc = sql`c."pub_date" DESC, c."id" DESC`;
+    const useHot = sort === "hottest" && likesEnabled;
+    const hotJoin = useHot
+      ? sql`LEFT JOIN (
+            SELECT "comment_id", COUNT(*) AS "cnt" FROM "CommentLike" GROUP BY "comment_id"
+          ) lc ON lc."comment_id" = c."id"`
+      : sql``;
+    const orderBy = useHot
+      ? sql`${pinPrefix}(COALESCE(lc."cnt", 0) + CASE WHEN c."blogger_liked" = 1 THEN 1 ELSE 0 END) DESC, c."pub_date" DESC, c."id" DESC`
+      : sort === "newest" || sort === "hottest"
+        ? sql`${pinPrefix}${pubDesc}`
+        : sql`${pinPrefix}${pubAsc}`;
+
+    if (!nested) {
+      const totalRow = db.get(
+        sql`SELECT COUNT(*) AS "n" FROM "Comment" c
+            WHERE c."post_slug" = ${postSlug} AND c."status" = 'approved'`
+      ) as { n: number } | undefined;
+      const rows = db.all(sql`
+        SELECT c.* FROM "Comment" c
+        ${hotJoin}
+        WHERE c."post_slug" = ${postSlug} AND c."status" = 'approved'
+        ORDER BY ${orderBy}
+        LIMIT ${limit} OFFSET ${offset}
+      `) as unknown as CommentRow[];
+      const comments = rowsToComments(rows);
+      return { total: Number(totalRow?.n ?? 0), roots: comments, all: comments };
+    }
+
+    const rootCondition = sql`c."post_slug" = ${postSlug} AND c."status" = 'approved' AND (
+      c."parent_id" IS NULL OR NOT EXISTS (
+        SELECT 1 FROM "Comment" p
+        WHERE p."id" = c."parent_id"
+          AND p."post_slug" = c."post_slug"
+          AND p."status" = 'approved'
+      )
+    )`;
+    const totalRow = db.get(
+      sql`SELECT COUNT(*) AS "n" FROM "Comment" c WHERE ${rootCondition}`
+    ) as { n: number } | undefined;
+    const total = Number(totalRow?.n ?? 0);
+    if (total === 0 || offset >= total) {
+      return { total, roots: [], all: [] };
+    }
+    const rootRows = db.all(sql`
+      SELECT c.* FROM "Comment" c
+      ${hotJoin}
+      WHERE ${rootCondition}
+      ORDER BY ${orderBy}
+      LIMIT ${limit} OFFSET ${offset}
+    `) as unknown as CommentRow[];
+    const roots = rowsToComments(rootRows);
+    if (roots.length === 0) return { total, roots: [], all: [] };
+
+    const idList = sql.join(
+      roots.map((root) => sql`${root.id}`),
+      sql`, `
+    );
+    const allRows = db.all(sql`
+      WITH RECURSIVE tree("id") AS (
+        SELECT "id" FROM "Comment"
+        WHERE "id" IN (${idList}) AND "post_slug" = ${postSlug} AND "status" = 'approved'
+        UNION
+        -- CROSS JOIN 固定连接顺序：先遍历已选中的 tree，再用 idx_comment_parent 查找子回复。
+        -- 若写成普通 JOIN，SQLite 可能改用 post_slug/status 索引扫全文章并按 tree 过滤，
+        -- 在 1k–10k 评论串上退化为近似 O(全量 * 树大小)。
+        SELECT c."id" FROM tree t CROSS JOIN "Comment" c
+          ON c."parent_id" = t."id" AND c."post_slug" = ${postSlug} AND c."status" = 'approved'
+      )
+      SELECT c.* FROM "Comment" c JOIN tree t ON t."id" = c."id"
+      ORDER BY c."pub_date" ASC, c."id" ASC
+    `) as unknown as CommentRow[];
+    return { total, roots, all: rowsToComments(allRows) };
+  }
+
   /** 统计某篇文章已通过评论数（公开评论数徽标接口用） */
   async countApprovedCommentsBySlug(postSlug: string): Promise<number> {
     const rows = (await db
@@ -718,7 +821,15 @@ class CommentService {
       }
     });
     const topCommenters = Array.from(commenterMap.values())
-      .sort((a, b) => b.count - a.count)
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        const dateDiff =
+          new Date(b.lastCommentDate).getTime() - new Date(a.lastCommentDate).getTime();
+        if (dateDiff !== 0) return dateDiff;
+        if (a.author !== b.author) return a.author < b.author ? -1 : 1;
+        if (a.email === b.email) return 0;
+        return a.email < b.email ? -1 : 1;
+      })
       .slice(0, 5)
       .map((c) => ({
         author: c.author,

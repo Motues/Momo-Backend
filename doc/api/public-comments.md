@@ -36,9 +36,9 @@
 
 > 仅返回 `status = 'approved'` 的评论。
 
-**查询参数**：`post_slug`（必需，缺失 `400 post_slug is required`）、`page`（默认 1）、`limit`（默认 20，最大 50）、`nested`（默认 `true`）、`sort`（`oldest` / `newest` / `hottest`；缺省或非法回落后台默认排序；`comment_sort_options` 只控制前台按钮，不限制 `sort`；点赞关闭时 `hottest` 等价于 `newest`）。
+**查询参数**：`post_slug`（必需，缺失 `400 post_slug is required`）、`page`（默认 1，夹取 1–100000；超过上界返回空页并回显夹取后的页码）、`limit`（默认 20，夹取 1–50；非正数/非数字回落 20）、`nested`（默认 `true`）、`sort`（`oldest` / `newest` / `hottest`；缺省或非法回落后台默认排序；`comment_sort_options` 只控制前台按钮，不限制 `sort`；点赞关闭时 `hottest` 等价于 `newest`）。
 
-**排序与分页**：根评论 `oldest` 按 `pub_date ASC, id ASC`，`newest` 按 `pub_date DESC, id DESC`，`hottest` 按 `likeCount DESC, pub_date DESC, id DESC`；嵌套回复永远 `pub_date ASC, id ASC`；`nested=false` 时整表按所选排序。分页作用于根评论（嵌套）或整表（扁平）。详见 [comment_features.md](../comment_features.md) 第 2 节。
+**排序与分页**：根评论 `oldest` 按 `pub_date ASC, id ASC`，`newest` 按 `pub_date DESC, id DESC`，`hottest` 按 `likeCount DESC, pub_date DESC, id DESC`；嵌套回复永远 `pub_date ASC, id ASC`；`nested=false` 时整表按所选排序。分页作用于根评论（嵌套）或整表（扁平）；父评论未通过审核或不存在时，其已审核子评论按顶层评论返回（三端一致）。公开列表在 SQL 层完成根评论分页，只取当前页根评论及其子孙回复。详见 [comment_features.md](../comment_features.md) 第 2 节。
 
 **限流与隐私**：同 IP 每分钟最多 120 次，超出 `429`；客户端 IP 判定见各后端 README 的 `TRUST_PROXY` 说明。响应不含邮箱；`admin_email_hash` / `admin_email_hashes` 仅在 `admin_comment_key_enabled = "true"` 时下发，否则为空字符串 / 空数组。
 

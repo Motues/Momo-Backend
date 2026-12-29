@@ -216,7 +216,7 @@ func (h *CommentHandler) UpdateSettings(c *gin.Context) {
 	log.Printf("[INFO] Settings updated by admin: %v", updatedKeys)
 	c.JSON(http.StatusOK, gin.H{
 		"code":        200,
-		"message":     "Settings updated",
+		"message":     "Settings updated. Some changes may require a restart to take full effect.",
 		"smtpChanged": smtpChanged,
 	})
 }
@@ -456,9 +456,9 @@ func (h *CommentHandler) ListAllComments(c *gin.Context) {
 			Email:        comm.Email,
 			URL:          comm.URL,
 			Avatar:       utils.BuildAvatarURL(avatarConfig, comm.Email, comm.Author),
-			IPAddress:    comm.IPAddress,
-			OS:           comm.OS,
-			Browser:      comm.Browser,
+			IPAddress:    nonNilStringPtr(comm.IPAddress),
+			OS:           nonNilStringPtr(comm.OS),
+			Browser:      nonNilStringPtr(comm.Browser),
 			ContentText:  comm.ContentText,
 			ContentHtml:  comm.ContentHTML,
 			Status:       comm.Status,
@@ -1411,7 +1411,7 @@ func (h *CommentHandler) ExportComments(c *gin.Context) {
 		PostSlug    string  `json:"postSlug"`
 		Author      string  `json:"author"`
 		Email       string  `json:"email"`
-		URL         *string `json:"url"`
+		URL         *string `json:"url,omitempty"`
 		IPAddress   *string `json:"ipAddress"`
 		OS          *string `json:"os"`
 		Browser     *string `json:"browser"`
@@ -1430,9 +1430,9 @@ func (h *CommentHandler) ExportComments(c *gin.Context) {
 			Author:      comm.Author,
 			Email:       comm.Email,
 			URL:         comm.URL,
-			IPAddress:   comm.IPAddress,
-			OS:          comm.OS,
-			Browser:     comm.Browser,
+			IPAddress:   nonNilStringPtr(comm.IPAddress),
+			OS:          nonNilStringPtr(comm.OS),
+			Browser:     nonNilStringPtr(comm.Browser),
 			ContentText: comm.ContentText,
 			ContentHtml: comm.ContentHTML,
 			ParentID:    comm.ParentID,
@@ -1451,6 +1451,16 @@ func (h *CommentHandler) ExportComments(c *gin.Context) {
 			"comments":   resp,
 		},
 	})
+}
+
+// nonNilStringPtr 可空文本字段在响应里统一回落为空串（Node 的 `|| ”` 口径），
+// 避免 Go 的 nil 指针序列化成 JSON null 造成三端字段形状漂移。
+func nonNilStringPtr(value *string) *string {
+	if value == nil {
+		empty := ""
+		return &empty
+	}
+	return value
 }
 
 // ImportComments 导入评论数据
@@ -1523,7 +1533,7 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 			// 不信任导入文件中的 contentHtml：统一由正文重新渲染并净化
 			ContentHTML: utils.SanitizeHtml(utils.ParseMarkdown(safeText)),
 			// 先不写 parent_id：源 id 在目标库会变，全部导入后再按映射回填
-			ParentID:    nil,
+			ParentID: nil,
 			// 缺省状态与三端表默认值对齐：pending（最安全，C11/C12）
 			Status:  "pending",
 			PubDate: pubDate,

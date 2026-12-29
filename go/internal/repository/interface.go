@@ -9,6 +9,8 @@ type CommentRepository interface {
 	Create(ctx context.Context, c *model.Comment) error
 	GetByID(ctx context.Context, id int64) (*model.Comment, error)
 	GetByPostSlug(ctx context.Context, slug string) ([]*model.Comment, error)
+	// GetPublicCommentsPage 公开列表的 SQL 分页：只取当前页根评论/评论及其子孙回复。
+	GetPublicCommentsPage(ctx context.Context, slug string, opts model.PublicCommentsPageOptions) (*model.PublicCommentsPage, error)
 	CountApprovedBySlug(ctx context.Context, slug string) (int64, error)
 	List(ctx context.Context, offset, limit int, status string) ([]*model.Comment, int64, error)
 	ListFiltered(ctx context.Context, offset, limit int, filter model.CommentListFilter) ([]*model.Comment, int64, error)

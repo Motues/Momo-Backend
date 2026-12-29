@@ -29,6 +29,8 @@ const SCHEMA_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_post_slug ON "Comment"("post_slug");
   CREATE INDEX IF NOT EXISTS idx_status ON "Comment"("status");
+  CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON "Comment"("post_slug", "status", "pub_date", "id");
+  CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
 
   CREATE TABLE IF NOT EXISTS "Settings" (
     "key" TEXT PRIMARY KEY,
@@ -134,6 +136,8 @@ const SCHEMA_DDL = `
   CREATE INDEX IF NOT EXISTS idx_vr_created ON "VerifyRecord"("created_at");
   CREATE INDEX IF NOT EXISTS idx_vr_event ON "VerifyRecord"("event");
   CREATE INDEX IF NOT EXISTS idx_vr_cid ON "VerifyRecord"("challenge_id");
+  CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
+  CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
 
   -- 评论点赞：每个访客（sha256(IP)）对每条评论最多一条，见 doc/data_table.md
   -- 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库无需手工迁移
@@ -312,6 +316,16 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE "Comment" ADD COLUMN "is_pinned" INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE "Comment" ADD COLUMN "is_featured" INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE "Comment" ADD COLUMN "blogger_liked" INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
+  {
+    id: "0011_public_list_indexes",
+    description: "公开评论列表与认证明细的复合索引",
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON "Comment"("post_slug", "status", "pub_date", "id");
+      CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
+      CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
+      CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
     `,
   },
 ];

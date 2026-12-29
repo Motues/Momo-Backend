@@ -424,7 +424,16 @@ func TestRunMigrationsToleratesExistingVerifyRecordOrigin(t *testing.T) {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		created_at INTEGER NOT NULL,
 		event TEXT NOT NULL,
-		origin TEXT
+		reason TEXT,
+		elapsed_ms INTEGER,
+		difficulty INTEGER,
+		challenge_id TEXT,
+		post_slug TEXT,
+		ip_address TEXT,
+		origin TEXT,
+		country TEXT,
+		network TEXT,
+		asn INTEGER
 	)`); err != nil {
 		t.Fatalf("创建新库形态的 VerifyRecord 表失败: %v", err)
 	}

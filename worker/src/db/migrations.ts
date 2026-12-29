@@ -221,6 +221,16 @@ const MIGRATIONS: Migration[] = [
       `ALTER TABLE Comment ADD COLUMN blogger_liked INTEGER NOT NULL DEFAULT 0`,
     ],
   },
+  {
+    id: '0012_public_list_indexes',
+    description: '公开评论列表与认证明细的复合索引',
+    statements: [
+      `CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON Comment(post_slug, status, pub_date, id)`,
+      `CREATE INDEX IF NOT EXISTS idx_comment_parent ON Comment(parent_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON VerifyRecord(post_slug, created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON VerifyRecord(ip_address, created_at)`,
+    ],
+  },
 ];
 
 const SCHEMA_MIGRATION_DDL = `

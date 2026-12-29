@@ -69,12 +69,19 @@ describe('GET /api/comments —— 参数校验', () => {
 		}
 	});
 
-	it('limit 上限被钳制为 50，负数为 1，0 因 || 短路回落到默认 20', async () => {
+	it('limit 上限被钳制为 50，非正数回落默认 20', async () => {
 		await seedComment({ post_slug: SLUG });
 		expect((await getComments(`?post_slug=${SLUG}&limit=999`)).body.data.pagination.limit).toBe(50);
-		expect((await getComments(`?post_slug=${SLUG}&limit=-3`)).body.data.pagination.limit).toBe(1);
-		// parseInt('0') === 0 是 falsy，被 `|| 20` 短路成默认值
+		expect((await getComments(`?post_slug=${SLUG}&limit=-3`)).body.data.pagination.limit).toBe(20);
 		expect((await getComments(`?post_slug=${SLUG}&limit=0`)).body.data.pagination.limit).toBe(20);
+	});
+
+	it('page 超过 100000 时夹取到 100000 并返回空页', async () => {
+		await seedComment({ post_slug: SLUG });
+		const res = await getComments(`?post_slug=${SLUG}&page=999999999`);
+		expect(res.status).toBe(200);
+		expect(res.body.data.comments).toEqual([]);
+		expect(res.body.data.pagination).toEqual({ page: 100000, limit: 20, totalPage: 1 });
 	});
 });
 
@@ -312,6 +319,8 @@ describe('GET /api/comments —— 嵌套与分页', () => {
 		expect(comments).toHaveLength(1);
 		expect(comments[0].author).toBe('Parent');
 		expect(comments[0].replies.map((r: any) => r.author)).toEqual(['Child']);
+		expect(comments[0]).not.toHaveProperty('parentId');
+		expect(comments[0].replies[0]).not.toHaveProperty('parentId');
 	});
 
 	it('多层回复会按父链挂载（不是扁平化）', async () => {
@@ -325,18 +334,18 @@ describe('GET /api/comments —— 嵌套与分页', () => {
 		expect(rootNode.replies[0].replies[0].author).toBe('Leaf');
 	});
 
-	it('父评论未通过审核时回复被丢弃（不会变成顶层评论）', async () => {
+	it('父评论未通过审核时回复按顶层评论展示', async () => {
 		const pendingParent = await seedComment({ post_slug: SLUG, author: 'PendingParent', status: 'pending' });
 		await seedComment({ post_slug: SLUG, author: 'Orphan', parent_id: pendingParent });
 		const res = await getComments(`?post_slug=${SLUG}`);
-		expect(res.body.data.comments).toEqual([]);
+		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['Orphan']);
 	});
 
-	it('父评论属于其它文章时回复被丢弃', async () => {
+	it('父评论属于其它文章时回复按顶层评论展示', async () => {
 		const otherParent = await seedComment({ post_slug: '/posts/other', author: 'OtherParent' });
 		await seedComment({ post_slug: SLUG, author: 'Orphan', parent_id: otherParent });
 		const res = await getComments(`?post_slug=${SLUG}`);
-		expect(res.body.data.comments).toEqual([]);
+		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['Orphan']);
 	});
 
 	it('nested=false 时返回扁平列表且按默认升序排列', async () => {
@@ -344,7 +353,9 @@ describe('GET /api/comments —— 嵌套与分页', () => {
 		await seedComment({ post_slug: SLUG, author: 'Child', parent_id: parentId, pub_date: 1740000000000 });
 		const res = await getComments(`?post_slug=${SLUG}&nested=false`);
 		expect(res.body.data.comments.map((c: any) => c.author)).toEqual(['Parent', 'Child']);
-		expect(res.body.data.comments[0].replies).toEqual([]);
+		expect(res.body.data.comments[0].parentId).toBeNull();
+		expect(res.body.data.comments[0]).not.toHaveProperty('replies');
+		expect(res.body.data.comments[1].parentId).toBe(res.body.data.comments[0].id);
 	});
 
 	it('嵌套模式下按顶层评论分页', async () => {
@@ -384,6 +395,30 @@ describe('GET /api/comments —— 嵌套与分页', () => {
 		const res = await getComments(`?post_slug=${SLUG}&page=99`);
 		expect(res.body.data.comments).toEqual([]);
 		expect(res.body.data.pagination.totalPage).toBe(1);
+	});
+
+	it('嵌套分页只取当前页根评论与其回复，totalPage 按根评论总数（SQL 分页）', async () => {
+		for (let i = 0; i < 60; i++) {
+			const root = await seedComment({ post_slug: SLUG, author: `Root${i}`, pub_date: 1000 + i });
+			for (let j = 0; j < 3; j++) {
+				await seedComment({
+					post_slug: SLUG,
+					author: `Reply${i}-${j}`,
+					parent_id: root,
+					pub_date: 5000 + i * 10 + j,
+				});
+			}
+		}
+		const res = await getComments(`?post_slug=${SLUG}&limit=20&page=2`);
+		expect(res.body.data.comments).toHaveLength(20);
+		expect(res.body.data.comments[0].author).toBe('Root20');
+		expect(res.body.data.comments[0].replies).toHaveLength(3);
+		expect(res.body.data.comments[0].replies.map((r: any) => r.author)).toEqual([
+			'Reply20-0',
+			'Reply20-1',
+			'Reply20-2',
+		]);
+		expect(res.body.data.pagination).toEqual({ page: 2, limit: 20, totalPage: 3 });
 	});
 });
 

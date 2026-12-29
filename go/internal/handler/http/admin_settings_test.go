@@ -243,7 +243,7 @@ func TestUpdateSettingsRoundTrip(t *testing.T) {
 		SMTPChanged bool   `json:"smtpChanged"`
 	}
 	decodeInto(t, w, &resp)
-	if resp.Code != 200 || resp.Message != "Settings updated" {
+	if resp.Code != 200 || resp.Message != "Settings updated. Some changes may require a restart to take full effect." {
 		t.Errorf("PUT 响应不正确: %+v", resp)
 	}
 	if resp.SMTPChanged {
@@ -518,7 +518,7 @@ func TestUpdateSettingsEmptyObject(t *testing.T) {
 		SMTPChanged bool   `json:"smtpChanged"`
 	}
 	decodeInto(t, w, &resp)
-	if resp.Message != "Settings updated" || resp.SMTPChanged {
+	if resp.Message != "Settings updated. Some changes may require a restart to take full effect." || resp.SMTPChanged {
 		t.Errorf("空对象应成功且 smtpChanged=false，实际 %+v", resp)
 	}
 	if len(utils.GetAllSettings()) != 0 {

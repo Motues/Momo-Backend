@@ -404,6 +404,9 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
+	if page > 100000 {
+		page = 100000
+	}
 
 	// 设置快照：原本逐键查询约 22 次，改成一次 SELECT 后在内存解析；
 	// 缺键与读库失败保持原来的 fail-open 语义（GetSetting 读不到时也是空串）。
@@ -423,6 +426,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	if utils.IsCommentSortValue(requestedSort) {
 		sortOrder = requestedSort
 	}
+	pinEnabled := utils.NormalizeCommentSwitch(setting(utils.CommentPinEnabledKey)) == "true"
 
 	// 读取博主标识设置
 	admins := utils.ResolveAdminEmailsFromMap(settings)
@@ -465,11 +469,27 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	// 无感验证公开配置（开关 + 按文章派生的蜜罐字段名 + 协议版本）
 	verifyEnabled, verifyHoneypot, verifyVersion := utils.GetPublicVerifyConfig(slug)
 
-	// 1. 从 Repo 获取所有已审核评论 (status = 'approved')
-	allComments, err := h.Repo.GetByPostSlug(c.Request.Context(), slug)
+	// 1. SQL 分页：只取当前页根评论/评论及其子孙回复（status = 'approved'）
+	pageData, err := h.Repo.GetPublicCommentsPage(c.Request.Context(), slug, model.PublicCommentsPageOptions{
+		Nested:       nested,
+		Sort:         sortOrder,
+		PinEnabled:   pinEnabled,
+		LikesEnabled: likesEnabled,
+		Page:         page,
+		Limit:        limit,
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "查询失败"})
 		return
+	}
+	allComments := pageData.All
+	paginationTotal := int(pageData.Total)
+	sliceLimit := len(pageData.Roots)
+	if !nested {
+		sliceLimit = len(pageData.All)
+	}
+	if sliceLimit < 1 {
+		sliceLimit = 1
 	}
 
 	// 排序口径（三端一致，见 doc/comment_features.md 第 2.2 节）：先按 pub_date ASC, id ASC 排一遍 ——
@@ -552,7 +572,6 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	}
 
 	var allResponses []*model.CommentResponse
-	pinEnabled := utils.NormalizeCommentSwitch(setting(utils.CommentPinEnabledKey)) == "true"
 	featuredEnabled := utils.NormalizeCommentSwitch(setting(utils.CommentFeaturedEnabledKey)) == "true"
 	bloggerLikeEnabled := utils.NormalizeCommentSwitch(setting(utils.BloggerLikeEnabledKey)) == "true"
 	// 评论 id → 归一化邮箱：公开响应不下发 email，休眠提醒要按身份定位收件人，
@@ -587,7 +606,6 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 	}
 
 	var result []*model.CommentResponse = make([]*model.CommentResponse, 0)
-	var total int
 
 	// 3. 根据是否嵌套进行逻辑处理
 	if nested {
@@ -597,10 +615,11 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		if pinEnabled {
 			tree = partitionPinnedResponses(tree)
 		}
-		total = len(tree)
+		sliceTotal := len(tree)
 
-		start, end := slicePagination(total, page, limit)
+		start, end := slicePagination(sliceTotal, 1, sliceLimit)
 		result = tree[start:end]
+		finalizeNestedComments(result)
 	} else {
 		// 扁平模式：整个列表按所选排序，再对已排序结果切片分页
 		flat := append([]*model.CommentResponse(nil), allResponses...)
@@ -608,8 +627,8 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		if pinEnabled {
 			flat = partitionPinnedResponses(flat)
 		}
-		total = len(flat)
-		start, end := slicePagination(total, page, limit)
+		sliceTotal := len(flat)
+		start, end := slicePagination(sliceTotal, 1, sliceLimit)
 		result = flat[start:end]
 	}
 
@@ -646,6 +665,10 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		h.maybeSendDormantNotices(c, result, emailsByCommentID, lastCommentAt, linkDormantDays)
 	}
 
+	totalPage := (paginationTotal + limit - 1) / limit
+	if totalPage < 1 {
+		totalPage = 1
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": "Comments fetched successfully",
@@ -654,7 +677,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 			"pagination": gin.H{
 				"page":      page,
 				"limit":     limit,
-				"totalPage": (total + limit - 1) / limit,
+				"totalPage": totalPage,
 			},
 			"blogger_badge_enabled":        badgeEnabled,
 			"blogger_badge_text":           badgeText,
@@ -811,6 +834,16 @@ func buildCommentTree(comments []*model.CommentResponse) []*model.CommentRespons
 		roots = append(roots, c)
 	}
 	return roots
+}
+
+// finalizeNestedComments 嵌套模式的评论对象不携带 parentId（父链已由 replies 表达），
+// 并始终下发 replies（叶子为 []）；扁平模式仍保留下发 parentId、不下发 replies。
+func finalizeNestedComments(comments []*model.CommentResponse) {
+	for _, c := range comments {
+		c.ParentID = nil
+		c.IncludeReplies = true
+		finalizeNestedComments(c.Replies)
+	}
 }
 
 func slicePagination(total, page, limit int) (int, int) {

@@ -459,6 +459,10 @@ const buildNestedComments = async (
       const parent = commentMap.get(comment.parent_id);
       if (parent) {
         parent.replies.push(commentNode);
+      } else {
+        // 父评论不在当前结果集中（被删除/待审核/孤儿数据）：按顶层评论展示，
+        // 避免评论被静默吞掉（与 Go 端口径一致）。
+        rootComments.push(commentNode);
       }
     }
   });
@@ -539,3 +543,63 @@ const getResponseCommentAdmin = async (comments: Comment[] | null, page: number)
 };
 
 export { getResponseComment, getResponseCommentAdmin };
+
+/** 只解析 SQL 分页所需的排序 / 点赞 / 置顶开关（与 getResponseComment 同一口径） */
+export async function resolvePublicCommentQueryOptions(options: CommentListOptions = {}): Promise<{
+  sortOrder: CommentSortOrder;
+  pinEnabled: boolean;
+  likesEnabled: boolean;
+}> {
+  const settings = await getAllSettings();
+  const setting = (key: string): string | null => settings[key] ?? null;
+  const likesEnabled = resolveCommentLikesEnabled(setting(COMMENT_LIKES_ENABLED_KEY)) === "true";
+  const sortOptions = resolveCommentSortOptions(setting(COMMENT_SORT_OPTIONS_KEY), likesEnabled);
+  const defaultSortOrder = resolveEffectiveCommentSortOrder(setting(COMMENT_SORT_ORDER_KEY), sortOptions);
+  const sortOrder = parseCommentSortParam(options.sort) ?? defaultSortOrder;
+  const pinEnabled = resolveCommentLifecycleSwitch(setting(COMMENT_PIN_ENABLED_KEY)) === "true";
+  return { sortOrder, pinEnabled, likesEnabled };
+}
+
+/**
+ * 公开评论列表的 SQL 分页入口：SQL 先取出当前页的根评论（嵌套）或评论（扁平）
+ * 及其必要子孙/总数，再复用 getResponseComment 完成响应组装（排序、置顶、点赞、
+ * 休眠链接与 meta 口径保持不变）。
+ */
+export async function getResponseCommentPage(
+  postSlug: string,
+  page: number,
+  limit: number,
+  nested: boolean,
+  noticeBaseUrl: string = "",
+  options: CommentListOptions = {}
+): Promise<CommentsResponse | NestedCommentsResponse> {
+  const safeLimit = Math.max(1, limit);
+  const queryOptions = await resolvePublicCommentQueryOptions(options);
+  const pageData = await CommentService.getPublicCommentsPage(postSlug, {
+    nested,
+    sort: queryOptions.sortOrder,
+    pinEnabled: queryOptions.pinEnabled,
+    likesEnabled: queryOptions.likesEnabled,
+    page,
+    limit: safeLimit,
+  });
+  const innerLimit = nested
+    ? Math.max(1, pageData.roots.length)
+    : Math.max(1, pageData.all.length);
+  const response = await getResponseComment(
+    pageData.all,
+    1,
+    innerLimit,
+    nested,
+    postSlug,
+    noticeBaseUrl,
+    options
+  );
+  const totalPage = Math.max(1, Math.ceil(pageData.total / safeLimit));
+  (response.data as { pagination: { page: number; limit: number; totalPage: number } }).pagination = {
+    page,
+    limit,
+    totalPage,
+  };
+  return response;
+}

@@ -29,6 +29,7 @@ const MIGRATION_ID_DORMANT_NOTICE = '0008_dormant_notice';
 const MIGRATION_ID_COMMENT_LIKE = '0009_comment_like';
 const MIGRATION_ID_ADMIN_LOGIN_HISTORY = '0010_admin_login_history';
 const MIGRATION_ID_COMMENT_LIFECYCLE = '0011_comment_lifecycle';
+const MIGRATION_ID_PUBLIC_LIST_INDEXES = '0012_public_list_indexes';
 /** 已发布的迁移 id 列表（顺序即执行顺序）：新增迁移时必须同步这里 */
 const MIGRATION_IDS = [
 	MIGRATION_ID,
@@ -42,6 +43,7 @@ const MIGRATION_IDS = [
 	MIGRATION_ID_COMMENT_LIKE,
 	MIGRATION_ID_ADMIN_LOGIN_HISTORY,
 	MIGRATION_ID_COMMENT_LIFECYCLE,
+	MIGRATION_ID_PUBLIC_LIST_INDEXES,
 ];
 
 /** 读取某条评论 pub_date 的 SQLite 存储类型（integer / text / real / null） */
@@ -158,6 +160,8 @@ describe('ensureMigrated —— 0002_verify_record_table', () => {
 			'idx_vr_cid',
 			'idx_vr_created',
 			'idx_vr_event',
+			'idx_vr_ip_created',
+			'idx_vr_slug_created',
 		]);
 
 		expect((await migrationRows()).map((row) => row.id)).toEqual(MIGRATION_IDS);

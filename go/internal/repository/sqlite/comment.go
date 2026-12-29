@@ -61,7 +61,9 @@ func InitSchema(db *sqlx.DB) error {
 		FOREIGN KEY (parent_id) REFERENCES Comment (id) ON DELETE SET NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_post_slug ON Comment(post_slug);
-	CREATE INDEX IF NOT EXISTS idx_status ON Comment(status);`
+	CREATE INDEX IF NOT EXISTS idx_status ON Comment(status);
+	CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON Comment(post_slug, status, pub_date, id);
+	CREATE INDEX IF NOT EXISTS idx_comment_parent ON Comment(parent_id);`
 
 	// Settings table for web-based configuration
 	settingSchema := `
@@ -113,7 +115,9 @@ func InitSchema(db *sqlx.DB) error {
 	);
 	CREATE INDEX IF NOT EXISTS idx_vr_created ON VerifyRecord(created_at);
 	CREATE INDEX IF NOT EXISTS idx_vr_event ON VerifyRecord(event);
-	CREATE INDEX IF NOT EXISTS idx_vr_cid ON VerifyRecord(challenge_id);`
+	CREATE INDEX IF NOT EXISTS idx_vr_cid ON VerifyRecord(challenge_id);
+	CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON VerifyRecord(post_slug, created_at);
+	CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON VerifyRecord(ip_address, created_at);`
 	if _, err := db.Exec(verifyRecordSchema); err != nil {
 		return err
 	}
@@ -259,6 +263,96 @@ func (r *commentRepo) GetByPostSlug(ctx context.Context, slug string) ([]*model.
 	query := `SELECT * FROM Comment WHERE post_slug = ? AND status = 'approved' ORDER BY pub_date ASC`
 	err := r.db.SelectContext(ctx, &comments, query, slug)
 	return comments, err
+}
+
+func commentPointers(rows []model.Comment) []*model.Comment {
+	out := make([]*model.Comment, len(rows))
+	for i := range rows {
+		out[i] = &rows[i]
+	}
+	return out
+}
+
+// GetPublicCommentsPage 公开列表的 SQL 分页（与 Node / Worker 同口径）。
+func (r *commentRepo) GetPublicCommentsPage(ctx context.Context, slug string, opts model.PublicCommentsPageOptions) (*model.PublicCommentsPage, error) {
+	offset := (opts.Page - 1) * opts.Limit
+	if offset < 0 {
+		offset = 0
+	}
+	pinPrefix := ""
+	if opts.PinEnabled {
+		pinPrefix = "(CASE WHEN c.is_pinned = 1 THEN 0 ELSE 1 END) ASC, "
+	}
+	useHot := opts.Sort == "hottest" && opts.LikesEnabled
+	hotJoin := ""
+	hotOrder := ""
+	if useHot {
+		hotJoin = ` LEFT JOIN (SELECT comment_id, COUNT(*) AS cnt FROM "CommentLike" GROUP BY comment_id) lc ON lc.comment_id = c.id `
+		hotOrder = `(COALESCE(lc.cnt, 0) + CASE WHEN c.blogger_liked = 1 THEN 1 ELSE 0 END) DESC, c.pub_date DESC, c.id DESC`
+	}
+	order := ""
+	switch {
+	case useHot:
+		order = pinPrefix + hotOrder
+	case opts.Sort == "newest" || opts.Sort == "hottest":
+		order = pinPrefix + "c.pub_date DESC, c.id DESC"
+	default:
+		order = pinPrefix + "c.pub_date ASC, c.id ASC"
+	}
+
+	if !opts.Nested {
+		var total int64
+		if err := r.db.GetContext(ctx, &total,
+			`SELECT COUNT(*) FROM Comment WHERE post_slug = ? AND status = 'approved'`, slug); err != nil {
+			return nil, err
+		}
+		rows := []model.Comment{}
+		query := `SELECT c.* FROM Comment c` + hotJoin +
+			` WHERE c.post_slug = ? AND c.status = 'approved' ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+		if err := r.db.SelectContext(ctx, &rows, query, slug, opts.Limit, offset); err != nil {
+			return nil, err
+		}
+		pointers := commentPointers(rows)
+		return &model.PublicCommentsPage{Total: total, Roots: pointers, All: pointers}, nil
+	}
+
+	rootCondition := `c.post_slug = ? AND c.status = 'approved' AND (c.parent_id IS NULL OR NOT EXISTS (
+		SELECT 1 FROM Comment p WHERE p.id = c.parent_id AND p.post_slug = c.post_slug AND p.status = 'approved'))`
+	var total int64
+	if err := r.db.GetContext(ctx, &total, `SELECT COUNT(*) FROM Comment c WHERE `+rootCondition, slug); err != nil {
+		return nil, err
+	}
+	if total == 0 || int64(offset) >= total {
+		return &model.PublicCommentsPage{Total: total, Roots: []*model.Comment{}, All: []*model.Comment{}}, nil
+	}
+	rootRows := []model.Comment{}
+	rootQuery := `SELECT c.* FROM Comment c` + hotJoin + ` WHERE ` + rootCondition + ` ORDER BY ` + order + ` LIMIT ? OFFSET ?`
+	if err := r.db.SelectContext(ctx, &rootRows, rootQuery, slug, opts.Limit, offset); err != nil {
+		return nil, err
+	}
+	roots := commentPointers(rootRows)
+	if len(roots) == 0 {
+		return &model.PublicCommentsPage{Total: total, Roots: []*model.Comment{}, All: []*model.Comment{}}, nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(roots)), ", ")
+	args := make([]interface{}, 0, len(roots)+2)
+	for _, root := range roots {
+		args = append(args, root.ID)
+	}
+	args = append(args, slug, slug)
+	descQuery := `WITH RECURSIVE tree(id) AS (
+		SELECT id FROM Comment WHERE id IN (` + placeholders + `) AND post_slug = ? AND status = 'approved'
+		UNION
+		-- CROSS JOIN 固定连接顺序，确保递归项使用 idx_comment_parent（否则会退化为重扫全文章）
+		SELECT c.id FROM tree t CROSS JOIN Comment c
+			ON c.parent_id = t.id AND c.post_slug = ? AND c.status = 'approved'
+	)
+	SELECT c.* FROM Comment c JOIN tree t ON t.id = c.id ORDER BY c.pub_date ASC, c.id ASC`
+	allRows := []model.Comment{}
+	if err := r.db.SelectContext(ctx, &allRows, descQuery, args...); err != nil {
+		return nil, err
+	}
+	return &model.PublicCommentsPage{Total: total, Roots: roots, All: commentPointers(allRows)}, nil
 }
 
 func (r *commentRepo) CountApprovedBySlug(ctx context.Context, slug string) (int64, error) {
@@ -536,7 +630,7 @@ func (r *commentRepo) GetStatsOverview(ctx context.Context, rangeParam string) (
 		SELECT author, email, COUNT(*) as count, MAX(pub_date) as max_date
 		FROM Comment
 		GROUP BY author, email
-		ORDER BY count DESC
+		ORDER BY count DESC, MAX(pub_date) DESC, author ASC, email ASC
 		LIMIT 5
 	`)
 	stats.TopCommenters = make([]model.TopCommenter, 0)
@@ -804,9 +898,9 @@ func (r *commentRepo) GetUserComments(ctx context.Context, author, email string,
 			Author:       c.Author,
 			Email:        c.Email,
 			URL:          c.URL,
-			IPAddress:    c.IPAddress,
-			OS:           c.OS,
-			Browser:      c.Browser,
+			IPAddress:    nonNilStringPtr(c.IPAddress),
+			OS:           nonNilStringPtr(c.OS),
+			Browser:      nonNilStringPtr(c.Browser),
 			ContentText:  c.ContentText,
 			ContentHtml:  c.ContentHTML,
 			Status:       c.Status,
@@ -817,6 +911,15 @@ func (r *commentRepo) GetUserComments(ctx context.Context, author, email string,
 	}
 
 	return resp, total, nil
+}
+
+// nonNilStringPtr 可空文本字段在管理响应里统一回落为空串（与 Node / Worker 一致）。
+func nonNilStringPtr(value *string) *string {
+	if value == nil {
+		empty := ""
+		return &empty
+	}
+	return value
 }
 
 func (r *commentRepo) GetLastCommentByIP(ctx context.Context, ip string) (*model.Comment, error) {

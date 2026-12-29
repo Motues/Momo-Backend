@@ -119,7 +119,7 @@ export const statsOverview = async (c: Context<{ Bindings: Bindings }>) => {
 
   // 6. 热门评论者 Top 5
   const topRows = await c.env.MOMO_DB.prepare(
-    "SELECT author, email, COUNT(*) as count, MAX(pub_date) as last_date FROM Comment GROUP BY author, email ORDER BY count DESC LIMIT 5"
+    "SELECT author, email, COUNT(*) as count, MAX(pub_date) as last_date FROM Comment GROUP BY author, email ORDER BY count DESC, MAX(pub_date) DESC, author ASC, email ASC LIMIT 5"
   ).all<{ author: string; email: string; count: number; last_date: unknown }>();
 
   const topCommenters = (topRows.results || []).map(r => ({

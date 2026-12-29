@@ -61,6 +61,16 @@ describe('GET /admin/comments/list', () => {
 		});
 	});
 
+	it('可空字段回落为空串，url 不下发', async () => {
+		await seedComment({ url: null, ip_address: null, os: null, browser: null });
+		const res = await api('/admin/comments/list', { headers: authed() });
+		const row = res.body.data.comments[0];
+		expect(row).not.toHaveProperty('url');
+		expect(row.ipAddress).toBe('');
+		expect(row.os).toBe('');
+		expect(row.browser).toBe('');
+	});
+
 	it('likeCount：当页评论一次聚合查询，按评论 id 分别计数', async () => {
 		const first = await seedComment({ author: 'A', pub_date: 1700000000000 });
 		const second = await seedComment({ author: 'B', pub_date: 1750000000000 });

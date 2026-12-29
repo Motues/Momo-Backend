@@ -43,14 +43,16 @@ import {
   getLikedCommentIds,
   hashVisitorIp,
 } from '../../utils/comment/commentLike'
+import { getPublicCommentsPage } from '../../utils/comment/publicCommentsPage'
 
 export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
     const post_slug = c.req.query('post_slug')
-  // 分页参数 clamp：page >= 1，1 <= limit <= 50（与 Node/Go 一致，C14）
-  const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1)
-  const limit = Math.min(Math.max(1, parseInt(c.req.query('limit') || '20', 10) || 20), 50)
+  // 分页参数 clamp：page 1–100000，limit 1–50（默认 20；非法/非正数回落默认值，与 Node/Go 一致）
+  const rawPage = parseInt(c.req.query('page') || '1', 10)
+  const rawLimit = parseInt(c.req.query('limit') || '20', 10)
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.min(100000, rawPage) : 1
+  const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(50, rawLimit) : 20
   const nested = c.req.query('nested') !== 'false'
-  const offset = (page - 1) * limit
 
   if (!post_slug) return c.json({ code: 400, message: "post_slug is required" }, 400)
 
@@ -118,19 +120,20 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   const bloggerLikeEnabled = normalizeCommentSwitch(settings[BLOGGER_LIKE_ENABLED_KEY]) === 'true'
 
   try {
-    // 1. 查询审核通过的评论
+    // 1. SQL 分页查询审核通过的评论：只取当前页根评论/评论及其子孙回复
     // 注意：email 仅用于在服务端计算头像、博主标识与休眠判定，绝不进入响应体。
-    // 排序：先按 `pub_date ASC, id ASC` 取出（确定性），再在内存中按所选规则排
-    // （根评论 oldest/newest、回复恒 ASC、flat 整表），分页作用于排好序的结果。
-    const query = `
-      SELECT id, author, email, url, content_text as contentText,
-             content_html as contentHtml, pub_date as pubDate, parent_id as parentId,
-             is_pinned as isPinned, is_featured as isFeatured, blogger_liked as bloggerLiked
-      FROM Comment
-      WHERE post_slug = ? AND status = 'approved'
-      ORDER BY pub_date ASC, id ASC
-    `
-    const { results } = await c.env.MOMO_DB.prepare(query).bind(post_slug).all()
+    // 排序：当前页数据按 `pub_date ASC, id ASC` 返回，再按所选规则在页内重排
+    // （根评论 oldest/newest、回复恒 ASC、flat 整表）；分页总数来自 SQL 的 total。
+    const pageData = await getPublicCommentsPage(c.env, post_slug, {
+      nested,
+      sort: sortOrder,
+      pinEnabled,
+      likesEnabled: commentFeatures.likesEnabled,
+      page,
+      limit,
+    })
+    const results = pageData.rows
+    const sliceLimit = Math.max(1, nested ? pageData.rootCount : pageData.rows.length)
 
     // 2. 休眠链接：对本页涉及「有个人网址」的邮箱集合做**一次**分组查询拿最后评论时间
     //    （跨文章统计，status NOT IN ('rejected','deleted')；功能关闭时完全跳过），
@@ -328,7 +331,8 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       allComments.forEach(comment => {
         if (comment.parentId && commentMap.has(comment.parentId)) {
           commentMap.get(comment.parentId).replies.push(comment)
-        } else if (!comment.parentId) {
+        } else {
+          // parentId 为空或父评论不在当前结果集中（被删除/待审核/孤儿数据）都按顶层展示
           rootComments.push(comment)
         }
       })
@@ -344,9 +348,10 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       }
 
       // 对根评论进行分页
-      const rootTotal = rootComments.length
-      const paginatedData = rootComments.slice(offset, offset + limit)
+      const paginatedData = rootComments.slice(0, sliceLimit)
       await attachLikes(paginatedData)
+      // 嵌套模式用 replies 表达父子关系，不下发 parentId（与 Node / Go 一致）
+      stripParentIdDeep(paginatedData)
       return c.json({
         code: 200,
         message: 'Comments fetched successfully',
@@ -355,7 +360,7 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
           pagination: {
             page,
             limit,
-            totalPage: Math.ceil(rootTotal / limit) || 1,
+            totalPage: Math.max(1, Math.ceil(pageData.total / limit)),
           },
           ...sharedData,
         }
@@ -373,17 +378,19 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
         const rest = orderedData.filter((c: any) => !c.isPinned)
         orderedData = [...pinned, ...rest]
       }
-      const paginatedData = orderedData.slice(offset, offset + limit)
+      const paginatedData = orderedData.slice(0, sliceLimit)
       await attachLikes(paginatedData)
+      // 扁平模式不下发 replies（与 Node / Go 一致）
+      const flatComments = paginatedData.map(({ replies, ...rest }: any) => rest)
       return c.json({
         code: 200,
         message: 'Comments fetched successfully',
         data: {
-          comments: paginatedData,
+          comments: flatComments,
           pagination: {
             page,
             limit,
-            totalPage: Math.ceil(allComments.length / limit)
+            totalPage: Math.max(1, Math.ceil(pageData.total / limit)),
           },
           ...sharedData,
         }
@@ -392,5 +399,12 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
   } catch (e: any) {
     console.error('getComments error:', e)
     return c.json({ code: 500, message: 'Internal server error' }, 500)
+  }
+}
+
+function stripParentIdDeep(nodes: any[]): void {
+  for (const node of nodes) {
+    delete node.parentId
+    if (Array.isArray(node.replies) && node.replies.length > 0) stripParentIdDeep(node.replies)
   }
 }

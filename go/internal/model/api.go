@@ -1,6 +1,10 @@
 package model
 
-import "momo-backend-go/internal/pkg/utils"
+import (
+	"encoding/json"
+
+	"momo-backend-go/internal/pkg/utils"
+)
 
 // CommentRequest 提交评论请求体
 type CommentRequest struct {
@@ -25,19 +29,22 @@ type LoginRequest struct {
 
 // CommentResponse 评论响应体
 type CommentResponse struct {
-	ID           int64              `json:"id"`
-	Author       string             `json:"author"`
-	URL          *string            `json:"url"`
-	Avatar       string             `json:"avatar"`
-	ContentText  string             `json:"contentText"`
-	ContentHTML  string             `json:"contentHtml"`
-	PubDate      string             `json:"pubDate"`
-	ParentID     *int64             `json:"parentId,omitempty"`
-	Replies      []*CommentResponse `json:"replies,omitempty"`
-	IsBlogger    bool               `json:"isBlogger"`
-	IsPinned     bool               `json:"isPinned"`
-	IsFeatured   bool               `json:"isFeatured"`
-	BloggerLiked bool               `json:"bloggerLiked"`
+	ID          int64              `json:"id"`
+	Author      string             `json:"author"`
+	URL         *string            `json:"url,omitempty"`
+	Avatar      string             `json:"avatar"`
+	ContentText string             `json:"contentText"`
+	ContentHTML string             `json:"contentHtml"`
+	PubDate     string             `json:"pubDate"`
+	ParentID    *int64             `json:"parentId,omitempty"`
+	Replies     []*CommentResponse `json:"replies,omitempty"`
+	// IncludeReplies 由嵌套列表响应设置：嵌套模式始终下发 replies（叶子为 []）且不下发 parentId；
+	// 扁平模式始终下发 parentId（可为 null）且不下发 replies。
+	IncludeReplies bool `json:"-"`
+	IsBlogger      bool `json:"isBlogger"`
+	IsPinned       bool `json:"isPinned"`
+	IsFeatured     bool `json:"isFeatured"`
+	BloggerLiked   bool `json:"bloggerLiked"`
 	// UrlDormant 该评论的个人网址是否处于休眠（见 doc/link_security.md 第 2.2 节）。
 	// 功能关闭、无网址、无法判定时恒为 false（字段始终存在，形状稳定）。
 	UrlDormant bool `json:"urlDormant"`
@@ -49,13 +56,38 @@ type CommentResponse struct {
 	Liked     *bool  `json:"liked,omitempty"`
 }
 
+// commentResponseAlias 避免 MarshalJSON 递归调用自身。
+type commentResponseAlias CommentResponse
+
+// MarshalJSON 控制 parentId / replies 两类字段的互斥形状（与 Node / Worker 逐字段一致）：
+// nested 走 replies（叶子为空数组），flat 走 parentId（顶层为 null）。
+func (c CommentResponse) MarshalJSON() ([]byte, error) {
+	a := commentResponseAlias(c)
+	a.ParentID = nil
+	a.Replies = nil
+	if c.IncludeReplies {
+		replies := c.Replies
+		if replies == nil {
+			replies = []*CommentResponse{}
+		}
+		return json.Marshal(struct {
+			commentResponseAlias
+			Replies []*CommentResponse `json:"replies"`
+		}{a, replies})
+	}
+	return json.Marshal(struct {
+		commentResponseAlias
+		ParentID *int64 `json:"parentId"`
+	}{a, c.ParentID})
+}
+
 type AdminCommentResponse struct {
 	ID       int64   `json:"id"`
 	PubDate  string  `json:"pubDate"`
 	PostSlug string  `json:"postSlug"`
 	Author   string  `json:"author"`
 	Email    string  `json:"email"`
-	URL      *string `json:"url"`
+	URL      *string `json:"url,omitempty"`
 	// Avatar 按头像来源配置生成；后台列表**不受** avatar_enabled 影响（开关只约束访客可见结果）
 	Avatar      string  `json:"avatar"`
 	IPAddress   *string `json:"ipAddress"`

@@ -23,7 +23,7 @@
 | `is_featured` | INTEGER | NOT NULL DEFAULT 0 | 管理员精选标记 |
 | `blogger_liked` | INTEGER | NOT NULL DEFAULT 0 | 管理员/博主赞标记 |
 
-- **索引**：`idx_post_slug`（`post_slug`）按文章查询；`idx_status`（`status`）按状态筛选。
+- **索引**：`idx_post_slug`（`post_slug`）按文章查询；`idx_status`（`status`）按状态筛选；`idx_comment_post_status_date(post_slug, status, pub_date, id)` 支撑公开列表的过滤、排序与 SQL 分页；`idx_comment_parent(parent_id)` 支撑回复查询与父子级联。
 - **外键**：`parent_id` 引用自身 `id`，`ON DELETE SET NULL`（父评论删除后子评论变为顶级评论）。
 - **备注**：`status` 三端默认 `'pending'`；应用层写入始终显式带 `status`，旧库修改列默认值需重建表（见 `doc/migrations/0002_status_default_pending.sql`）。三端启动自迁移会把历史 ISO 字符串的 `pub_date` 归一化为毫秒（见 `doc/migrations/README.md`）。
 ## 表：`CommentLike`
@@ -192,7 +192,7 @@
 | `network` | TEXT | — | 仅 Cloudflare Worker 有值（`cf.asOrganization`） |
 | `asn` | INTEGER | — | 仅 Cloudflare Worker 有值（`cf.asn`） |
 
-- **索引**：`idx_vr_created(created_at)` 时间窗口统计与清理；`idx_vr_event(event)` 按事件筛选/计数；`idx_vr_cid(challenge_id)` 串联同一次认证。
+- **索引**：`idx_vr_created(created_at)` 时间窗口统计与清理；`idx_vr_event(event)` 按事件筛选/计数；`idx_vr_cid(challenge_id)` 串联同一次认证；`idx_vr_slug_created(post_slug, created_at)` 按文章筛选明细；`idx_vr_ip_created(ip_address, created_at)` 按 IP 前缀筛选明细。
 - **说明**：评论无感验证认证记录；一次认证最多三条（`challenge` 签发、`pass` / `fail` 结果），用 `challenge_id` 串联。写入尽力而为（失败只记日志），验证关闭（`comment_verify_enabled != "true"`）时不产生记录。
 - **统计口径**（`/admin/verify/overview`，三端一致）：`days = 1` 按小时、`days = 0` 按月（最近 12 个月）、其余按天，统一使用 UTC；`passRate = pass / (pass + fail)`；平均耗时只统计 `pass` 的 `elapsed_ms`；环比 `*Delta` 与紧邻上一个等长窗口比较，上一窗口为空返回 `null`；Top 榜单按窗口内全部事件计数（含签发）。
 ## 表：`AdminLoginHistory`

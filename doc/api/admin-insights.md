@@ -24,7 +24,7 @@
 | `commentsDelta` / `usersDelta` | 环比整数百分比 `round((当前 − 上一) / 上一 × 100)`；上一窗口为空时下发 `null`（与 `/admin/verify/overview` 的 `*Delta` 同口径） |
 | `windowUsers` / `prevWindowUsers` | 窗口内活跃评论者数，按 `author + email` 去重 |
 | `todayComments` / `last7DaysComments` | 今天（UTC 日 00:00 起）/ 最近 7 个 UTC 日（含今天）新增评论数 |
-| `topCommenters` | 按 `author + email` 分组，评论数降序取前 5 |
+| `topCommenters` | 按 `author + email` 分组，评论数降序取前 5；并列时按最近评论时间降序，再按 `author`、`email` 升序（三端一致） |
 | `topPosts` | 按 `post_slug` 分组的评论数排行，最多 5 条，`count` 降序、并列时 `post_slug` 升序 |
 | `deviceDistribution` / `browserDistribution` / `osDistribution` | 覆盖所有状态评论，最多 5 档，`count` 降序、并列时 `name` 升序（按 Unicode 码点）。`device` 归成「桌面 / 移动 / 平板 / 未知」，`browser` / `os` 去掉版本号取家族名；无法识别归「未知」；各档位之和 ≤ `totalComments`（差额为长尾） |
 | `latestComments` | 最近 5 条评论动态（含所有状态），`pub_date` 降序、并列时 `id` 降序，`contentText` 为纯文本全文 |

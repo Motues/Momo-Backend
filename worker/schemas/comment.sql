@@ -56,6 +56,8 @@ CREATE INDEX IF NOT EXISTS idx_ev_token ON EmailVerification(token);
 -- 可选：为常用查询字段创建索引以提高性能
 CREATE INDEX IF NOT EXISTS idx_post_slug ON Comment(post_slug);
 CREATE INDEX IF NOT EXISTS idx_status ON Comment(status);
+CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON Comment(post_slug, status, pub_date, id);
+CREATE INDEX IF NOT EXISTS idx_comment_parent ON Comment(parent_id);
 
 -- VerifyRecord table：评论无感验证（人机验证）的认证记录
 -- 每次认证最多三条记录（challenge / pass / fail），通过 challenge_id 串联；
@@ -83,6 +85,8 @@ CREATE TABLE IF NOT EXISTS VerifyRecord (
 CREATE INDEX IF NOT EXISTS idx_vr_created ON VerifyRecord(created_at);
 CREATE INDEX IF NOT EXISTS idx_vr_event ON VerifyRecord(event);
 CREATE INDEX IF NOT EXISTS idx_vr_cid ON VerifyRecord(challenge_id);
+CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON VerifyRecord(post_slug, created_at);
+CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON VerifyRecord(ip_address, created_at);
 
 -- LinkSyncRequest table：历史链接批量更新的待确认记录（见 doc/link_security.md 第 3.3 节）
 -- email 是归一化（trim + 小写）后的身份凭据；token 一次性、24 小时有效。

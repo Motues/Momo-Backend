@@ -183,14 +183,14 @@ describe("utils/content — getResponseComment 嵌套模式", () => {
     expect(roots[1].replies).toEqual([]);
   });
 
-  it("父评论不在结果集中时孤儿评论被丢弃", async () => {
+  it("父评论不在结果集中时孤儿评论作为顶层返回", async () => {
     const comments = [
       makeComment({ id: 1, parent_id: null }),
       makeComment({ id: 9, parent_id: 999 }),
     ];
     const res = await getResponseComment(comments, 1, 20, true, SLUG);
     const roots = res.data.comments as any[];
-    expect(roots.map((c) => c.id)).toEqual([1]);
+    expect(roots.map((c) => c.id)).toEqual([1, 9]);
   });
 
   it("嵌套分页只对根评论生效", async () => {

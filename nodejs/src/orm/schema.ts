@@ -35,6 +35,13 @@ export const comments = sqliteTable(
   (table) => ({
     postSlugIdx: index("idx_post_slug").on(table.post_slug),
     statusIdx: index("idx_status").on(table.status),
+    postStatusDateIdx: index("idx_comment_post_status_date").on(
+      table.post_slug,
+      table.status,
+      table.pub_date,
+      table.id
+    ),
+    parentIdx: index("idx_comment_parent").on(table.parent_id),
   })
 );
 
@@ -274,6 +281,8 @@ export const verifyRecords = sqliteTable(
     createdIdx: index("idx_vr_created").on(table.created_at),
     eventIdx: index("idx_vr_event").on(table.event),
     cidIdx: index("idx_vr_cid").on(table.challenge_id),
+    slugCreatedIdx: index("idx_vr_slug_created").on(table.post_slug, table.created_at),
+    ipCreatedIdx: index("idx_vr_ip_created").on(table.ip_address, table.created_at),
   })
 );
 
