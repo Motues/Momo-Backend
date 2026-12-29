@@ -79,6 +79,10 @@ curl -i http://localhost:3000/health
 
 A 503 response means SQLite is unavailable. Then open `http://localhost:3000/admin` (or your actual domain). The default username and password are both `momo`, and you must change them on first login. All system settings are managed in the admin panel.
 
+## Security Headers and HTTPS
+
+The app sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `X-Frame-Options: DENY` on all responses, plus CSP on the admin dashboard HTML and verification result pages. **HSTS is not emitted by the app by default** (to avoid locking browsers during local HTTP debugging): configure `Strict-Transport-Security` (for example `max-age=31536000`) at your HTTPS reverse proxy (Nginx / Caddy, etc.) or Cloudflare.
+
 ## Next Steps
 
 - [Update Guide](../operations/update.md)

@@ -8,22 +8,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// isValidAuthHeader 校验 Authorization: Bearer <token> 是否命中有效会话
+func isValidAuthHeader(authHeader string) bool {
+	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
+		return false
+	}
+	token := strings.TrimPrefix(authHeader, "Bearer ")
+	return token != "" && utils.IsTokenValid(token)
+}
+
 // AuthMiddleware 验证管理 Key
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		authHeader := c.GetHeader("Authorization")
-
-		if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "Invalid token",
-			})
-			return
-		}
-
-		token := strings.TrimPrefix(authHeader, "Bearer ")
-
-		if token == "" || !utils.IsTokenValid(token) {
+		if !isValidAuthHeader(c.GetHeader("Authorization")) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"code":    401,
 				"message": "Invalid token",

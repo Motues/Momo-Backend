@@ -35,7 +35,7 @@ describe('adminAuth', () => {
 	it('缺少 Authorization 头返回 401', async () => {
 		const res = await buildApp().request('/admin/ping', {}, env);
 		expect(res.status).toBe(401);
-		expect(await res.json()).toEqual({ code: 401, message: 'Unauthorized' });
+		expect(await res.json()).toEqual({ code: 401, message: 'Invalid token' });
 	});
 
 	it('空字符串 Authorization 头同样返回 401', async () => {
@@ -44,14 +44,14 @@ describe('adminAuth', () => {
 		expect((await res.json()).code).toBe(401);
 	});
 
-	it('KV 中不存在的令牌返回 401「Token expired or invalid」', async () => {
+	it('KV 中不存在的令牌返回 401「Invalid token」', async () => {
 		const res = await buildApp().request(
 			'/admin/ping',
 			{ headers: bearer('not-a-real-token') },
 			env
 		);
 		expect(res.status).toBe(401);
-		expect(await res.json()).toEqual({ code: 401, message: 'Token expired or invalid' });
+		expect(await res.json()).toEqual({ code: 401, message: 'Invalid token' });
 	});
 
 	it('KV 中存在令牌时放行', async () => {

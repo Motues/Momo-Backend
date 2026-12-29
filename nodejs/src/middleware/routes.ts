@@ -44,8 +44,8 @@ import {
   revokeAllSessions,
   health,
 } from "../api/index"; // admin
-import fs from "fs";
-import path from "path";
+import type { Context } from "hono";
+import { checkKey, extractToken } from "../utils/security/security";
 
 const router = new Hono();
 
@@ -118,11 +118,22 @@ router.post("/admin/data/import/settings", importSettings);
 router.get("/admin/data/export/settings", exportSettings);
 router.get("/admin/data/export/comments", exportComments);
 
-// SPA fallback — 管理面板前端路由
-router.get("/*", async (c) => {
-  const htmlPath = path.join(process.cwd(), "public", "index.html");
-  const html = fs.readFileSync(htmlPath, "utf-8");
-  return c.html(html);
-});
+// 未匹配的 /api/*、/admin/* 统一返回 JSON 404（不再落进 SPA fallback）
+const notFound = (c: Context): Response =>
+  c.json({ code: 404, message: "Not found" }, 404);
+
+// 管理端未知路径不能绕过鉴权层：先做与已注册管理端点相同的 Bearer token 校验
+const adminNotFound = (c: Context): Response => {
+  const token = extractToken(c.req.header("Authorization") || "");
+  if (!token || !checkKey(token)) {
+    return c.json({ code: 401, message: "Invalid token" }, 401);
+  }
+  return notFound(c);
+};
+
+router.all("/api", notFound);
+router.all("/api/*", notFound);
+router.all("/admin", adminNotFound);
+router.all("/admin/*", adminNotFound);
 
 export default router;

@@ -79,6 +79,10 @@ A 503 response means D1 is unavailable. Visit `/admin` under the Worker domain. 
 
 Optional: bind a custom domain to the Worker in Cloudflare and use that domain to access `/admin` afterward.
 
+## Security Headers and HTTPS
+
+The Worker sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `X-Frame-Options: DENY` on API responses; admin dashboard static assets receive the same base headers and a script-hash CSP from the generated `_headers` file. **HSTS is not emitted by Worker code**: Cloudflare provides HTTPS by default; enable HSTS in the Cloudflare dashboard (or configure `Strict-Transport-Security` on a custom-domain reverse proxy).
+
 ## Next Steps
 
 - [Update Guide](../operations/update.md)

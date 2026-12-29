@@ -91,14 +91,14 @@ describe('GET /admin/verify/* —— 鉴权', () => {
 		for (const path of ['/admin/verify/overview', '/admin/verify/records']) {
 			const res = await api(path);
 			expect(res.status).toBe(401);
-			expect(res.body).toEqual({ code: 401, message: 'Unauthorized' });
+			expect(res.body).toEqual({ code: 401, message: 'Invalid token' });
 		}
 	});
 
 	it('无效 token 返回 401，且不泄露任何统计内容', async () => {
 		const res = await api('/admin/verify/overview', { headers: bearer('not-a-real-token') });
 		expect(res.status).toBe(401);
-		expect(res.body).toEqual({ code: 401, message: 'Token expired or invalid' });
+		expect(res.body).toEqual({ code: 401, message: 'Invalid token' });
 		expect(res.body.data).toBeUndefined();
 	});
 });

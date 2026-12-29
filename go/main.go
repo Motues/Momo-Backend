@@ -90,6 +90,9 @@ func main() {
 
 	// 5. 设置 Gin 引擎
 	r := gin.Default()
+	// 安全响应头 + 请求体上限（与 Node/Worker 统一）
+	r.Use(h.SecurityHeadersMiddleware("./public"))
+	r.Use(h.BodyLimitMiddleware())
 
 	// 客户端 IP 一律由 utils.GetClientIP 解析（它按设置逐请求判断是否信任代理头），
 	// 这里让 gin 自身永远不信任代理头，避免两套策略不一致。
@@ -145,14 +148,8 @@ func main() {
 	// 假设你的管理后台打包后放在 ./dist 目录下
 	r.Static("/assets", "./public/assets") // 如果打包后的资源路径有前缀
 
-	// 如果你的前端管理页面是完全独立的单页应用
-	r.NoRoute(func(c *gin.Context) {
-		// 只有非 API 请求才返回 index.html
-		path := c.Request.URL.Path
-		if !strings.HasPrefix(path, "/api") && !strings.HasPrefix(path, "/admin") {
-			c.File("./public/index.html")
-		}
-	})
+	// 统一未知 /api、/admin 404 与管理面板 SPA fallback
+	h.RegisterNoRoute(r, "./public")
 
 	// 7. 启动服务器
 	addr := fmt.Sprintf(":%d", cfg.Port)

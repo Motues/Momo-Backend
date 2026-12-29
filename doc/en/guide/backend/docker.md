@@ -73,6 +73,10 @@ A 200 response with `data.status` and `data.database` both set to `ok` means the
 
 Then open `http://localhost:3000/admin` (or your actual domain). The default username and password are both `momo`, and you must change them on first login. All system settings are managed in the admin panel.
 
+## Security Headers and HTTPS
+
+The app inside the container sends the unified security headers and CSP; **HSTS is not emitted by the app by default** — configure `Strict-Transport-Security` (for example `max-age=31536000`) at the HTTPS reverse proxy or Cloudflare in front of the container.
+
 ## Next Steps
 
 - [Go Deployment](./go.md): run the Go backend without a container and see the full explanation of `PORT` / `TRUST_PROXY`

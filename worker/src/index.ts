@@ -35,8 +35,13 @@ import { trustLink, revokeLinkTrust } from './api/admin/linkTrust'
 import { exportSettings, exportComments } from './api/admin/dataExport'
 import { importComments, importSettings } from './api/admin/dataImport'
 import { health } from './api/health'
+import { securityHeadersMiddleware } from './utils/security/securityHeaders'
+import { requestBodyLimit } from './utils/security/bodyLimit'
 
 const app = new Hono<{ Bindings: Bindings }>()
+
+// 安全响应头：所有响应（包括 /health）都带基础头；HTML 结果页带 CSP
+app.use('*', securityHeadersMiddleware())
 
 // 健康检查：注册在自迁移中间件之前，探针不应该被迁移/设置读取拖慢或拖垮
 app.get('/health', health)
@@ -46,6 +51,9 @@ app.use('*', async (c, next) => {
   await ensureMigrated(c.env)
   await next()
 })
+
+// 请求体上限：普通 /api、/admin 1 MiB，导入接口 16 MiB
+app.use('*', requestBodyLimit())
 
 // 跨域（从数据库读取允许的来源；未配置即拒绝跨域，与 Node/Go 默认姿态一致）
 app.use('/api/*', async (c, next) => {
@@ -75,6 +83,7 @@ app.post('/api/verify/challenge', verifyChallenge)
 app.post('/api/verify/solution', verifySolutionHandler)
 
 app.post('/admin/login', adminLogin)
+app.use('/admin', adminAuth)
 app.use('/admin/*', adminAuth)
 app.get('/admin/settings', getSettings);
 app.put('/admin/settings', updateSettings);
@@ -105,5 +114,8 @@ app.get('/admin/data/export/settings', exportSettings);
 app.get('/admin/data/export/comments', exportComments);
 app.post('/admin/data/import/comments', importComments);
 app.post('/admin/data/import/settings', importSettings);
+
+// 未匹配路由统一 JSON 404；未知 /admin/* 已先经过上方 adminAuth（401 Invalid token）
+app.notFound((c) => c.json({ code: 404, message: 'Not found' }, 404))
 
 export default app

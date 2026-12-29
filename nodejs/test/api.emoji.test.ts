@@ -26,12 +26,13 @@ beforeEach(() => {
 });
 
 describe("GET /api/emoji — 已下线", () => {
-  it("不再返回表情接口（被 SPA fallback 接走，不是 JSON 接口）", async () => {
-    // 注意：Node 端有一条 `/*` 的 SPA fallback，删掉路由后 /api/emoji 会落到它上面，
-    // 因此这里断言的是「不再是表情 JSON 接口」，而不是状态码 404。
+  it("不再返回表情接口（未匹配 /api/* 统一 404 JSON）", async () => {
     const res = await api("/api/emoji");
-    expect(res.headers.get("content-type") ?? "").not.toContain("application/json");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type") ?? "").toContain("application/json");
     const text = await res.text();
+    const body = JSON.parse(text);
+    expect(body).toEqual({ code: 404, message: "Not found" });
     expect(text).not.toContain("Emoji packs fetched");
   });
 });

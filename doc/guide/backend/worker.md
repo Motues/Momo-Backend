@@ -79,6 +79,10 @@ curl -i https://momo-backend-worker.xxx.workers.dev/health
 
 可选：在 Cloudflare 为 Worker 绑定自定义域名，之后改用该域名访问 `/admin`。
 
+## 安全响应头与 HTTPS
+
+Worker 会为 API 响应返回 `X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`；管理面板静态资源由构建产物里的 `_headers` 下发同等基础头与带脚本 hash 的 CSP。**HSTS 不由 Worker 代码下发**：Cloudflare 默认提供 HTTPS，可在 Cloudflare 控制台开启 HSTS（或由自定义域名的反代配置 `Strict-Transport-Security`）。
+
 ## 下一步
 
 - [更新指南](../operations/update.md)

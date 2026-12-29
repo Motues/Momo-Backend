@@ -3,11 +3,11 @@ import { Bindings } from '../../bindings';
 
 export const adminAuth = async (c: Context<{ Bindings: Bindings }>, next: Next) => {
   const token = c.req.header('Authorization')?.replace('Bearer ', '');
-  if (!token) return c.json({ code: 401, message: "Unauthorized" }, 401);
+  if (!token) return c.json({ code: 401, message: "Invalid token" }, 401);
 
   const sessionData = await c.env.MOMO_AUTH_KV.get(`token:${token}`);
   if (!sessionData) {
-    return c.json({ code: 401, message: "Token expired or invalid" }, 401);
+    return c.json({ code: 401, message: "Invalid token" }, 401);
   }
 
   // 说明（S11）：此处**不**校验登录 IP。

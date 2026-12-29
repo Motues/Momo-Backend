@@ -79,6 +79,10 @@ curl -i http://localhost:3000/health
 
 返回 503 表示 SQLite 不可用。随后访问 `http://localhost:3000/admin`（或实际域名）。默认账号密码均为 `momo` / `momo`，首次进入必须修改；系统设置均在管理面板完成。
 
+## 安全响应头与 HTTPS
+
+应用会为所有响应返回 `X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`X-Frame-Options: DENY`，并为管理面板 HTML 与验证结果页附加 CSP。**HSTS 不由应用默认下发**（避免本地 HTTP 调试时被浏览器锁定）：请在 HTTPS 反向代理（Nginx / Caddy 等）或 Cloudflare 上配置 `Strict-Transport-Security`（例如 `max-age=31536000`）。
+
 ## 下一步
 
 - [更新指南](../operations/update.md)

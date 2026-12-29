@@ -73,6 +73,10 @@ curl -i http://localhost:3000/health
 
 然后访问 `http://localhost:3000/admin`（或实际域名）。默认账号密码均为 `momo` / `momo`，首次进入必须修改；系统设置均在管理面板完成。
 
+## 安全响应头与 HTTPS
+
+容器内应用会返回统一安全响应头与 CSP；**HSTS 不由应用默认下发**，请在容器前的 HTTPS 反向代理或 Cloudflare 上配置 `Strict-Transport-Security`（例如 `max-age=31536000`）。
+
 ## 下一步
 
 - [Go 部署](./go.md)：不使用容器时运行 Go 后端，并查看 `PORT` / `TRUST_PROXY` 的完整说明

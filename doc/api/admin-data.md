@@ -29,6 +29,8 @@
 
 ## 导入评论数据 (POST `/admin/data/import/comments`)
 
+> 请求体上限 **16 MiB**（其余 `/api`、`/admin` 接口为 1 MiB）；超限返回 `413` + `{"code":413,"message":"Request body too large"}`。
+
 > 导入之前导出的评论 JSON。与前台提交相同净化：`author` / `contentText` 去除脚本与危险标签，`url` 经协议白名单校验，`contentHtml` **不会被采信**，由 `contentText` 重新渲染并净化生成；字段长度上限同提交评论。
 
 **请求体**：`{ "comments": [ { ... } ] }`；缺少 `comments` 数组返回 `400 请求体须包含 comments 数组`。
@@ -44,6 +46,8 @@
 - `errors[]`：部分失败时的逐条错误（如 `第 3 条缺少 postSlug`、`第 7 条导入失败: ...`）
 
 ## 导入系统设置 (POST `/admin/data/import/settings`)
+
+> 请求体上限 **16 MiB**（其余 `/api`、`/admin` 接口为 1 MiB）；超限返回 `413` + `{"code":413,"message":"Request body too large"}`。
 
 > 导入之前导出的设置 JSON（键 → 字符串对象；无效返回 `400 请提供有效的设置数据`）。
 
