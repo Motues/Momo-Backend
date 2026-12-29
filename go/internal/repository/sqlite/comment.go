@@ -32,10 +32,8 @@ func (r *commentRepo) Ping(ctx context.Context) error {
 
 // InitSchema 初始化数据库表结构
 func InitSchema(db *sqlx.DB) error {
-	// 启用外键约束
-	if _, err := db.Exec("PRAGMA foreign_keys = ON;"); err != nil {
-		return err
-	}
+	// 外键约束、WAL 与 busy_timeout 统一由 DSN 里的 _pragma 在每个连接上启用
+	// （见 db.go）；PRAGMA 按连接生效，在这里 db.Exec 只影响连接池里的某一条连接。
 
 	schema := `
 	CREATE TABLE IF NOT EXISTS Comment (
