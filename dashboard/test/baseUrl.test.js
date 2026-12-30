@@ -40,12 +40,12 @@ describe('baseUrl 纯逻辑', () => {
 			'///',
 			'http://',
 		].forEach((value) => {
-			expect(validateBaseUrl(value), value).toBe(BASE_URL_ERROR);
+			expect(validateBaseUrl(value), value).toBe(BASE_URL_ERROR());
 		});
 	});
 
 	it('validateBaseUrl：超过上限时给出长度错误', () => {
 		const longUrl = `https://api.example.com/${'a'.repeat(MAX_BASE_URL_LENGTH)}`;
-		expect(validateBaseUrl(longUrl)).toBe(BASE_URL_TOO_LONG);
+		expect(validateBaseUrl(longUrl)).toBe(BASE_URL_TOO_LONG());
 	});
 });

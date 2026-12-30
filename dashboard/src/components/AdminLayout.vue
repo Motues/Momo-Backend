@@ -86,6 +86,13 @@
         </div>
 
         <div class="flex items-center gap-1 sm:gap-2 md:gap-4 shrink-0">
+          <button @click="toggleLocale" :title="localeToggleTitle" :aria-label="localeToggleTitle"
+            :data-locale="locale" data-test="locale-switcher"
+            class="h-9 px-2 sm:px-3 flex items-center justify-center gap-1.5 rounded-lg transition-colors hover:bg-gray-100 text-gray-600">
+            <i class="fa-solid fa-language text-base" aria-hidden="true"></i>
+            <span class="hidden sm:inline text-xs font-medium">{{ localeLabel(locale) }}</span>
+          </button>
+
           <button @click="toggleTheme" :title="themeToggleTitle" :aria-label="themeToggleTitle"
             :data-theme-preference="themePreference" data-test="theme-toggle"
             class="w-9 h-9 flex items-center justify-center rounded-lg transition-colors hover:bg-gray-100 text-gray-600">
@@ -118,7 +125,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import request from '../utils/request';
 import VersionBadge from './VersionBadge.vue';
-import { t } from '../i18n';
+import { t, locale, setLocale, nextLocale, localeLabel } from '../i18n';
 import {
   THEME_LABELS,
   getNextThemePreference,
@@ -172,6 +179,16 @@ const toggleTheme = () => {
   themePreference.value = next;
   currentTheme.value = setThemePreference(next);
 };
+
+/* ---------- 语言切换（与登录页共用 i18n/locale 与 localStorage 持久化） ---------- */
+const localeToggleTitle = computed(() =>
+  t('shell.locale.toggleTitle', {
+    current: localeLabel(locale.value),
+    next: localeLabel(nextLocale(locale.value)),
+  }),
+);
+
+const toggleLocale = () => setLocale(nextLocale(locale.value));
 
 const onThemeChange = (event) => {
   const theme = event?.detail?.theme;

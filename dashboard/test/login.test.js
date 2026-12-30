@@ -16,6 +16,12 @@ vi.mock('../src/utils/toast.js', () => ({ default: toastMock }));
 import Login from '../src/views/Login.vue';
 import { createTestRouter } from './support/harness.js';
 import { API_URL_REQUIREMENT } from '../src/utils/apiUrl.js';
+import {
+	locale,
+	initLocale,
+	resetLocaleForTests,
+	LOCALE_STORAGE_KEY,
+} from '../src/i18n/index.js';
 
 const API_INPUT = 'input[placeholder="后端 API 地址"]';
 const NAME_INPUT = 'input[placeholder="用户名"]';
@@ -47,6 +53,7 @@ const fill = async ({ apiUrl, name, password } = {}) => {
 
 beforeEach(async () => {
 	localStorage.clear();
+	resetLocaleForTests();
 	Object.values(requestMock).forEach((fn) => fn.mockClear());
 	Object.values(toastMock).forEach((fn) => fn.mockClear());
 	requestMock.post.mockResolvedValue({ code: 200, token: 'token-1' });
@@ -56,6 +63,7 @@ afterEach(() => {
 	if (wrapper) wrapper.unmount();
 	wrapper = undefined;
 	pushSpy?.mockRestore();
+	resetLocaleForTests();
 });
 
 describe('Login - 初始状态', () => {
@@ -79,7 +87,7 @@ describe('Login - 初始状态', () => {
 	it('默认同源 http 地址不产生安全提示', async () => {
 		await mountLogin();
 		expect(window.location.origin.startsWith('http://')).toBe(true);
-		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT);
+		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT());
 	});
 
 	it('非法 API 地址输入框带 aria-invalid / aria-describedby', async () => {
@@ -101,25 +109,25 @@ describe('Login - API 地址安全提示', () => {
 	it('https 地址不提示', async () => {
 		await mountLogin();
 		await fill({ apiUrl: 'https://api.example.com' });
-		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT);
+		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT());
 	});
 
 	it('本机 http 地址不提示', async () => {
 		await mountLogin();
 		await fill({ apiUrl: 'http://127.0.0.1:3000' });
-		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT);
+		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT());
 	});
 
 	it('相对路径不提示', async () => {
 		await mountLogin();
 		await fill({ apiUrl: '/api' });
-		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT);
+		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT());
 	});
 
 	it('空字符串不提示（避免初次进入就报红）', async () => {
 		await mountLogin();
 		await fill({ apiUrl: '' });
-		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT);
+		expect(wrapper.text()).not.toContain(API_URL_REQUIREMENT());
 	});
 
 	it.each([
@@ -130,7 +138,7 @@ describe('Login - API 地址安全提示', () => {
 	])('%s 会显示安全要求提示', async (_label, value) => {
 		await mountLogin();
 		await fill({ apiUrl: value });
-		expect(wrapper.text()).toContain(API_URL_REQUIREMENT);
+		expect(wrapper.text()).toContain(API_URL_REQUIREMENT());
 	});
 });
 
@@ -169,7 +177,7 @@ describe('Login - API 地址白名单（防 token 外发）', () => {
 		await fill({ apiUrl: value, name: 'admin', password: 'secret' });
 		await submitLogin();
 		expect(requestMock.post).not.toHaveBeenCalled();
-		expect(toastMock.error).toHaveBeenCalledWith(`API 地址无效：${API_URL_REQUIREMENT}`);
+		expect(toastMock.error).toHaveBeenCalledWith(`API 地址无效：${API_URL_REQUIREMENT()}`);
 		expect(localStorage.getItem('apiUrl')).toBeNull();
 	});
 
@@ -347,6 +355,57 @@ describe('Login - 深浅模式切换', () => {
 			expect(classes.join(' '), selector).toContain('border-[var(--login-input-border)]');
 			expect(classes, selector).not.toContain('border-none');
 		}
+	});
+});
+
+describe('Login - 语言切换', () => {
+	const toggle = () => wrapper.find('[data-test="login-locale-toggle"]');
+
+	it('右上角渲染语言切换按钮，默认为简体中文且可访问', async () => {
+		await mountLogin();
+		expect(toggle().exists()).toBe(true);
+		expect(toggle().attributes('data-locale')).toBe('zh-CN');
+		expect(toggle().find('.fa-language').exists()).toBe(true);
+		expect(toggle().text()).toContain('简体中文');
+		expect(toggle().attributes('title')).toBe('当前语言：简体中文，点击切换为English');
+		expect(toggle().attributes('aria-label')).toBe('当前语言：简体中文，点击切换为English');
+	});
+
+	it('点击切换为 English：立即更新界面、持久化并同步 html lang', async () => {
+		await mountLogin();
+		await toggle().trigger('click');
+		expect(locale.value).toBe('en-US');
+		expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en-US');
+		expect(document.documentElement.lang).toBe('en-US');
+		expect(toggle().text()).toContain('English');
+		expect(toggle().attributes('title')).toBe('Current language: English. Click to switch to 简体中文');
+		expect(wrapper.text()).toContain('Welcome to the admin console');
+		expect(wrapper.find('input[placeholder="Username"]').exists()).toBe(true);
+		expect(wrapper.find('input[placeholder="Password"]').exists()).toBe(true);
+		expect(wrapper.find(SUBMIT).text()).toBe('Sign in');
+	});
+
+	it('再次点击切回简体中文', async () => {
+		await mountLogin();
+		await toggle().trigger('click');
+		await toggle().trigger('click');
+		expect(locale.value).toBe('zh-CN');
+		expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-CN');
+		expect(wrapper.text()).toContain('欢迎登录管理系统');
+		expect(toggle().attributes('data-locale')).toBe('zh-CN');
+	});
+
+	it('刷新后按 localStorage 保持英文界面', async () => {
+		await mountLogin();
+		await toggle().trigger('click');
+		wrapper.unmount();
+		wrapper = undefined;
+		resetLocaleForTests();
+		initLocale();
+		await mountLogin();
+		expect(locale.value).toBe('en-US');
+		expect(wrapper.text()).toContain('Welcome to the admin console');
+		expect(wrapper.find('input[placeholder="Username"]').exists()).toBe(true);
 	});
 });
 

@@ -27,7 +27,7 @@ describe('userLink - linkStatus', () => {
 
 describe('userLink - 文案', () => {
 	it('unknown 的说明文案提醒升级后端', () => {
-		expect(LINK_UNKNOWN_TITLE).toContain('升级');
+		expect(LINK_UNKNOWN_TITLE()).toContain('升级');
 	});
 
 	it('已确认文案区分「人工确认」与「本人确认」', () => {

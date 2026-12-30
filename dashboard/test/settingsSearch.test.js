@@ -10,6 +10,7 @@ import {
 	searchSettings,
 	settingsPageTitle,
 } from '../src/utils/settingsCatalog';
+import { setLocale, resetLocaleForTests } from '../src/i18n/index.js';
 import { createTestRouter, AdminLayoutStub } from './support/harness.js';
 
 /** 路由 → 视图文件：用于断言 catalog 里的 id 真的写在对应视图里 */
@@ -46,6 +47,7 @@ afterEach(() => {
 	if (wrapper) wrapper.unmount();
 	wrapper = undefined;
 	pushSpy?.mockRestore();
+	resetLocaleForTests();
 });
 
 describe('settingsCatalog —— 目录完整性', () => {
@@ -173,5 +175,36 @@ describe('Settings —— 搜索交互与跳转', () => {
 		await search('绝对不存在的设置项 xyz');
 		expect(wrapper.find('[data-test="settings-search-empty"]').exists()).toBe(true);
 		expect(wrapper.findAll('[data-test="settings-search-result"]')).toHaveLength(0);
+	});
+});
+
+describe('Settings —— en-US 下搜索', () => {
+	it('目录标题与关键词已解析为英文，搜索与页面交互可用', async () => {
+		setLocale('en-US');
+		expect(SETTINGS_PAGES.map((page) => page.title)).toEqual([
+			'Basic settings',
+			'Account security',
+			'Notification settings',
+			'Access control',
+			'Link security',
+			'Human verification',
+			'Emoji settings',
+			'Avatar settings',
+			'Data management',
+		]);
+		const smtp = SETTINGS_CATALOG.find((entry) => entry.id === 'setting-smtp');
+		expect(smtp.title).toBe('SMTP server');
+		expect(smtp.keywords).toContain('port');
+		expect(smtp.keywords.every((keyword) => !keyword.startsWith('settings.'))).toBe(true);
+		expect(searchSettings('blacklist').map((entry) => entry.id)).toEqual(
+			expect.arrayContaining(['setting-ip-blacklist', 'setting-email-blacklist'])
+		);
+		expect(searchSettings('sorting').map((entry) => entry.id)).toContain('setting-sort');
+
+		await mountSettings();
+		await search('sorting');
+		expect(wrapper.find('[data-test="settings-search-results"]').exists()).toBe(true);
+		expect(wrapper.text()).toContain('Comment sorting');
+		expect(wrapper.find('[data-test="settings-search-count"]').text()).toContain('Found');
 	});
 });

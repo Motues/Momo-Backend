@@ -74,7 +74,7 @@
                     <!-- 移动端只对异常状态加徽章（未知 / 无链接 / 休眠 / 已确认），正常的链接不额外占位 -->
                     <template v-if="features.linkSecurityEnabled">
                       <span v-if="linkStatus(user) === 'unknown'" data-test="user-link-badge"
-                        :title="LINK_UNKNOWN_TITLE"
+                        :title="LINK_UNKNOWN_TITLE()"
                         class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 whitespace-nowrap">
                         <i class="fa-solid fa-link-slash mr-1"></i>{{ t('pages.users.linkUnknownBadge') }}
                       </span>
@@ -195,7 +195,7 @@
                        老后端根本不返回 url 字段时给一个灰色的 —，避免把「后端没下发」误读成「没有链接」 -->
                   <template v-if="features.linkSecurityEnabled">
                     <span v-if="linkStatus(user) === 'unknown'" data-test="user-link-unknown"
-                      :title="LINK_UNKNOWN_TITLE" class="text-sm text-gray-400">—</span>
+                      :title="LINK_UNKNOWN_TITLE()" class="text-sm text-gray-400">—</span>
                     <span v-else-if="linkStatus(user) === 'none'" data-test="user-link-status"
                       class="text-sm text-gray-400">{{ t('pages.users.linkNone') }}</span>
                     <a v-else-if="linkStatus(user) === 'dormant'" data-test="user-link-status" :href="user.url"

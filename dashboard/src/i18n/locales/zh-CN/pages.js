@@ -439,6 +439,11 @@ export default {
   'pages.mailPreview.demoNoteBefore': '演示数据不会写入数据库，也不会发送邮件；表情短代码（',
   'pages.mailPreview.demoNoteAfter': '）只有在真实发信时才会被替换成表情图，预览里仍显示为文字。',
 
+  // 批量审核操作标签（utils/batchModeration.js）
+  'pages.batch.approved': '通过',
+  'pages.batch.pending': '打回待审',
+  'pages.batch.deleted': '删除',
+
   // 时间显示工具（utils/time.js）
   'pages.time.monthLabel': '{month}月',
   'pages.time.yearLabel': '{year}年',

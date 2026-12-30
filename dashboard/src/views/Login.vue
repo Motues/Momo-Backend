@@ -1,17 +1,31 @@
 <template>
   <div class="login-page min-h-screen flex items-center justify-center bg-[var(--login-page-bg)] relative overflow-x-hidden font-sans">
-    <!-- 深浅模式切换：登录页独立于 AdminLayout，这里单独放一个二态按钮 -->
-    <button
-      type="button"
-      data-test="login-theme-toggle"
-      :data-theme-preference="themePreference"
-      :title="themeToggleTitle"
-      :aria-label="themeToggleTitle"
-      @click="toggleTheme"
-      class="absolute top-5 right-5 z-20 w-10 h-10 flex items-center justify-center rounded-full border border-[var(--login-toggle-border)] bg-[var(--login-toggle-bg)] text-[var(--login-toggle-text)] hover:bg-[var(--login-toggle-hover)] transition-colors"
-    >
-      <i :class="['fa-solid', themeIconClass, 'text-base']" aria-hidden="true"></i>
-    </button>
+    <!-- 深浅模式与语言切换：登录页独立于 AdminLayout，这里单独放一组按钮 -->
+    <div class="absolute top-5 right-5 z-20 flex items-center gap-2">
+      <button
+        type="button"
+        data-test="login-theme-toggle"
+        :data-theme-preference="themePreference"
+        :title="themeToggleTitle"
+        :aria-label="themeToggleTitle"
+        @click="toggleTheme"
+        class="w-10 h-10 flex items-center justify-center rounded-full border border-[var(--login-toggle-border)] bg-[var(--login-toggle-bg)] text-[var(--login-toggle-text)] hover:bg-[var(--login-toggle-hover)] transition-colors"
+      >
+        <i :class="['fa-solid', themeIconClass, 'text-base']" aria-hidden="true"></i>
+      </button>
+      <button
+        type="button"
+        data-test="login-locale-toggle"
+        :data-locale="locale"
+        :title="localeToggleTitle"
+        :aria-label="localeToggleTitle"
+        @click="toggleLocale"
+        class="h-10 px-3 flex items-center justify-center gap-1.5 rounded-full border border-[var(--login-toggle-border)] bg-[var(--login-toggle-bg)] text-[var(--login-toggle-text)] hover:bg-[var(--login-toggle-hover)] transition-colors"
+      >
+        <i class="fa-solid fa-language text-base" aria-hidden="true"></i>
+        <span class="text-xs font-medium">{{ localeLabel(locale) }}</span>
+      </button>
+    </div>
 
     <div class="login-blob login-blob-primary pointer-events-none absolute top-[-10%] left-[-5%] w-[60%] h-[70%] rounded-full filter blur-[80px] animate-pulse"></div>
     <div class="login-blob login-blob-secondary pointer-events-none absolute bottom-[-20%] right-[-10%] w-[50%] h-[60%] rounded-full filter blur-[100px]"></div>
@@ -185,7 +199,7 @@ import {
   PASSWORD_MIN_LENGTH,
   getPasswordStrength,
 } from '../utils/passwordPolicy'
-import { t } from '../i18n'
+import { t, locale, setLocale, nextLocale, localeLabel } from '../i18n'
 import {
   THEME_LABELS,
   getNextThemePreference,
@@ -231,6 +245,16 @@ const toggleTheme = () => {
   themePreference.value = next
   currentTheme.value = setThemePreference(next)
 }
+
+/* ---------- 语言切换（和顶栏共用 i18n/locale 与 localStorage 持久化） ---------- */
+const localeToggleTitle = computed(() =>
+  t('shell.locale.toggleTitle', {
+    current: localeLabel(locale.value),
+    next: localeLabel(nextLocale(locale.value)),
+  }),
+)
+
+const toggleLocale = () => setLocale(nextLocale(locale.value))
 
 const onThemeChange = (event) => {
   const theme = event?.detail?.theme

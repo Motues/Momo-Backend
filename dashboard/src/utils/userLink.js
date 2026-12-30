@@ -9,13 +9,13 @@
  * - 'normal'  正常链接
  */
 
-import { t } from '../i18n/index.js';
+import { t, locale } from '../i18n/index.js';
 
-export const LINK_UNKNOWN_TITLE = t('pages.userLink.unknownTitle');
+export const LINK_UNKNOWN_TITLE = () => t('pages.userLink.unknownTitle');
 
 const formatDateTime = (str) => {
   if (!str) return '-';
-  return new Date(str).toLocaleString('zh-CN');
+  return new Date(str).toLocaleString(locale.value === 'en-US' ? 'en-US' : 'zh-CN');
 };
 
 export const linkStatus = (user) => {

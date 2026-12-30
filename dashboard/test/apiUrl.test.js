@@ -286,17 +286,17 @@ describe('normalizeApiUrl - 归一化与白名单', () => {
 
 describe('API_URL_REQUIREMENT 提示文案', () => {
 	it('是非空字符串', () => {
-		expect(typeof API_URL_REQUIREMENT).toBe('string');
-		expect(API_URL_REQUIREMENT.length).toBeGreaterThan(0);
+		expect(typeof API_URL_REQUIREMENT()).toBe('string');
+		expect(API_URL_REQUIREMENT().length).toBeGreaterThan(0);
 	});
 
 	it('说明支持 https', () => {
-		expect(API_URL_REQUIREMENT).toContain('https');
+		expect(API_URL_REQUIREMENT()).toContain('https');
 	});
 
 	it('说明支持同源与本机地址', () => {
-		expect(API_URL_REQUIREMENT).toContain('同源');
-		expect(API_URL_REQUIREMENT).toContain('localhost');
-		expect(API_URL_REQUIREMENT).toContain('127.0.0.1');
+		expect(API_URL_REQUIREMENT()).toContain('同源');
+		expect(API_URL_REQUIREMENT()).toContain('localhost');
+		expect(API_URL_REQUIREMENT()).toContain('127.0.0.1');
 	});
 });

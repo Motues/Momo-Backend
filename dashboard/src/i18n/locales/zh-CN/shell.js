@@ -35,6 +35,10 @@ export default {
   'shell.theme.system': '跟随系统',
   'shell.theme.toggleTitle': '当前主题：{current}，点击切换为{next}',
 
+  // 语言切换
+  'shell.locale.label': '语言',
+  'shell.locale.toggleTitle': '当前语言：{current}，点击切换为{next}',
+
   // 版本徽标
   'shell.version.viewGuide': '查看升级指南',
   'shell.version.updateAvailable': '发现新版本 v{version}',

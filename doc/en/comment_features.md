@@ -1,6 +1,6 @@
 # Comment likes / sorting / login token lifetime (comment features)
 
-This file specifies the behavior of comment likes, comment sorting, admin login token lifetime, and admin dashboard dark mode.
+This file specifies the behavior of comment likes, comment sorting, admin login token lifetime, and admin dashboard dark mode and interface language.
 Across the three backends (Node / Go / Worker), field names, defaults, normalization, error messages, and error priority must match verbatim.
 
 ---
@@ -267,6 +267,12 @@ Interaction:
 - The "Basic Settings" page adds "Comment Likes" and "Comment Sorting" sections: likes switch `comment_likes_enabled`; default sort `comment_sort_order`; allow visitors to switch sorting `comment_sort_switchable`; which sort options to show `comment_sort_options` configured with three checkboxes, fixed order Newest → Oldest → Hottest, at least one required; when likes are off, "Hottest" is disabled and automatically unchecked, and the default sort dropdown lists only selected options. Reads use `GET /admin/settings?type=basic`, saves use `PUT /admin/settings`;
 - The "Account Security" page adds a "Login validity (minutes)" number input (1–43200, default 60); reads use `type=account` and saving submits only `admin_token_ttl_minutes`;
 - The admin comment list adds a "Likes" column (desktop table + mobile cards), sourced from `likeCount` in `GET /admin/comments/list` (dirty values shown as `0`).
+
+### 8.3 Interface language
+
+- The admin dashboard provides two UI locales: Simplified Chinese (`zh-CN`, the default) and English (`en-US`, fully translated); missing message keys fall back to `zh-CN`;
+- The top bar and login page provide a language toggle; the preference is stored in `localStorage.momo_dashboard_locale` and synchronized across tabs;
+- Switching the language only affects admin dashboard messages; it does not change API error messages, default email templates, or the comment widget language.
 
 ---
 

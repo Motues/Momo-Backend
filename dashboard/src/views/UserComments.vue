@@ -35,7 +35,7 @@
 
               <!-- 个人网站链接及其状态（休眠 / 已确认 / 正常 / 无链接） -->
               <div v-if="summary" class="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                <span v-if="linkState === 'unknown'" :title="LINK_UNKNOWN_TITLE" class="text-gray-400">{{ t('pages.userComments.linkUnknown') }}</span>
+                <span v-if="linkState === 'unknown'" :title="LINK_UNKNOWN_TITLE()" class="text-gray-400">{{ t('pages.userComments.linkUnknown') }}</span>
                 <span v-else-if="linkState === 'none'" class="text-gray-400">{{ t('pages.userComments.noWebsite') }}</span>
                 <template v-else>
                   <a :href="summary.url" target="_blank" rel="noopener noreferrer"

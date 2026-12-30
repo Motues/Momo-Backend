@@ -46,4 +46,4 @@ export function normalizeApiUrl(value) {
 }
 
 /** 供 UI 提示的一句话说明 */
-export const API_URL_REQUIREMENT = t('common.apiUrlRequirement')
+export const API_URL_REQUIREMENT = () => t('common.apiUrlRequirement')

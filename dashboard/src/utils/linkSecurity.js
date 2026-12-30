@@ -19,10 +19,11 @@ export const MIN_LINK_DORMANT_DAYS = 1;
 export const MAX_LINK_DORMANT_DAYS = 3650;
 
 /** 非法休眠天数的错误文案（与 `doc/vectors/link-security-v1.json` 的 errors 逐字一致） */
-export const LINK_DORMANT_DAYS_ERROR = t('settingsAdvanced.linkSecurity.dormantDaysError', {
-	min: MIN_LINK_DORMANT_DAYS,
-	max: MAX_LINK_DORMANT_DAYS,
-});
+export const LINK_DORMANT_DAYS_ERROR = () =>
+	t('settingsAdvanced.linkSecurity.dormantDaysError', {
+		min: MIN_LINK_DORMANT_DAYS,
+		max: MAX_LINK_DORMANT_DAYS,
+	});
 
 /** 归一化开关：只有 true（大小写/空格无关）才是 `'true'`，其余 fail-closed 为 `'false'` */
 export function normalizeLinkSwitch(value) {
@@ -48,8 +49,8 @@ export function resolveLinkDormantDays(stored) {
 /** 写入路径（严格）校验休眠天数：返回错误文案，空串表示通过 */
 export function validateLinkDormantDays(value) {
 	const text = String(value ?? '').trim();
-	if (!UNSIGNED_INT_RE.test(text)) return LINK_DORMANT_DAYS_ERROR;
+	if (!UNSIGNED_INT_RE.test(text)) return LINK_DORMANT_DAYS_ERROR();
 	const days = Number(text);
-	if (days < MIN_LINK_DORMANT_DAYS || days > MAX_LINK_DORMANT_DAYS) return LINK_DORMANT_DAYS_ERROR;
+	if (days < MIN_LINK_DORMANT_DAYS || days > MAX_LINK_DORMANT_DAYS) return LINK_DORMANT_DAYS_ERROR();
 	return '';
 }

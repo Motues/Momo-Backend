@@ -821,7 +821,7 @@ const saveSettings = async () => {
     return
   }
   if (adminEmails.value.length > ADMIN_EMAIL_MAX) {
-    toast.error(ADMIN_EMAIL_TOO_MANY)
+    toast.error(ADMIN_EMAIL_TOO_MANY())
     return
   }
   let selected = normalizeEmail(notifyEmail.value)

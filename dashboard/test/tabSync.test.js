@@ -4,6 +4,12 @@ import {
 	initCrossTabSync,
 	resetCrossTabSyncForTests,
 } from '../src/utils/tabSync.js';
+import {
+	locale,
+	setLocale,
+	resetLocaleForTests,
+	LOCALE_STORAGE_KEY,
+} from '../src/i18n/index.js';
 
 const makeRouter = ({ path = '/', requiresAuth = true } = {}) => ({
 	currentRoute: { value: { path, meta: { requiresAuth } } },
@@ -14,12 +20,14 @@ beforeEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
 	resetCrossTabSyncForTests();
+	resetLocaleForTests();
 });
 
 afterEach(() => {
 	resetCrossTabSyncForTests();
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
+	resetLocaleForTests();
 });
 
 describe('跨标签页状态同步', () => {
@@ -74,5 +82,39 @@ describe('跨标签页状态同步', () => {
 		initCrossTabSync(router);
 		expect(addSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(1);
 		addSpy.mockRestore();
+	});
+
+	it('其它标签页切换语言时同步 locale、html lang 并广播事件', () => {
+		localStorage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+		const events = [];
+		const listener = (event) => events.push(event.detail);
+		window.addEventListener('momo-locale-change', listener);
+		try {
+			handleStorageEvent({ key: LOCALE_STORAGE_KEY, newValue: 'en-US' }, makeRouter());
+			expect(locale.value).toBe('en-US');
+			expect(document.documentElement.lang).toBe('en-US');
+			expect(events.at(-1)).toEqual({ locale: 'en-US' });
+		} finally {
+			window.removeEventListener('momo-locale-change', listener);
+		}
+	});
+
+	it('其它标签页写入非法语言时回退默认语言', () => {
+		setLocale('en-US');
+		handleStorageEvent({ key: LOCALE_STORAGE_KEY, newValue: 'fr-FR' }, makeRouter());
+		expect(locale.value).toBe('zh-CN');
+		expect(document.documentElement.lang).toBe('zh-CN');
+	});
+
+	it('localStorage.clear() 时同步重置语言', () => {
+		setLocale('en-US');
+		resetLocaleForTests();
+		// 模拟另一个标签页仍有存储，随后被 clear() 的事件
+		localStorage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+		handleStorageEvent({ key: null, newValue: null }, makeRouter({ path: '/login', requiresAuth: false }));
+		expect(locale.value).toBe('en-US');
+		localStorage.clear();
+		handleStorageEvent({ key: null, newValue: null }, makeRouter({ path: '/login', requiresAuth: false }));
+		expect(locale.value).toBe('zh-CN');
 	});
 });

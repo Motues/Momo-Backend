@@ -10,7 +10,7 @@ import { t } from '../i18n'
 
 export const PASSWORD_MIN_LENGTH = 8
 
-export const PASSWORD_TOO_SHORT_MESSAGE = t('common.password.tooShort', { min: PASSWORD_MIN_LENGTH })
+export const PASSWORD_TOO_SHORT_MESSAGE = () => t('common.password.tooShort', { min: PASSWORD_MIN_LENGTH })
 
 /** 简单密码强度：弱 / 中 / 强（与登录改密弹窗提示口径一致） */
 export const getPasswordStrength = (value) => {

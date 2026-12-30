@@ -21,13 +21,13 @@ export const ADMIN_EMAIL_MAX_LENGTH = 254;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 
 /** 面板侧文案：数量超限（后端为 `admin_emails 最多 10 个邮箱`，这里用更直白的提示） */
-export const ADMIN_EMAIL_TOO_MANY = t('settings.emails.tooMany', { max: ADMIN_EMAIL_MAX });
+export const ADMIN_EMAIL_TOO_MANY = () => t('settings.emails.tooMany', { max: ADMIN_EMAIL_MAX });
 
 /** 面板侧文案：邮箱不合法 */
-export const ADMIN_EMAIL_INVALID = t('settings.emails.invalid');
+export const ADMIN_EMAIL_INVALID = () => t('settings.emails.invalid');
 
 /** 面板侧文案：重复（不区分大小写） */
-export const ADMIN_EMAIL_DUPLICATE = t('settings.emails.duplicate');
+export const ADMIN_EMAIL_DUPLICATE = () => t('settings.emails.duplicate');
 
 /** 归一化：trim + 转小写 */
 export function normalizeEmail(value) {
@@ -93,8 +93,8 @@ export function addAdminEmail(list, raw) {
 	const current = Array.isArray(list) ? list : [];
 	const email = normalizeEmail(raw);
 	if (email === '') return { list: current, error: '' };
-	if (!isValidEmail(email)) return { list: current, error: ADMIN_EMAIL_INVALID };
-	if (current.includes(email)) return { list: current, error: ADMIN_EMAIL_DUPLICATE };
-	if (current.length >= ADMIN_EMAIL_MAX) return { list: current, error: ADMIN_EMAIL_TOO_MANY };
+	if (!isValidEmail(email)) return { list: current, error: ADMIN_EMAIL_INVALID() };
+	if (current.includes(email)) return { list: current, error: ADMIN_EMAIL_DUPLICATE() };
+	if (current.length >= ADMIN_EMAIL_MAX) return { list: current, error: ADMIN_EMAIL_TOO_MANY() };
 	return { list: [...current, email], error: '' };
 }

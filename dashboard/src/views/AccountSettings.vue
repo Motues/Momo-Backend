@@ -350,7 +350,7 @@ const changePassword = async () => {
   }
   if (passwordForm.new_password && passwordForm.new_password.length < PASSWORD_MIN_LENGTH) {
     v.newPassword = 'invalid'
-    toast.warning(PASSWORD_TOO_SHORT_MESSAGE)
+    toast.warning(PASSWORD_TOO_SHORT_MESSAGE())
     return
   }
   if (passwordForm.new_password !== passwordForm.confirm_password) {

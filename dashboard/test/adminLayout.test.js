@@ -10,6 +10,12 @@ vi.mock('../src/utils/request.js', () => ({ default: requestMock }));
 
 import AdminLayout from '../src/components/AdminLayout.vue';
 import { createTestRouter } from './support/harness.js';
+import {
+	locale,
+	setLocale,
+	resetLocaleForTests,
+	LOCALE_STORAGE_KEY,
+} from '../src/i18n/index.js';
 
 const THEME_KEY = 'momo_dashboard_theme';
 let wrapper;
@@ -30,6 +36,7 @@ const themeButton = () => wrapper.get('[data-test="theme-toggle"]');
 beforeEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
+	resetLocaleForTests();
 	Object.values(requestMock).forEach((fn) => fn.mockClear());
 });
 
@@ -38,6 +45,7 @@ afterEach(() => {
 	wrapper = undefined;
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
+	resetLocaleForTests();
 });
 
 describe('AdminLayout - 主题切换按钮', () => {
@@ -98,5 +106,41 @@ describe('AdminLayout - 主题切换按钮', () => {
 		window.dispatchEvent(new CustomEvent('momo-theme-change', { detail: { theme: 'dark', preference: 'dark' } }));
 		await wrapper.vm.$nextTick();
 		expect(themeButton().find('.fa-moon').exists()).toBe(true);
+	});
+});
+
+describe('AdminLayout - 语言切换按钮', () => {
+	const switcher = () => wrapper.get('[data-test="locale-switcher"]');
+
+	it('顶栏渲染语言切换按钮，默认为简体中文且可访问', async () => {
+		await mountLayout();
+		expect(switcher().attributes('data-locale')).toBe('zh-CN');
+		expect(switcher().find('.fa-language').exists()).toBe(true);
+		expect(switcher().text()).toContain('简体中文');
+		expect(switcher().attributes('title')).toBe('当前语言：简体中文，点击切换为English');
+		expect(switcher().attributes('aria-label')).toBe('当前语言：简体中文，点击切换为English');
+		expect(wrapper.find('h2').text()).toBe('数据统计');
+	});
+
+	it('点击切换为 English：顶栏标题与导航立即更新并持久化', async () => {
+		await mountLayout();
+		await switcher().trigger('click');
+		expect(locale.value).toBe('en-US');
+		expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en-US');
+		expect(document.documentElement.lang).toBe('en-US');
+		expect(wrapper.find('h2').text()).toBe('Statistics');
+		expect(wrapper.text()).toContain('Comments');
+		expect(wrapper.text()).toContain('System settings');
+		expect(wrapper.text()).toContain('Refresh data');
+		expect(wrapper.text()).toContain('Sign out');
+		expect(switcher().attributes('data-locale')).toBe('en-US');
+		expect(switcher().attributes('title')).toBe('Current language: English. Click to switch to 简体中文');
+	});
+
+	it('挂载时按已保存的 en-US 展示英文界面', async () => {
+		setLocale('en-US');
+		await mountLayout();
+		expect(wrapper.find('h2').text()).toBe('Statistics');
+		expect(switcher().text()).toContain('English');
 	});
 });

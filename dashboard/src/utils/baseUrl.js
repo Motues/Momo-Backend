@@ -11,8 +11,8 @@ import { t } from '../i18n';
 
 export const MAX_BASE_URL_LENGTH = 500;
 
-export const BASE_URL_ERROR = t('common.baseUrl.error');
-export const BASE_URL_TOO_LONG = t('common.baseUrl.tooLong', { max: MAX_BASE_URL_LENGTH });
+export const BASE_URL_ERROR = () => t('common.baseUrl.error');
+export const BASE_URL_TOO_LONG = () => t('common.baseUrl.tooLong', { max: MAX_BASE_URL_LENGTH });
 
 /** 归一化：去首尾空格、去末尾 `/`；空串保持空串 */
 export function normalizeBaseUrl(value) {

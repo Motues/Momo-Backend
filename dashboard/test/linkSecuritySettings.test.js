@@ -120,7 +120,7 @@ describe('linkSecurity 纯逻辑', () => {
 		[ '', '   ', '0', '-1', '3651', 'abc', '1.5', '30d', '1e3', null ].forEach((value) => {
 			expect(validateLinkDormantDays(value)).toBe('link_dormant_days 必须是 1-3650 之间的整数');
 		});
-		expect(LINK_DORMANT_DAYS_ERROR).toBe('link_dormant_days 必须是 1-3650 之间的整数');
+		expect(LINK_DORMANT_DAYS_ERROR()).toBe('link_dormant_days 必须是 1-3650 之间的整数');
 	});
 });
 

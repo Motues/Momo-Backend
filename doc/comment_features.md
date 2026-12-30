@@ -1,6 +1,6 @@
 # 评论点赞 / 排序 / 登录有效期（comment features）
 
-本文件约定评论点赞、评论排序、管理员登录 token 有效期以及管理面板深色模式的行为。
+本文件约定评论点赞、评论排序、管理员登录 token 有效期以及管理面板深色模式、界面语言的行为。
 三端（Node / Go / Worker）的字段名、默认值、归一化、错误文案与错误优先级必须逐字一致。
 
 ---
@@ -267,6 +267,12 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 - 「基本设置」页新增「评论点赞」与「评论排序」区块：点赞开关 `comment_likes_enabled`；默认排序 `comment_sort_order`；允许访客切换 `comment_sort_switchable`；前台显示哪些排序方式 `comment_sort_options` 用三个复选项配置，顺序固定为最新 → 最早 → 最热门，至少保留一项；点赞关闭时「最热门」不可选且自动取消，默认排序下拉只列已选项。读取走 `GET /admin/settings?type=basic`，保存走 `PUT /admin/settings`；
 - 「账户安全」页新增「登录有效期（分钟）」数字输入（1–43200，默认 60），读取 `type=account`，保存时只提交 `admin_token_ttl_minutes`；
 - 管理端评论列表新增「点赞数」列（桌面表格 + 移动端卡片），数据来自 `GET /admin/comments/list` 的 `likeCount`（脏值按 `0` 展示）。
+
+### 8.3 界面语言
+
+- 管理面板提供简体中文（`zh-CN`，默认）与英文（`en-US`，全量翻译）两套界面文案；缺失的文案键回退 `zh-CN`；
+- 顶栏与登录页提供语言切换按钮，偏好保存在 `localStorage.momo_dashboard_locale`，支持跨标签页同步；
+- 语言切换只影响管理面板文案，不改变 API 错误文案、默认邮件模板与评论组件语言。
 
 ---
 

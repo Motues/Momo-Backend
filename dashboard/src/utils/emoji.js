@@ -22,13 +22,13 @@ export const EMOJI_MAX_CDN_URL_LENGTH = 500;
 export const EMOJI_MAX_CDN_URLS = 5;
 
 /** 面板侧「来源过多」的提示文案（与后端 `emoji_cdn_urls 最多 5 个地址` 是两层口径） */
-export const EMOJI_TOO_MANY_SOURCES = t('settingsAdvanced.emoji.tooManySources', { max: EMOJI_MAX_CDN_URLS });
+export const EMOJI_TOO_MANY_SOURCES = () => t('settingsAdvanced.emoji.tooManySources', { max: EMOJI_MAX_CDN_URLS });
 
 /** 面板侧文案：地址不合法（列表编辑器的通用提示） */
-export const EMOJI_SOURCE_INVALID = t('settingsAdvanced.emoji.sourceInvalid');
+export const EMOJI_SOURCE_INVALID = () => t('settingsAdvanced.emoji.sourceInvalid');
 
 /** 面板侧文案：地址重复（trim 后精确匹配） */
-export const EMOJI_SOURCE_DUPLICATE = t('settingsAdvanced.emoji.sourceDuplicate');
+export const EMOJI_SOURCE_DUPLICATE = () => t('settingsAdvanced.emoji.sourceDuplicate');
 
 /** owo.json 里 `type` 的合法取值；缺省按 image 处理 */
 export const EMOJI_TYPES = ['emoji', 'emoticon', 'image'];
@@ -129,7 +129,7 @@ export function formatCdnUrlText(list) {
  */
 export function validateCdnUrls(list) {
 	const urls = Array.isArray(list) ? list : parseCdnUrlText(list);
-	if (urls.length > EMOJI_MAX_CDN_URLS) return EMOJI_TOO_MANY_SOURCES;
+	if (urls.length > EMOJI_MAX_CDN_URLS) return EMOJI_TOO_MANY_SOURCES();
 
 	for (let index = 0; index < urls.length; index += 1) {
 		const error = validateCdnUrl(urls[index]);
@@ -162,13 +162,13 @@ export function addEmojiCdnUrl(list, raw) {
 	if (invalid) {
 		return {
 			list: current,
-			error: invalid === t('settingsAdvanced.emoji.onlyHttp') ? EMOJI_SOURCE_INVALID : invalid,
+			error: invalid === t('settingsAdvanced.emoji.onlyHttp') ? EMOJI_SOURCE_INVALID() : invalid,
 		};
 	}
 	if (current.some((item) => String(item ?? '').trim() === url)) {
-		return { list: current, error: EMOJI_SOURCE_DUPLICATE };
+		return { list: current, error: EMOJI_SOURCE_DUPLICATE() };
 	}
-	if (current.length >= EMOJI_MAX_CDN_URLS) return { list: current, error: EMOJI_TOO_MANY_SOURCES };
+	if (current.length >= EMOJI_MAX_CDN_URLS) return { list: current, error: EMOJI_TOO_MANY_SOURCES() };
 	return { list: [...current, url], error: '' };
 }
 

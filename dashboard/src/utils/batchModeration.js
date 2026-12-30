@@ -1,4 +1,5 @@
 import request from './request';
+import { t } from '../i18n';
 
 /**
  * 批量审核评论（前端复用单条状态接口）。
@@ -11,9 +12,9 @@ import request from './request';
  */
 
 export const BATCH_STATUS_LABELS = {
-  approved: '通过',
-  pending: '打回待审',
-  deleted: '删除',
+  get approved() { return t('pages.batch.approved'); },
+  get pending() { return t('pages.batch.pending'); },
+  get deleted() { return t('pages.batch.deleted'); },
 };
 
 /** `deleted` / `pending` 会级联到子孙回复，确认框需要额外提示 */

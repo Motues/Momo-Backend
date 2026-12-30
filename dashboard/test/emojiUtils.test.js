@@ -56,9 +56,9 @@ describe('常量', () => {
 	});
 
 	it('列表编辑器的提示文案', () => {
-		expect(EMOJI_SOURCE_INVALID).toBe('请输入合法的 http/https 地址');
-		expect(EMOJI_SOURCE_DUPLICATE).toBe('该地址已在列表中');
-		expect(EMOJI_TOO_MANY_SOURCES).toBe('最多只能配置 5 个表情来源');
+		expect(EMOJI_SOURCE_INVALID()).toBe('请输入合法的 http/https 地址');
+		expect(EMOJI_SOURCE_DUPLICATE()).toBe('该地址已在列表中');
+		expect(EMOJI_TOO_MANY_SOURCES()).toBe('最多只能配置 5 个表情来源');
 	});
 });
 
@@ -230,7 +230,7 @@ describe('validateCdnUrls（写入路径，严格）', () => {
 	it('超过 5 个 → 最多只能配置 5 个表情来源', () => {
 		const six = Array.from({ length: 6 }, (_, index) => `https://s${index}.example.com/owo.json`);
 		expect(validateCdnUrls(six)).toBe('最多只能配置 5 个表情来源');
-		expect(EMOJI_TOO_MANY_SOURCES).toBe('最多只能配置 5 个表情来源');
+		expect(EMOJI_TOO_MANY_SOURCES()).toBe('最多只能配置 5 个表情来源');
 	});
 
 	it('第一条非法 → 单条时直接给出原因，多条时带行号', () => {
@@ -280,9 +280,9 @@ describe('addEmojiCdnUrl（列表编辑器：校验 + 去重 + 上限）', () =>
 	});
 
 	it('非法地址 → 请输入合法的 http/https 地址', () => {
-		expect(addEmojiCdnUrl([], 'javascript:alert(1)')).toEqual({ list: [], error: EMOJI_SOURCE_INVALID });
-		expect(addEmojiCdnUrl([], 'owo.json').error).toBe(EMOJI_SOURCE_INVALID);
-		expect(addEmojiCdnUrl([], 'ftp://a.example.com/owo.json').error).toBe(EMOJI_SOURCE_INVALID);
+		expect(addEmojiCdnUrl([], 'javascript:alert(1)')).toEqual({ list: [], error: EMOJI_SOURCE_INVALID() });
+		expect(addEmojiCdnUrl([], 'owo.json').error).toBe(EMOJI_SOURCE_INVALID());
+		expect(addEmojiCdnUrl([], 'ftp://a.example.com/owo.json').error).toBe(EMOJI_SOURCE_INVALID());
 	});
 
 	it('超长地址沿用 validateCdnUrl 的具体文案', () => {
@@ -292,15 +292,15 @@ describe('addEmojiCdnUrl（列表编辑器：校验 + 去重 + 上限）', () =>
 
 	it('重复（trim 后精确匹配）→ 该地址已在列表中，且区分大小写之外的差异', () => {
 		const list = [DEFAULT_EMOJI_CDN_URL];
-		expect(addEmojiCdnUrl(list, DEFAULT_EMOJI_CDN_URL)).toEqual({ list, error: EMOJI_SOURCE_DUPLICATE });
-		expect(addEmojiCdnUrl(list, `  ${DEFAULT_EMOJI_CDN_URL}  `).error).toBe(EMOJI_SOURCE_DUPLICATE);
+		expect(addEmojiCdnUrl(list, DEFAULT_EMOJI_CDN_URL)).toEqual({ list, error: EMOJI_SOURCE_DUPLICATE() });
+		expect(addEmojiCdnUrl(list, `  ${DEFAULT_EMOJI_CDN_URL}  `).error).toBe(EMOJI_SOURCE_DUPLICATE());
 		// 大小写不同视为不同地址（与读取路径一致，不做归一化）
 		expect(addEmojiCdnUrl(list, DEFAULT_EMOJI_CDN_URL.toUpperCase()).error).toBe('');
 	});
 
 	it('列表里带空格的旧数据也算重复', () => {
 		expect(addEmojiCdnUrl([`  ${DEFAULT_EMOJI_CDN_URL}  `], DEFAULT_EMOJI_CDN_URL).error).toBe(
-			EMOJI_SOURCE_DUPLICATE,
+			EMOJI_SOURCE_DUPLICATE(),
 		);
 	});
 
@@ -308,7 +308,7 @@ describe('addEmojiCdnUrl（列表编辑器：校验 + 去重 + 上限）', () =>
 		const full = Array.from({ length: EMOJI_MAX_CDN_URLS }, (_, index) => `https://s${index}.example.com/owo.json`);
 		expect(addEmojiCdnUrl(full, 'https://one-more.example.com/owo.json')).toEqual({
 			list: full,
-			error: EMOJI_TOO_MANY_SOURCES,
+			error: EMOJI_TOO_MANY_SOURCES(),
 		});
 		// 4 个时还能加第 5 个
 		expect(addEmojiCdnUrl(full.slice(0, 4), 'https://five.example.com/owo.json').error).toBe('');
