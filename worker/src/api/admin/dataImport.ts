@@ -34,6 +34,11 @@ import {
   validateMailLogRetentionDays,
 } from '../../utils/mail/mailLog';
 import {
+  COMMENT_CLOSE_AFTER_DAYS_KEY,
+  resolveCommentCloseAfterDays,
+  validateCommentCloseAfterDays,
+} from '../../utils/comment/commentClose';
+import {
   CAP_INSTANCE_URL_KEY,
   CAP_SECRET_KEY,
   CAP_SITE_KEY,
@@ -463,6 +468,7 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     COMMENT_PIN_ENABLED_KEY,
     COMMENT_FEATURED_ENABLED_KEY,
     BLOGGER_LIKE_ENABLED_KEY,
+    COMMENT_CLOSE_AFTER_DAYS_KEY,
     ADMIN_TOKEN_TTL_MINUTES_KEY,
     ...RATE_LIMIT_SETTINGS,
     ...NOTIFICATION_SETTINGS,
@@ -580,6 +586,12 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
       return c.json({ code: 400, message: retentionError }, 400);
     }
   }
+  if (COMMENT_CLOSE_AFTER_DAYS_KEY in body) {
+    const closeError = validateCommentCloseAfterDays(body[COMMENT_CLOSE_AFTER_DAYS_KEY]);
+    if (closeError) {
+      return c.json({ code: 400, message: closeError }, 400);
+    }
+  }
 
   // 评论功能设置：与 PUT /admin/settings 同一套校验（导入文件同样不可信）
   const commentFeatureError = validateCommentFeatureSettings(body);
@@ -621,6 +633,8 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     } else if (key === LINK_DORMANT_DAYS_KEY) await setSetting(c.env, key, String(parseDormantDays(value)));
     else if (key === MAIL_LOG_RETENTION_KEY) {
       await setSetting(c.env, key, String(resolveMailLogRetentionDays(value)));
+    } else if (key === COMMENT_CLOSE_AFTER_DAYS_KEY) {
+      await setSetting(c.env, key, String(resolveCommentCloseAfterDays(value)));
     } else if (key === VERIFY_BASE_URL_KEY) await setSetting(c.env, key, normalizeVerifyBaseUrl(value));
     else if (key === EMAIL_VERIFY_ENABLED_KEY) await setSetting(c.env, key, normalizeEmailVerifyEnabled(value));
     else if (key === VERIFY_PROVIDER_KEY) await setSetting(c.env, key, normalizeVerifyProvider(value));

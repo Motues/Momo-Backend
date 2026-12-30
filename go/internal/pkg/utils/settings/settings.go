@@ -113,6 +113,8 @@ var allowedSettings = map[string]bool{
 	"comment_pin_enabled":      true,
 	"comment_featured_enabled": true,
 	"blogger_like_enabled":     true,
+	// 评论自动关闭天数（0 = 关闭；按文章首条评论时间起算）
+	"comment_close_after_days": true,
 	// 可配置限流与登录保护策略
 	"comment_cooldown_seconds":             true,
 	"comment_list_rate_limit":              true,

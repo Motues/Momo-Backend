@@ -1,7 +1,7 @@
 /**
  * 测试基础设施自检（替代原先的 smoke.test.ts）。
  *
- * 覆盖：注入的建表语句可用、十一张表建全、建表幂等、D1 写入读取、KV 可用，
+ * 覆盖：注入的建表语句可用、十二张表建全、建表幂等、D1 写入读取、KV 可用，
  * 以及 vitest-pool-workers 的 isolatedStorage 契约（每个用例独立存储）。
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -26,7 +26,7 @@ describe('测试基础设施', () => {
 		expect(statements.some((s) => /CREATE TABLE IF NOT EXISTS Comment/i.test(s))).toBe(true);
 	});
 
-	it('createSchema 应建出 schemas/comment.sql 里的十一张表', async () => {
+	it('createSchema 应建出 schemas/comment.sql 里的十二张表', async () => {
 		await createSchema();
 		const names = await tableNames();
 		for (const table of EXPECTED_TABLES) {
@@ -39,7 +39,8 @@ describe('测试基础设施', () => {
 		// DormantNotice 是休眠提醒的状态机：新库建表，旧库靠 0008 迁移补齐
 		// CommentLike 是评论点赞：新库建表，旧库靠 0009 迁移补齐
 		// AdminLoginHistory 是管理员登录历史：新库建表，旧库靠 0010 迁移补齐
-		expect(EXPECTED_TABLES).toHaveLength(11);
+		// ClosedPost 是手动关闭评论的文章列表：新库建表，旧库靠 0014 迁移补齐
+		expect(EXPECTED_TABLES).toHaveLength(13);
 		expect(names).toContain('VerifyRecord');
 		expect(names).toContain('LinkSyncRequest');
 		expect(names).toContain('TrustedLink');
@@ -47,6 +48,7 @@ describe('测试基础设施', () => {
 		expect(names).toContain('DormantNotice');
 		expect(names).toContain('CommentLike');
 		expect(names).toContain('AdminLoginHistory');
+		expect(names).toContain('ClosedPost');
 	});
 
 	it('createSchema 应可重复调用（幂等）', async () => {

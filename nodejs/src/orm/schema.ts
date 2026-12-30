@@ -238,6 +238,12 @@ export const mailLogs = sqliteTable(
   })
 );
 
+/** ClosedPost 表 — 手动关闭评论的文章（自动关闭按首条评论时间实时推导，不落库） */
+export const closedPosts = sqliteTable("ClosedPost", {
+  post_slug: text("post_slug").primaryKey(),
+  created_at: text("created_at").notNull(),
+});
+
 /**
  * VerifyRecord 表 — 评论无感验证（人机验证）的认证记录
  *

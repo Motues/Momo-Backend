@@ -89,6 +89,7 @@ const translation: Translation = {
         sortNewest: "最新",
         sortOldest: "最早",
         sortHottest: "最热门",
+        closed: "评论已关闭",
     },
 }
 

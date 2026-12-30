@@ -104,6 +104,17 @@ func (h *CommentHandler) PostComment(c *gin.Context) {
 		return
 	}
 
+	// 文章关闭评论（手动关闭列表 或 首条评论 N 天后自动关闭）：在来源校验之后、
+	// 限流 / 黑名单 / 人机验证 / 发信之前拒绝。
+	if h.postIsClosed(c, req.PostSlug, nowMillis()) {
+		c.JSON(http.StatusForbidden, gin.H{
+			"code":    403,
+			"message": "Comments are closed for this post",
+			"reason":  "COMMENTS_CLOSED",
+		})
+		return
+	}
+
 	// 1. 获取并解析 User-Agent
 	uaString := c.GetHeader("User-Agent")
 	var deviceStr, browserStr, osStr string
@@ -431,6 +442,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 		sortOrder = requestedSort
 	}
 	pinEnabled := utils.NormalizeCommentSwitch(setting(utils.CommentPinEnabledKey)) == "true"
+	commentsClosed := h.postIsClosed(c, slug, nowMillis())
 
 	// 读取博主标识设置
 	admins := utils.ResolveAdminEmailsFromMap(settings)
@@ -704,6 +716,7 @@ func (h *CommentHandler) GetComments(c *gin.Context) {
 			"comment_sort_order":      sortDefault,
 			"comment_sort_switchable": settingBoolString(sortSwitchable),
 			"comment_sort_options":    sortOptions,
+			"comments_closed":         commentsClosed,
 		},
 	})
 }

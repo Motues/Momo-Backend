@@ -174,6 +174,18 @@ func InitSchema(db *sqlx.DB) error {
 		return err
 	}
 
+
+	// ClosedPost table：手动关闭评论的文章（自动关闭按首条评论时间实时推导，不落库）。
+	// 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库由 0013 迁移补表。
+	closedPostSchema := `
+	CREATE TABLE IF NOT EXISTS ClosedPost (
+		post_slug TEXT NOT NULL PRIMARY KEY,
+		created_at TEXT NOT NULL
+	);`
+	if _, err := db.Exec(closedPostSchema); err != nil {
+		return err
+	}
+
 	// DormantNotice table：休眠链接提醒的状态机（见任务规范第 4 节）。
 	// 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库由 0007 迁移补表。
 	dormantNoticeSchema := `
@@ -1426,6 +1438,65 @@ func (r *commentRepo) ListMailLogs(ctx context.Context, q model.MailLogQuery) (*
 		logs = []model.MailLog{}
 	}
 	return &model.MailLogList{List: logs, Total: total}, nil
+}
+
+
+// IsPostManuallyClosed 检查文章是否在手动关闭列表中。
+func (r *commentRepo) IsPostManuallyClosed(ctx context.Context, slug string) (bool, error) {
+	var count int64
+	if err := r.db.GetContext(ctx, &count, "SELECT COUNT(*) FROM ClosedPost WHERE post_slug = ?", slug); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// FirstCommentAtBySlug 返回该文章首条评论（任何状态）的 pub_date（毫秒）；无评论时 found=false。
+func (r *commentRepo) FirstCommentAtBySlug(ctx context.Context, slug string) (int64, bool, error) {
+	var row struct {
+		First *int64 `db:"first"`
+	}
+	if err := r.db.GetContext(ctx, &row, "SELECT MIN(pub_date) AS first FROM Comment WHERE post_slug = ?", slug); err != nil {
+		return 0, false, err
+	}
+	if row.First == nil {
+		return 0, false, nil
+	}
+	return *row.First, true, nil
+}
+
+// ListClosedPosts 列出手动关闭的文章，按 created_at DESC, post_slug ASC 排序。
+func (r *commentRepo) ListClosedPosts(ctx context.Context) ([]*model.ClosedPost, error) {
+	var rows []*model.ClosedPost
+	if err := r.db.SelectContext(ctx, &rows,
+		`SELECT COALESCE(post_slug, '') AS post_slug, COALESCE(created_at, '') AS created_at
+		 FROM ClosedPost ORDER BY created_at DESC, post_slug ASC`); err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []*model.ClosedPost{}
+	}
+	return rows, nil
+}
+
+// ClosePost 幂等关闭文章评论；已存在时返回 changed=false。
+func (r *commentRepo) ClosePost(ctx context.Context, slug, createdAt string) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`INSERT OR IGNORE INTO ClosedPost (post_slug, created_at) VALUES (?, ?)`, slug, createdAt)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
+}
+
+// ReopenPost 恢复文章评论；未关闭时返回 changed=false。
+func (r *commentRepo) ReopenPost(ctx context.Context, slug string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `DELETE FROM ClosedPost WHERE post_slug = ?`, slug)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
 }
 
 // ---------------------------------------------------------------------------

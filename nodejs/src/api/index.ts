@@ -25,6 +25,7 @@ import getUserComments from "./admin/getUserComments";
 import { addUserToBlacklist, removeUserFromBlacklist } from "./admin/userBlacklist";
 import { addLinkTrust, removeLinkTrust } from "./admin/linkTrust";
 import { getSettings, updateSettings, testEmail } from "./admin/settings";
+import { listClosedPostList, closePostHandler, reopenPostHandler } from "./admin/closedPosts";
 import changePassword from "./admin/password";
 import logout from "./admin/logout";
 import { importComments, importSettings } from "./admin/dataImport";
@@ -36,4 +37,4 @@ import health from "./health";
 import { getSecuritySessions, revokeAllSessions } from "./admin/adminSecurity";
 
 export { getCommentBySlug, getCommentCount, unsubscribeReply, postComment, verifyEmail, verifyChallenge, verifySolution, linkSyncConfirm, linkDormantNoticePage, linkDormantNoticeConfirm, linkDormantNoticeUpdate, likeComment, unlikeComment };
-export { getAllComments, changeCommentStatus, updateComment, migrateComments, postReply, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, getSecuritySessions, revokeAllSessions, health };
+export { getAllComments, changeCommentStatus, updateComment, migrateComments, postReply, login, getStatsOverview, getUserList, getUserComments, getSettings, updateSettings, changePassword, logout, testEmail, importComments, importSettings, exportSettings, exportComments, addUserToBlacklist, removeUserFromBlacklist, addLinkTrust, removeLinkTrust, verifyOverview, verifyRecords, mailList, listClosedPostList, closePostHandler, reopenPostHandler, getSecuritySessions, revokeAllSessions, health };

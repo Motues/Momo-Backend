@@ -106,6 +106,12 @@ type CommentRepository interface {
 	//
 	// 写入路径在 utils（最底层发送函数 SendRaw 里记一次），这里只提供管理端列表查询。
 	ListMailLogs(ctx context.Context, q model.MailLogQuery) (*model.MailLogList, error)
+	// 按文章关闭 / 自动关闭评论（ClosedPost）
+	IsPostManuallyClosed(ctx context.Context, slug string) (bool, error)
+	FirstCommentAtBySlug(ctx context.Context, slug string) (int64, bool, error)
+	ListClosedPosts(ctx context.Context) ([]*model.ClosedPost, error)
+	ClosePost(ctx context.Context, slug, createdAt string) (bool, error)
+	ReopenPost(ctx context.Context, slug string) (bool, error)
 
 	// 休眠链接提醒的状态机（DormantNotice，见任务规范第 4、8 节）
 	//

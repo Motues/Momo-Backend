@@ -104,6 +104,8 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
 	comment_pin_enabled: 'false',
 	comment_featured_enabled: 'false',
 	blogger_like_enabled: 'false',
+	// 评论自动关闭天数（0 = 关闭；按文章首条评论时间起算）
+	comment_close_after_days: '0',
 	admin_token_ttl_minutes: '60',
 	// 可配置限流与登录保护策略（见 utils/security/rateLimitConfig.ts）
 	comment_cooldown_seconds: '60',

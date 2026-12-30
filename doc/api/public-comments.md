@@ -22,6 +22,8 @@
 
 **来源域名绑定**：`comment_verify_domain_enabled` 默认关闭；开启后先做更严校验：`allow_origin` 为空或含 `*` 也不放行（fail-closed），且票据须与本次请求同域；不命中返回 `403`（`reason: "DOMAIN_NOT_ALLOWED"`，`message` 同上）。详见 [public-verify.md](./public-verify.md)「六、来源域名绑定」。
 
+**评论关闭**：文章被手动关闭（命中 `ClosedPost`）或开启自动关闭（`comment_close_after_days > 0` 且该文章已有至少一条任意状态的评论，`MIN(pub_date) + N × 86400000 ≤ 当前时间`）时，公开提交在来源校验之后、限流 / 黑名单 / 人机验证 / 发信之前返回 `403`（`reason: "COMMENTS_CLOSED"`，`message: "Comments are closed for this post"`）。没有评论的文章不会自动关闭；管理员回复 `POST /admin/comments/reply` 不受影响；手动关闭 / 恢复接口见 [admin-comments.md](./admin-comments.md)。
+
 **人机验证**：`comment_verify_enabled = "true"` 时须有有效 `verify_ticket`，否则 `403` `Human verification failed or expired`（`reason: "VERIFY_REQUIRED"`）；管理员密钥验证通过的博主豁免。
 
 **限流**：同 IP 60 秒内只能提交一条，超出 `429 Time limit exceeded`；`email` 为管理员邮箱时不受此限制。
@@ -30,7 +32,7 @@
 
 **邮箱验证**：`email_verify_enabled = "true"` 且 SMTP 已配置时：须先填 `verify_base_url`，否则 `PUT /admin/settings` 返回 `400 邮箱验证开启时必须填写 API 地址`；未验证邮箱的评论置 `"pending"` 并自动发验证邮件；验证通过后该邮箱待审核评论自动变 `"approved"`，后续按 `comment_auto_approve` 发布；响应 `message` 变为 `Comment submitted! Verification email sent. Please check your inbox.`。
 
-**响应**：成功 `200`，`message: "Comment submitted successfully"`；失败 `400 Invalid request body` 及上述校验文案、`403`（`Your IP has been blocked`、`Your email has been blocked`、`Invalid admin key`、来源校验、`VERIFY_REQUIRED`）、`429 Time limit exceeded`。
+**响应**：成功 `200`，`message: "Comment submitted successfully"`；失败 `400 Invalid request body` 及上述校验文案、`403`（`Your IP has been blocked`、`Your email has been blocked`、`Invalid admin key`、来源校验、`COMMENTS_CLOSED`、`VERIFY_REQUIRED`）、`429 Time limit exceeded`。
 
 ## 获取评论（GET `/api/comments`）
 
@@ -42,7 +44,9 @@
 
 **限流与隐私**：同 IP 每分钟最多 120 次，超出 `429`；客户端 IP 判定见各后端 README 的 `TRUST_PROXY` 说明。响应不含邮箱；`admin_email_hash` / `admin_email_hashes` 仅在 `admin_comment_key_enabled = "true"` 时下发，否则为空字符串 / 空数组。
 
-**响应**：`code: 200`、`message: "Comments fetched successfully"`，`data` 含 `comments`、`pagination { page, limit, totalPage }` 及 `blogger_badge_enabled`、`blogger_badge_text`、`placeholder_name`、`placeholder_email`、`placeholder_content`、`placeholder_url`、`admin_comment_key_configured`、`verify_enabled`、`verify_honeypot`、`verify_version`（`"2"`）、`emoji_enabled`、`emoji_cdn_url`、`emoji_cdn_urls`、`admin_email_hash` / `admin_email_hashes`、`comment_likes_enabled`（默认 `"false"`，仅 `"true"` 开启，fail-closed）、`comment_sort_order`（生效默认排序）、`comment_sort_switchable`（默认 `"true"`，仅 `"false"` 关闭）、`comment_sort_options`（数组，默认 `["newest","oldest"]`，按显示顺序，点赞关闭不含 `hottest`）；后四者始终存在，前三个为字符串。
+**响应**：`code: 200`、`message: "Comments fetched successfully"`，`data` 含 `comments`、`pagination { page, limit, totalPage }` 及 `blogger_badge_enabled`、`blogger_badge_text`、`placeholder_name`、`placeholder_email`、`placeholder_content`、`placeholder_url`、`admin_comment_key_configured`、`verify_enabled`、`verify_honeypot`、`verify_version`（`"2"`）、`emoji_enabled`、`emoji_cdn_url`、`emoji_cdn_urls`、`admin_email_hash` / `admin_email_hashes`、`comment_likes_enabled`（默认 `"false"`，仅 `"true"` 开启，fail-closed）、`comment_sort_order`（生效默认排序）、`comment_sort_switchable`（默认 `"true"`，仅 `"false"` 关闭）、`comment_sort_options`（数组，默认 `["newest","oldest"]`，按显示顺序，点赞关闭不含 `hottest`）、`comments_closed`（布尔值，始终存在；手动关闭或自动关闭时为 `true`）；后五者始终存在，前三个为字符串。
+
+> 评论组件读取 `comments_closed`：为 `true` 时隐藏主评论表单与回复入口，并显示 `comments.closed` 文案（「评论已关闭」/「Comments are closed」）；已发布评论仍正常展示。关闭判定口径见上文「评论关闭」。
 
 **评论对象字段**（`nested=true` 含 `replies` 递归数组；`nested=false` 含 `parentId`）：
 

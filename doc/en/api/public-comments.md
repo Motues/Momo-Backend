@@ -22,6 +22,8 @@ A missing/empty required field returns `400 post_slug, author, email, and conten
 
 **Origin domain binding**: `comment_verify_domain_enabled` is off by default; when enabled, a stricter validation runs first: an empty `allow_origin` or one containing `*` does not allow the request through (fail-closed), and the ticket must be same-origin with the current request; a failed check returns `403` (`reason: "DOMAIN_NOT_ALLOWED"`, `message` as above). See [public-verify.md](./public-verify.md), "6. Origin domain binding".
 
+**Comments closed**: When a post is manually closed (present in `ClosedPost`) or automatic closing is enabled (`comment_close_after_days > 0` and the post has at least one comment in any status, with `MIN(pub_date) + N × 86400000 ≤ now`), public submissions return `403` (`reason: "COMMENTS_CLOSED"`, `message: "Comments are closed for this post"`) after origin validation and before rate limiting / blocklists / human verification / email sending. A post with no comments is never auto-closed; admin replies `POST /admin/comments/reply` are unaffected; manual close / reopen endpoints are in [admin-comments.md](./admin-comments.md).
+
 **Human verification**: When `comment_verify_enabled = "true"`, a valid `verify_ticket` is required; otherwise `403` `Human verification failed or expired` (`reason: "VERIFY_REQUIRED"`); bloggers verified with the admin key are exempt.
 
 **Rate limit**: The same IP may submit only one comment per 60 seconds; exceeding it returns `429 Time limit exceeded`; this limit does not apply when `email` is an admin email.
@@ -30,7 +32,7 @@ A missing/empty required field returns `400 post_slug, author, email, and conten
 
 **Email verification**: When `email_verify_enabled = "true"` and SMTP is configured: `verify_base_url` must be filled first, otherwise `PUT /admin/settings` returns `400 邮箱验证开启时必须填写 API 地址`; comments from an unverified email are set to `"pending"` and a verification email is sent automatically; after verification, all pending comments from that email become `"approved"` automatically, and subsequent comments are published according to `comment_auto_approve`; the response `message` becomes `Comment submitted! Verification email sent. Please check your inbox.`.
 
-**Response**: On success `200`, `message: "Comment submitted successfully"`; on failure `400 Invalid request body` and the validation messages above, `403` (`Your IP has been blocked`, `Your email has been blocked`, `Invalid admin key`, origin validation, `VERIFY_REQUIRED`), `429 Time limit exceeded`.
+**Response**: On success `200`, `message: "Comment submitted successfully"`; on failure `400 Invalid request body` and the validation messages above, `403` (`Your IP has been blocked`, `Your email has been blocked`, `Invalid admin key`, origin validation, `COMMENTS_CLOSED`, `VERIFY_REQUIRED`), `429 Time limit exceeded`.
 
 ## Get comments (GET `/api/comments`)
 
@@ -42,7 +44,9 @@ A missing/empty required field returns `400 post_slug, author, email, and conten
 
 **Rate limit and privacy**: At most 120 requests per minute per IP; exceeding returns `429`; for client IP detection see the `TRUST_PROXY` notes in each backend README. Responses contain no email; `admin_email_hash` / `admin_email_hashes` are emitted only when `admin_comment_key_enabled = "true"`, otherwise an empty string / empty array.
 
-**Response**: `code: 200`, `message: "Comments fetched successfully"`; `data` contains `comments`, `pagination { page, limit, totalPage }`, and `blogger_badge_enabled`, `blogger_badge_text`, `placeholder_name`, `placeholder_email`, `placeholder_content`, `placeholder_url`, `admin_comment_key_configured`, `verify_enabled`, `verify_honeypot`, `verify_version` (`"2"`), `emoji_enabled`, `emoji_cdn_url`, `emoji_cdn_urls`, `admin_email_hash` / `admin_email_hashes`, `comment_likes_enabled` (default `"false"`, enabled only by `"true"`, fail-closed), `comment_sort_order` (effective default sort), `comment_sort_switchable` (default `"true"`, disabled only by `"false"`), `comment_sort_options` (array, default `["newest","oldest"]`, in display order, excludes `hottest` when likes are disabled); the last four are always present, and the first three are strings.
+**Response**: `code: 200`, `message: "Comments fetched successfully"`; `data` contains `comments`, `pagination { page, limit, totalPage }`, and `blogger_badge_enabled`, `blogger_badge_text`, `placeholder_name`, `placeholder_email`, `placeholder_content`, `placeholder_url`, `admin_comment_key_configured`, `verify_enabled`, `verify_honeypot`, `verify_version` (`"2"`), `emoji_enabled`, `emoji_cdn_url`, `emoji_cdn_urls`, `admin_email_hash` / `admin_email_hashes`, `comment_likes_enabled` (default `"false"`, enabled only by `"true"`, fail-closed), `comment_sort_order` (effective default sort), `comment_sort_switchable` (default `"true"`, disabled only by `"false"`), `comment_sort_options` (array, default `["newest","oldest"]`, in display order, excludes `hottest` when likes are disabled), `comments_closed` (boolean, always present; `true` when manually or automatically closed); the last five are always present, and the first three are strings.
+
+> The comment widget reads `comments_closed`: when `true`, it hides the main comment form and reply entry and shows the `comments.closed` text ("评论已关闭" / "Comments are closed"); existing comments remain visible. See "Comments closed" above for the closing rules.
 
 **Comment object fields** (`nested=true` includes the recursive `replies` array; `nested=false` includes `parentId`):
 

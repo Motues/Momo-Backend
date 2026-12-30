@@ -162,6 +162,13 @@ const SCHEMA_DDL = `
     "reason" TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX IF NOT EXISTS idx_alh_created ON "AdminLoginHistory"("created_at");
+
+  -- 手动关闭评论的文章列表（管理端「按文章关闭评论」）
+  -- 自动关闭（comment_close_after_days）按文章首条评论时间实时推导，不落库
+  CREATE TABLE IF NOT EXISTS "ClosedPost" (
+    "post_slug" TEXT NOT NULL PRIMARY KEY,
+    "created_at" TEXT NOT NULL
+  );
 `;
 
 /**
@@ -326,6 +333,16 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
       CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
       CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
+    `,
+  },
+  {
+    id: "0013_closed_post",
+    description: "新增 ClosedPost 表（手动关闭评论的文章）",
+    sql: `
+      CREATE TABLE IF NOT EXISTS "ClosedPost" (
+        "post_slug" TEXT NOT NULL PRIMARY KEY,
+        "created_at" TEXT NOT NULL
+      );
     `,
   },
 ];

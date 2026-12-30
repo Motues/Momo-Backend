@@ -77,6 +77,13 @@ type MailLog struct {
 	CreatedAt string `db:"created_at" json:"createdAt"`
 }
 
+
+// ClosedPost 手动关闭评论的文章（自动关闭按首条评论时间实时推导，不落库）。
+type ClosedPost struct {
+	PostSlug  string `db:"post_slug" json:"postSlug"`
+	CreatedAt string `db:"created_at" json:"createdAt"`
+}
+
 // DormantNotice 休眠链接提醒的**状态机**记录（一个 (email, url) 一行）。
 //
 // 同一条链接在同一「休眠周期」（该邮箱最后评论时间未变）只提醒一次；记录过期或他后来又

@@ -328,6 +328,49 @@
               <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.blogger_like_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
             </label>
           </div>
+          <div class="pt-4 border-t border-gray-100">
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.lifecycle.closeAfterDays') }}</label>
+            <input v-model.number="form.comment_close_after_days" type="number" min="0" max="3650" step="1"
+              data-test="comment-close-after-days"
+              class="w-full max-w-xs px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+            <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.closeAfterDaysHint') }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 按文章关闭评论 -->
+      <section id="setting-closed-posts" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-lock text-blue-500"></i> {{ t('settings.catalog.closedPosts.title') }}
+        </h2>
+        <p class="text-sm text-gray-500 mb-4">{{ t('settings.basic.closedPosts.hint') }}</p>
+        <div class="flex flex-wrap gap-2">
+          <input v-model="newClosedPostSlug" type="text" @keydown.enter.prevent="addClosedPost"
+            :placeholder="t('settings.basic.closedPosts.placeholder')"
+            :aria-label="t('settings.basic.closedPosts.placeholder')"
+            data-test="closed-post-input"
+            class="flex-1 min-w-0 md:max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+          <button type="button" @click="addClosedPost" :disabled="!newClosedPostSlug.trim() || closedPostSubmitting"
+            data-test="closed-post-add"
+            class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
+            {{ t('settings.basic.closedPosts.add') }}
+          </button>
+        </div>
+        <p v-if="closedPostError" role="alert" class="mt-1 text-xs text-red-500" data-test="closed-post-error">{{ closedPostError }}</p>
+        <div class="mt-3 flex flex-wrap gap-2" data-test="closed-post-list">
+          <span v-for="post in closedPosts" :key="post.postSlug"
+            class="inline-flex items-center gap-1 max-w-full px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm break-all">
+            {{ post.postSlug }}
+            <button type="button" @click="removeClosedPost(post.postSlug)"
+              :aria-label="t('settings.basic.closedPosts.removeAria', { slug: post.postSlug })"
+              :title="t('settings.common.remove')" data-test="closed-post-remove"
+              class="hover:text-red-500 transition-colors leading-none">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </span>
+          <span v-if="closedPosts.length === 0" class="text-xs text-gray-400 leading-[28px]" data-test="closed-post-empty">
+            {{ t('settings.basic.closedPosts.empty') }}
+          </span>
         </div>
       </section>
 
@@ -483,6 +526,8 @@ const form = reactive({
   comment_pin_enabled: 'false',
   comment_featured_enabled: 'false',
   blogger_like_enabled: 'false',
+  // 评论自动关闭天数（0 = 关闭；按文章首条评论时间起算）
+  comment_close_after_days: '0',
 })
 
 /** 前台可选排序方式（顺序固定；最热门依赖点赞开启） */
@@ -533,6 +578,59 @@ const adminEmails = ref([])
 const notifyEmail = ref('')
 const newEmail = ref('')
 const emailInputError = ref('')
+
+// 手动关闭评论的文章列表（与设置分开保存：增删即时生效）
+const closedPosts = ref([])
+const newClosedPostSlug = ref('')
+const closedPostError = ref('')
+const closedPostSubmitting = ref(false)
+
+const loadClosedPosts = async () => {
+  try {
+    const res = await request.get('/admin/posts/closed')
+    if (res?.code === 200 && Array.isArray(res.data?.list)) {
+      closedPosts.value = res.data.list
+    }
+  } catch (e) {
+    console.error('Failed to load closed posts:', e)
+  }
+}
+
+const addClosedPost = async () => {
+  const slug = newClosedPostSlug.value.trim()
+  if (!slug) return
+  closedPostError.value = ''
+  if (Array.from(slug).length > 200) {
+    closedPostError.value = t('settings.basic.closedPosts.tooLong')
+    return
+  }
+  closedPostSubmitting.value = true
+  try {
+    const res = await request.post('/admin/posts/close', { post_slug: slug })
+    if (res?.code === 200) {
+      newClosedPostSlug.value = ''
+      toast.success(t('settings.basic.closedPosts.added'))
+      await loadClosedPosts()
+    }
+  } catch (e) {
+    closedPostError.value = e?.response?.data?.message || t('settings.basic.closedPosts.addFailed')
+  } finally {
+    closedPostSubmitting.value = false
+  }
+}
+
+const removeClosedPost = async (slug) => {
+  closedPostError.value = ''
+  try {
+    const res = await request.delete('/admin/posts/close', { params: { post_slug: slug } })
+    if (res?.code === 200) {
+      toast.success(t('settings.basic.closedPosts.removed'))
+      await loadClosedPosts()
+    }
+  } catch (e) {
+    closedPostError.value = e?.response?.data?.message || t('settings.basic.closedPosts.removeFailed')
+  }
+}
 
 // 管理员评论密钥：配置仍存在后端 security 组（GET type=security 读取），
 // 属于敏感键 —— 读取接口始终返回空串，因此输入框保持为空并提示「留空表示不修改」
@@ -662,6 +760,7 @@ const loadSettings = async () => {
       if (form.comment_pin_enabled !== 'true') form.comment_pin_enabled = 'false'
       if (form.comment_featured_enabled !== 'true') form.comment_featured_enabled = 'false'
       if (form.blogger_like_enabled !== 'true') form.blogger_like_enabled = 'false'
+      form.comment_close_after_days = normalizeNumber(form.comment_close_after_days, 0, 3650)
       let sortOptionList = parseSortOptions(form.comment_sort_options)
       if (form.comment_likes_enabled !== 'true') {
         const withoutHottest = sortOptionList.filter((option) => option !== 'hottest')
@@ -708,6 +807,7 @@ const loadSettings = async () => {
   }
   initialSnapshot = takeSnapshot()
   isDirty.value = false
+  await loadClosedPosts()
 }
 
 onMounted(() => {
@@ -765,6 +865,7 @@ const saveSettings = async () => {
       comment_pin_enabled: form.comment_pin_enabled === 'true' ? 'true' : 'false',
       comment_featured_enabled: form.comment_featured_enabled === 'true' ? 'true' : 'false',
       blogger_like_enabled: form.blogger_like_enabled === 'true' ? 'true' : 'false',
+      comment_close_after_days: normalizeNumber(form.comment_close_after_days, 0, 3650),
       // 阈值归一化：后端也会校验，这里先夹取并转成字符串
       comment_spam_max_links: normalizeNumber(form.comment_spam_max_links, 0, 50),
       comment_spam_min_length: normalizeNumber(form.comment_spam_min_length, 0, 2000),
@@ -791,6 +892,7 @@ const saveSettings = async () => {
     form.comment_spam_min_length = payload.comment_spam_min_length
     form.comment_spam_duplicate_window = payload.comment_spam_duplicate_window
     form.verify_base_url = baseUrl
+    form.comment_close_after_days = payload.comment_close_after_days
     const res = await request.put('/admin/settings', payload)
     if (res.code === 200) {
       saved.value = true

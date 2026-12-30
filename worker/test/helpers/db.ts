@@ -23,6 +23,7 @@ export const testEnv = env as unknown as TestBindings;
 /** schemas/comment.sql 中定义的表 */
 export const EXPECTED_TABLES = [
 	'AdminLoginHistory',
+	'ClosedPost',
 	'Comment',
 	'CommentLike',
 	'DormantNotice',

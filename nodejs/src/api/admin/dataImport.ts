@@ -48,6 +48,11 @@ import {
 import { parseMarkdown } from "../../utils/core/markdown";
 import { resolveMailLogRetentionDays, validateMailLogRetentionDays } from "../../utils/mail/mailLog";
 import {
+  COMMENT_CLOSE_AFTER_DAYS_KEY,
+  resolveCommentCloseAfterDays,
+  validateCommentCloseAfterDays,
+} from "../../utils/comment/commentClose";
+import {
   NOTIFICATION_SETTINGS,
   normalizeNotificationSetting,
   validateNotificationSettings,
@@ -477,6 +482,7 @@ export async function importSettings(c: Context): Promise<Response> {
     COMMENT_PIN_ENABLED_KEY,
     COMMENT_FEATURED_ENABLED_KEY,
     BLOGGER_LIKE_ENABLED_KEY,
+    COMMENT_CLOSE_AFTER_DAYS_KEY,
     ...RATE_LIMIT_SETTINGS,
     ...NOTIFICATION_SETTINGS,
   ]);
@@ -642,6 +648,14 @@ export async function importSettings(c: Context): Promise<Response> {
       return c.json({ code: 400, message: retentionError }, 400);
     }
   }
+  if (COMMENT_CLOSE_AFTER_DAYS_KEY in (body as Record<string, unknown>)) {
+    const closeError = validateCommentCloseAfterDays(
+      (body as Record<string, unknown>)[COMMENT_CLOSE_AFTER_DAYS_KEY]
+    );
+    if (closeError) {
+      return c.json({ code: 400, message: closeError }, 400);
+    }
+  }
 
   // 导入后的「管理员列表」用于校验通知邮箱：导入文件里带了 admin_emails 就用它，
   // 否则用库里当前的列表（与 PUT /admin/settings 同一口径）
@@ -717,6 +731,11 @@ export async function importSettings(c: Context): Promise<Response> {
     // 邮件日志保留天数：存规范化后的十进制（0 = 永久保留）
     if (key === "mail_log_retention_days") {
       await setSetting(key, String(resolveMailLogRetentionDays(value)));
+      updated.push(key);
+      continue;
+    }
+    if (key === COMMENT_CLOSE_AFTER_DAYS_KEY) {
+      await setSetting(key, String(resolveCommentCloseAfterDays(value)));
       updated.push(key);
       continue;
     }

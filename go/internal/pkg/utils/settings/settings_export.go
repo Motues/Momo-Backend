@@ -98,6 +98,7 @@ var settingsExportDefaults = map[string]string{
 	"comment_pin_enabled":      "false",
 	"comment_featured_enabled": "false",
 	"blogger_like_enabled":     "false",
+	"comment_close_after_days": "0",
 	// 管理员登录 token 有效期（分钟）
 	"admin_token_ttl_minutes": "60",
 	// 可配置限流与登录保护策略（见 security/rate_limit_config.go）

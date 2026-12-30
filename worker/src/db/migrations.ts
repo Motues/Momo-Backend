@@ -231,6 +231,16 @@ const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON VerifyRecord(ip_address, created_at)`,
     ],
   },
+  {
+    id: '0014_closed_post',
+    description: '新增 ClosedPost 表：手动关闭评论的文章',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS ClosedPost (
+         post_slug TEXT NOT NULL PRIMARY KEY,
+         created_at TEXT NOT NULL
+       )`,
+    ],
+  },
 ];
 
 const SCHEMA_MIGRATION_DDL = `

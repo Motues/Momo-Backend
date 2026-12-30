@@ -89,6 +89,7 @@ const translation: Translation = {
         sortNewest: "Newest",
         sortOldest: "Oldest",
         sortHottest: "Hottest",
+        closed: "Comments are closed",
     },
 }
 

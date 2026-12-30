@@ -33,6 +33,9 @@ import {
   changePassword,
   logout,
   testEmail,
+  listClosedPostList,
+  closePostHandler,
+  reopenPostHandler,
   importComments,
   importSettings,
   exportSettings,
@@ -90,6 +93,9 @@ router.put("/admin/comments/status", changeCommentStatus);
 router.put("/admin/comments/edit", updateComment);
 router.put("/admin/comments/post-slug", migrateComments);
 router.post("/admin/comments/reply", postReply);
+router.get("/admin/posts/closed", listClosedPostList);
+router.post("/admin/posts/close", closePostHandler);
+router.delete("/admin/posts/close", reopenPostHandler);
 router.post("/admin/login", login);
 
 // Admin stats

@@ -52,6 +52,7 @@ var canonicalSettingKeys = []string{
 	"comment_pin_enabled",
 	"comment_featured_enabled",
 	"blogger_like_enabled",
+	"comment_close_after_days",
 	"comment_sort_options",
 	"comment_sort_order",
 	"comment_sort_switchable",

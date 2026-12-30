@@ -23,6 +23,7 @@ import { isVerifyEnabled, checkVerifyDomain, verifyTicket } from "../../utils/ve
 import { parseMarkdown } from "../../utils/core/markdown";
 import { getClientIP } from "../../utils/security/ip";
 import LogService from "../../utils/core/log";
+import { isPostClosed } from "../../orm/closedPostService";
 
 // 字段长度上限（与前端组件约束对齐）
 const MAX_CONTENT = 2000;
@@ -127,6 +128,18 @@ export default async (c: Context): Promise<Response> => {
           code: 403,
           message: "Request source is not allowed. Add this site to the allow-origin list in the dashboard.",
           reason: "ORIGIN_NOT_ALLOWED",
+        },
+        403
+      );
+    }
+
+    // 文章关闭评论（手动关闭列表 或 首条评论 N 天后自动关闭）：在来源校验之后、限流/黑名单/验证/发信之前拒绝
+    if (await isPostClosed(data.post_slug)) {
+      return c.json(
+        {
+          code: 403,
+          message: "Comments are closed for this post",
+          reason: "COMMENTS_CLOSED",
         },
         403
       );

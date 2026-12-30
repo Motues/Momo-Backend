@@ -19,6 +19,7 @@
     "comment_pin_enabled": "false",
     "comment_featured_enabled": "false",
     "blogger_like_enabled": "false",
+    "comment_close_after_days": "0",
     "comment_cooldown_seconds": "60",
     "comment_list_rate_limit": "120",
     "comment_list_rate_window_seconds": "60",

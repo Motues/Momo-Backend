@@ -53,6 +53,7 @@
   export let verifyReady: boolean = true;
   // 点赞总开关（由 Comments 从 meta 解析后递归传下来）：false 时不渲染点赞按钮
   export let likesEnabled: boolean = false;
+  export let commentsClosed: boolean = false;
   // 提示方式：native（默认）/ toast / 自定义函数，由 Comments 逐层传下来
   export let notifyOption: NotifyOption = 'native';
   // 按压反馈开关：由 Comments 逐层传下来，默认开启
@@ -638,6 +639,7 @@
     </div>
 
     <div class="mt-1 flex items-center gap-4 text-sm text-[var(--text-color-70)]">
+      {#if !commentsClosed}
       <button type="button" bind:this={replyButtonEl}
         aria-expanded={replyingToId === c.id}
         aria-controls={replyingToId === c.id ? `reply-form-${c.id}` : undefined}
@@ -649,6 +651,7 @@
       }} class="comment-action-link hover:text-[var(--link-color)]">
         {t('comments.reply')}
       </button>
+      {/if}
       <!-- 点赞：仅 comment_likes_enabled 开启时渲染（心形 + likeCount > 0 时显示计数） -->
       {#if likesEnabled}
         <button type="button" data-test="like-button"
@@ -677,7 +680,7 @@
     </div>
 
     <!-- 回复表单 -->
-    {#if replyingToId === c.id}
+    {#if !commentsClosed && replyingToId === c.id}
       <div transition:slide={{ duration: 300 }} id="reply-form-{c.id}" data-test="reply-form" role="group"
         class="mt-4 pl-4 border-l-2 border-gray-200">
         <!-- novalidate：接管浏览器原生校验气泡，改用回复输入区下方的一条表单级内联错误 -->
@@ -805,6 +808,7 @@
               {emojiEnabled}
               {verifyReady}
               {likesEnabled}
+              {commentsClosed}
               {notifyOption}
               {press}
               {hooks}
@@ -853,6 +857,7 @@
               {emojiEnabled}
               {verifyReady}
               {likesEnabled}
+              {commentsClosed}
               {notifyOption}
               {press}
               {hooks}

@@ -1994,3 +1994,30 @@ describe('Comments —— 已移除回复邮件通知勾选', () => {
 		expect(container.querySelector('#reply-notify-reply-5')).toBeNull();
 	});
 });
+
+describe('Comments —— 评论关闭', () => {
+	it('meta comments_closed=true 时隐藏主表单并提示评论已关闭', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment({ id: 5 })], { comments_closed: true })));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('[data-test="comments-closed"]')).toBeTruthy());
+		expect(container.querySelector('[data-test="comments-closed"]').textContent).toContain('评论已关闭');
+		expect(container.querySelector('form')).toBeNull();
+		expect(container.querySelector('#author')).toBeNull();
+	});
+
+	it('meta comments_closed=true 时隐藏回复按钮；英文文案可用', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment({ id: 5 })], { comments_closed: true })));
+		const { container } = renderComments({ language: 'en' });
+		await waitFor(() => expect(container.querySelector('[data-test="comments-closed"]')).toBeTruthy());
+		expect(container.querySelector('[data-test="comments-closed"]').textContent).toContain('Comments are closed');
+		expect(container.querySelector('[data-test="reply-toggle"]')).toBeNull();
+		expect([...container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Reply')).toBe(false);
+	});
+
+	it('meta 未提供 comments_closed 时保持评论表单可见', async () => {
+		fetchMock(async () => jsonResponse(listBody([makeComment({ id: 5 })])));
+		const { container } = renderComments();
+		await waitFor(() => expect(container.querySelector('form')).toBeTruthy());
+		expect(container.querySelector('[data-test="comments-closed"]')).toBeNull();
+	});
+});

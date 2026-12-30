@@ -70,7 +70,14 @@ export const SETTINGS_CATALOG = [
 		route: '/settings/basic',
 		get title() { return t('settings.catalog.lifecycle.title') },
 		get keywords() { return t('settings.catalog.lifecycle.keywords').split('|'); },
-		keys: ['comment_pin_enabled', 'comment_featured_enabled', 'blogger_like_enabled'],
+		keys: ['comment_pin_enabled', 'comment_featured_enabled', 'blogger_like_enabled', 'comment_close_after_days'],
+	},
+	{
+		id: 'setting-closed-posts',
+		route: '/settings/basic',
+		get title() { return t('settings.catalog.closedPosts.title') },
+		get keywords() { return t('settings.catalog.closedPosts.keywords').split('|'); },
+		keys: [],
 	},
 	{
 		id: 'setting-admin-key',

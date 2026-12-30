@@ -65,6 +65,8 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   comment_pin_enabled: "false",
   comment_featured_enabled: "false",
   blogger_like_enabled: "false",
+  // 评论自动关闭天数（0 = 关闭；按文章首条评论时间起算）
+  comment_close_after_days: "0",
   comment_spam_keywords: "[]",
   comment_spam_max_links: "0",
   comment_spam_min_length: "0",

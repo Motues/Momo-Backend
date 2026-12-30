@@ -221,6 +221,9 @@ const (
 	DefaultAvatarURL              = comment.DefaultAvatarURL
 	DefaultLinkDormantDays        = comment.DefaultLinkDormantDays
 	LinkDormantDaysKey            = comment.LinkDormantDaysKey
+	CommentCloseAfterDaysKey      = comment.CommentCloseAfterDaysKey
+	DefaultCommentCloseAfterDays  = comment.DefaultCommentCloseAfterDays
+	MaxCommentCloseAfterDays      = comment.MaxCommentCloseAfterDays
 	LinkDormantNoticeEnabledKey   = comment.LinkDormantNoticeEnabledKey
 	LinkSecurityEnabledKey        = comment.LinkSecurityEnabledKey
 	LinkSyncEnabledKey            = comment.LinkSyncEnabledKey
@@ -286,6 +289,7 @@ var (
 	ResolveCommentSortSwitchable     = comment.ResolveCommentSortSwitchable
 	ResolveEffectiveCommentSortOrder = comment.ResolveEffectiveCommentSortOrder
 	ResolveLinkDormantDays           = comment.ResolveLinkDormantDays
+	ResolveCommentCloseAfterDays     = comment.ResolveCommentCloseAfterDays
 	ResolveLinkSecurityEnabled       = comment.ResolveLinkSecurityEnabled
 	ShouldSendDormantNotice          = comment.ShouldSendDormantNotice
 	TrustedLinkKey                   = comment.TrustedLinkKey
@@ -298,6 +302,8 @@ var (
 	ValidateCommentSortOrder         = comment.ValidateCommentSortOrder
 	ValidateCommentSwitch            = comment.ValidateCommentSwitch
 	ValidateLinkDormantDays          = comment.ValidateLinkDormantDays
+	ValidateCommentCloseAfterDays    = comment.ValidateCommentCloseAfterDays
+	IsPostClosed                     = comment.IsPostClosed
 	ValidateLinkSwitch               = comment.ValidateLinkSwitch
 	ValidateSpamSetting              = comment.ValidateSpamSetting
 	IsReplyNotifyOptedOut            = comment.IsReplyNotifyOptedOut

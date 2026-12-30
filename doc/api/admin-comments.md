@@ -42,6 +42,8 @@
 **成功**：`200 Reply posted`，`data: { "id": 124 }`。
 **失败**：`400` `post_slug and content are required` / `Field length limit exceeded` / `Invalid parent_id` / `Parent comment not found` / `Admin email is not configured`。
 
+> 文章是否关闭评论（手动关闭或自动关闭）不影响管理员回复；关闭只拦截公开提交 `POST /api/comments`。
+
 ## 获取所有评论 (GET `/admin/comments/list`)
 
 **查询参数**：`page`（默认 1）；`status`（`approved`/`pending`/`deleted`，为空不筛选）；`postSlug`（精确匹配，`trim` 为空不筛选）；`keyword`（匹配作者/邮箱/正文，ASCII 不区分大小写）；`from`/`to`（Unix 毫秒，按 `pub_date`，非法/缺失忽略）；`sort`（`newest`/`oldest`，默认 `newest`，非法同默认）。
@@ -51,3 +53,23 @@
 > `avatar` 按来源配置生成，不受 `avatar_enabled` 影响（[avatar.md](../avatar.md)）。`likeCount` 无论点赞开关都下发（无赞 `0`；`blogger_liked = 1` 时 +1，[comment_features.md](../comment_features.md) 第 5 节）；`GET /admin/stats/users/comments` **不含**该字段。
 
 **失败**：`400 Invalid query parameters`。
+
+## 获取手动关闭评论的文章 (GET `/admin/posts/closed`)
+
+> 列出手动关闭评论的文章（`ClosedPost` 表）；自动关闭按 `comment_close_after_days` 实时推导、不落库，不在本列表里。规则见 [public-comments.md](./public-comments.md)。
+
+**成功**：`200 Closed posts fetched`，`data`：`list[]`（`postSlug`、`createdAt`）与 `total`；按 `created_at DESC, post_slug ASC` 排序。
+
+## 手动关闭文章评论 (POST `/admin/posts/close`)
+
+**请求体**：`{ "post_slug": "..." }`：`post_slug` 必填字符串，保存前去除两端空白，长度上限 200 个 Unicode 码点；非法 JSON 返回 `400 Invalid request body`，缺失 / 空串返回 `400 post_slug is required`，超长返回 `400 Field length limit exceeded`。
+
+**成功**：`200 Post closed`，`data: { postSlug, closed: true, changed }`；已关闭时幂等返回 `changed: false`。
+
+## 恢复文章评论 (DELETE `/admin/posts/close`)
+
+**查询参数**：`post_slug`（必填，校验同上；缺失 / 空串 `400 post_slug is required`，超长 `400 Field length limit exceeded`）。
+
+**成功**：有记录 `200 Post reopened`、`data: { postSlug, closed: false, changed: true }`；未关闭 `200 Post is not closed`、`data: { postSlug, closed: false, changed: false }`。
+
+> 三个接口均需 `Authorization: Bearer <token>`（失败 `401 Invalid token`）；面板「基本设置 → 按文章关闭评论」提供自动关闭天数与手动关闭文章管理。

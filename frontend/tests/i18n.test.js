@@ -96,6 +96,7 @@ const CONTRACT_KEYS = [
 	'sortNewest',
 	'sortOldest',
 	'sortHottest',
+	'closed',
 ];
 
 afterEach(() => {

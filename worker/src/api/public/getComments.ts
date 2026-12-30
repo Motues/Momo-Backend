@@ -44,6 +44,7 @@ import {
   hashVisitorIp,
 } from '../../utils/comment/commentLike'
 import { getPublicCommentsPage } from '../../utils/comment/publicCommentsPage'
+import { isPostClosed } from '../../utils/comment/commentClose'
 
 export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
     const post_slug = c.req.query('post_slug')
@@ -298,6 +299,7 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
     }
 
     // 两种模式共用的下发字段
+    const commentsClosed = await isPostClosed(c.env, post_slug)
     const sharedData = {
       blogger_badge_enabled: badgeEnabled,
       blogger_badge_text: badgeText,
@@ -320,6 +322,7 @@ export const getComments = async (c: Context<{ Bindings: Bindings }>) => {
       comment_sort_order: commentFeatures.sortOrder,
       comment_sort_switchable: commentFeatures.sortSwitchable ? 'true' : 'false',
       comment_sort_options: commentFeatures.sortOptions,
+      comments_closed: commentsClosed,
     }
 
     if (nested) {

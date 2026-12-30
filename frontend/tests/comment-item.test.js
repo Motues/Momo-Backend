@@ -29,6 +29,33 @@ afterEach(() => {
 	cleanup();
 });
 
+describe('CommentItem —— 评论关闭', () => {
+	it('commentsClosed=true 时不渲染回复按钮与回复表单', () => {
+		const { container } = renderItem({
+			c: makeComment({ id: 7 }),
+			commentsClosed: true,
+			replyingToId: 7,
+		});
+		expect(container.querySelector('[data-test="reply-form"]')).toBeNull();
+		expect([...container.querySelectorAll('button')].some((b) => b.textContent.trim() === '回复')).toBe(false);
+	});
+
+	it('commentsClosed=false 时仍渲染回复按钮并可展开回复表单', async () => {
+		const onReply = vi.fn();
+		const { container, component } = renderItem({ c: makeComment({ id: 7 }) }, { reply: onReply });
+		const reply = [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === '回复');
+		expect(reply).toBeTruthy();
+		await fireEvent.click(reply);
+		expect(onReply).toHaveBeenCalled();
+		expect(onReply.mock.calls[0][0].detail).toBe(7);
+	});
+
+	it('replyingToId 命中时渲染回复表单', () => {
+		const { container } = renderItem({ c: makeComment({ id: 7 }), replyingToId: 7 });
+		expect(container.querySelector('[data-test="reply-form"]')).toBeTruthy();
+	});
+});
+
 describe('CommentItem —— 基础渲染', () => {
 	it('渲染作者昵称', () => {
 		const { container } = renderItem({ c: makeComment({ author: '张三' }) });

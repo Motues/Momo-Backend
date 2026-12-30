@@ -60,6 +60,11 @@ import {
   validateCommentFeatureSettings,
 } from "../../utils/comment/commentFeatures";
 import {
+  COMMENT_CLOSE_AFTER_DAYS_KEY,
+  resolveCommentCloseAfterDays,
+  validateCommentCloseAfterDays,
+} from "../../utils/comment/commentClose";
+import {
   CAP_INSTANCE_URL_KEY,
   CAP_SECRET_KEY,
   CAP_SITE_KEY,
@@ -165,6 +170,7 @@ const ALLOWED_SETTINGS = [
   COMMENT_PIN_ENABLED_KEY,
   COMMENT_FEATURED_ENABLED_KEY,
   BLOGGER_LIKE_ENABLED_KEY,
+  COMMENT_CLOSE_AFTER_DAYS_KEY,
   // 可配置的限流与登录保护策略
   ...RATE_LIMIT_SETTINGS,
   // 邮件事件通知开关与 Webhook
@@ -173,7 +179,7 @@ const ALLOWED_SETTINGS = [
 
 // 按模块分组的设置键
 const SETTINGS_GROUPS: Record<string, string[]> = {
-  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_pin_enabled", "comment_featured_enabled", "blogger_like_enabled"],
+  basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_pin_enabled", "comment_featured_enabled", "blogger_like_enabled", COMMENT_CLOSE_AFTER_DAYS_KEY],
   email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template", ...NOTIFICATION_SETTINGS],
   security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_provider", "comment_verify_turnstile_site_key", "comment_verify_turnstile_secret_key", "comment_verify_hcaptcha_site_key", "comment_verify_hcaptcha_secret_key", "comment_verify_cap_instance_url", "comment_verify_cap_site_key", "comment_verify_cap_secret_key", "comment_verify_cap_widget_url", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy", ...RATE_LIMIT_SETTINGS],
   account: ["admin_name", "admin_token_ttl_minutes"],
@@ -342,6 +348,13 @@ export async function updateSettings(c: Context): Promise<Response> {
     const commentFeatureError = validateCommentFeatureSettings(body as Record<string, unknown>);
     if (commentFeatureError) {
       return c.json({ code: 400, message: commentFeatureError }, 400);
+    }
+  }
+  // 评论自动关闭天数：0–3650 的整数（0 = 关闭）
+  if (COMMENT_CLOSE_AFTER_DAYS_KEY in body) {
+    const closeError = validateCommentCloseAfterDays(body[COMMENT_CLOSE_AFTER_DAYS_KEY]);
+    if (closeError) {
+      return c.json({ code: 400, message: closeError }, 400);
     }
   }
 
@@ -513,6 +526,10 @@ export async function updateSettings(c: Context): Promise<Response> {
         continue;
       }
       // 评论区功能设置：开关与排序存 trim+lower；TTL 存 String(Number(...))（"060" → "60"）
+      if (key === COMMENT_CLOSE_AFTER_DAYS_KEY) {
+        await setSetting(key, String(resolveCommentCloseAfterDays(value)));
+        continue;
+      }
       {
         const normalized = normalizeRateLimitSetting(key, value);
         if (normalized !== null) {

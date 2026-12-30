@@ -196,3 +196,10 @@ CREATE TABLE IF NOT EXISTS AdminLoginHistory (
     reason TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_alh_created ON AdminLoginHistory(created_at);
+
+-- ClosedPost table：手动关闭评论的文章列表（自动关闭按首条评论时间实时推导，不落库）
+-- 新库靠本文件建表，已有 D1 由启动自迁移 0014_closed_post 补齐。
+CREATE TABLE IF NOT EXISTS ClosedPost (
+    post_slug TEXT NOT NULL PRIMARY KEY,
+    created_at TEXT NOT NULL
+);

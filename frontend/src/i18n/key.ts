@@ -87,5 +87,6 @@ export interface Translation {
         sortNewest: string;
         sortOldest: string;
         sortHottest: string;
+        closed: string;
     },
 }

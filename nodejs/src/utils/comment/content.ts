@@ -46,6 +46,7 @@ import { getPublicVerifyConfig } from "../verify/verify";
 import { notifyDormantLinks } from "../mail/dormantNotice";
 import LogService from "../core/log";
 import crypto from "crypto";
+import { isPostClosed } from "../../orm/closedPostService";
 
 /** 公开评论列表的可选参数（排序与访客身份） */
 export interface CommentListOptions {
@@ -202,6 +203,8 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
   const pinEnabled = resolveCommentLifecycleSwitch(setting(COMMENT_PIN_ENABLED_KEY)) === "true";
   const featuredEnabled = resolveCommentLifecycleSwitch(setting(COMMENT_FEATURED_ENABLED_KEY)) === "true";
   const bloggerLikeEnabled = resolveCommentLifecycleSwitch(setting(BLOGGER_LIKE_ENABLED_KEY)) === "true";
+  // 文章是否关闭评论（手动关闭列表 或 首条评论 N 天后自动关闭）
+  const commentsClosed = await isPostClosed(postSlug);
 
   // 链接安全审查：按邮箱实时推导「休眠链接」（不落库、不加定时任务，见 doc/link_security.md 第 2 节）
   const securityEnabled = resolveLinkSwitch(setting(LINK_SECURITY_ENABLED_KEY));
@@ -276,6 +279,7 @@ async (comments: Comment[] | null, page: number, limit: number, nested: boolean,
     comment_sort_order: defaultSortOrder,
     comment_sort_switchable: sortSwitchable,
     comment_sort_options: sortOptions,
+    comments_closed: commentsClosed,
   };
 
   if(comments === null) {

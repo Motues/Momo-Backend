@@ -29,6 +29,7 @@ import { verifyOverview } from './api/admin/verifyOverview'
 import { verifyRecords } from './api/admin/verifyRecords'
 import { userList } from './api/admin/userList'
 import { listMails } from './api/admin/mailList'
+import { listClosedPosts, closePost, reopenPost } from './api/admin/closedPosts'
 import { userComments } from './api/admin/userComments'
 import { addUserToBlacklist, removeUserFromBlacklist } from './api/admin/userBlacklist'
 import { trustLink, revokeLinkTrust } from './api/admin/linkTrust'
@@ -97,6 +98,9 @@ app.put('/admin/comments/status', updateStatus);
 app.put('/admin/comments/edit', updateComment);
 app.put('/admin/comments/post-slug', migrateComments);
 app.post('/admin/comments/reply', postReply);
+app.get('/admin/posts/closed', listClosedPosts);
+app.post('/admin/posts/close', closePost);
+app.delete('/admin/posts/close', reopenPost);
 app.get('/admin/stats/overview', statsOverview);
 // 认证记录（无感验证的签发/通过/失败统计与明细）
 app.get('/admin/verify/overview', verifyOverview);

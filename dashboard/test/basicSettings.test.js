@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 
 /* ---------- 依赖 mock ---------- */
-const requestMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const requestMock = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 const toastMock = vi.hoisted(() => ({
 	success: vi.fn(),
 	error: vi.fn(),
@@ -34,6 +34,7 @@ const DEFAULT_FORM = {
 	comment_pin_enabled: 'false',
 	comment_featured_enabled: 'false',
 	blogger_like_enabled: 'false',
+	comment_close_after_days: '0',
 	blogger_badge_enabled: 'false',
 	blogger_badge_text: '',
 	placeholder_name: '',
@@ -62,9 +63,13 @@ let errorSpy;
  */
 const mountSettings = async (
 	getResponse = { code: 200, data: {} },
-	securityResponse = { code: 200, data: {} }
+	securityResponse = { code: 200, data: {} },
+	closedResponse = { code: 200, data: { list: [], total: 0 } }
 ) => {
-	requestMock.get.mockImplementation((_url, config) => {
+	requestMock.get.mockImplementation((url, config) => {
+		if (url === '/admin/posts/closed') {
+			return typeof closedResponse === 'function' ? closedResponse() : Promise.resolve(closedResponse);
+		}
 		const response = config?.params?.type === 'security' ? securityResponse : getResponse;
 		return typeof response === 'function' ? response() : Promise.resolve(response);
 	});
@@ -89,6 +94,8 @@ beforeEach(() => {
 	Object.values(requestMock).forEach((fn) => fn.mockClear());
 	Object.values(toastMock).forEach((fn) => fn.mockClear());
 	requestMock.put.mockResolvedValue({ code: 200 });
+	requestMock.post.mockResolvedValue({ code: 200 });
+	requestMock.delete.mockResolvedValue({ code: 200 });
 	errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -109,7 +116,8 @@ describe('BasicSettings - 加载', () => {
 	it('挂载时额外以 type=security 拉取管理员评论密钥', async () => {
 		await mountSettings();
 		expect(requestMock.get).toHaveBeenCalledWith('/admin/settings', { params: { type: 'security' } });
-		expect(requestMock.get).toHaveBeenCalledTimes(2);
+		expect(requestMock.get).toHaveBeenCalledWith('/admin/posts/closed');
+		expect(requestMock.get).toHaveBeenCalledTimes(3);
 	});
 
 	it('加载成功后填充电表单模型', async () => {
@@ -393,7 +401,7 @@ describe('BasicSettings - 保存', () => {
 });
 
 describe('BasicSettings - 审核自动化规则', () => {
-	const numberInputs = () => wrapper.findAll('input[type="number"]');
+	const numberInputs = () => wrapper.findAll('#setting-review input[type="number"]');
 
 	it('开启自动通过时展示规则区，关闭后隐藏', async () => {
 		await mountSettings();
@@ -902,10 +910,10 @@ describe('BasicSettings - 布局交互', () => {
 
 	it('refresh 事件会重新拉取设置', async () => {
 		await mountSettings();
-		expect(requestMock.get).toHaveBeenCalledTimes(2);
+		expect(requestMock.get).toHaveBeenCalledTimes(3);
 		layout().vm.$emit('refresh');
 		await flushPromises();
-		expect(requestMock.get).toHaveBeenCalledTimes(4);
+		expect(requestMock.get).toHaveBeenCalledTimes(6);
 	});
 
 	it('logout 事件清除 token 并跳转登录页', async () => {
@@ -969,5 +977,69 @@ describe('BasicSettings - 评论排序选项（comment_sort_options）', () => {
 		await flushPromises();
 		expect(requestMock.put.mock.calls[0][1].comment_sort_order).toBe('newest');
 		expect(requestMock.put.mock.calls[0][1].comment_sort_options).toBe('newest');
+	});
+});
+
+describe('BasicSettings - 按文章关闭评论', () => {
+	it('默认 comment_close_after_days=0，保存时归一化并提交', async () => {
+		await mountSettings();
+		expect(wrapper.vm.form.comment_close_after_days).toBe('0');
+		expect(wrapper.get('[data-test="comment-close-after-days"]').element.value).toBe('0');
+		await wrapper.get('[data-test="comment-close-after-days"]').setValue('15');
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls.at(-1)[1].comment_close_after_days).toBe('15');
+
+		await wrapper.get('[data-test="comment-close-after-days"]').setValue('99999');
+		await saveButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.put.mock.calls.at(-1)[1].comment_close_after_days).toBe('3650');
+	});
+
+	it('加载与展示手动关闭的文章列表', async () => {
+		await mountSettings(
+			{ code: 200, data: {} },
+			{ code: 200, data: {} },
+			{
+				code: 200,
+				data: { list: [{ postSlug: '/posts/closed', createdAt: '2026-01-01T00:00:00.000Z' }], total: 1 },
+			},
+		);
+		expect(wrapper.vm.closedPosts).toHaveLength(1);
+		expect(wrapper.get('[data-test="closed-post-list"]').text()).toContain('/posts/closed');
+	});
+
+	it('添加关闭文章：POST /admin/posts/close 并刷新列表', async () => {
+		await mountSettings();
+		await wrapper.get('[data-test="closed-post-input"]').setValue(' /posts/new ');
+		await wrapper.get('[data-test="closed-post-add"]').trigger('click');
+		await flushPromises();
+		expect(requestMock.post).toHaveBeenCalledWith('/admin/posts/close', { post_slug: '/posts/new' });
+		expect(toastMock.success).toHaveBeenCalledWith('已关闭该文章的评论');
+		expect(wrapper.vm.newClosedPostSlug).toBe('');
+	});
+
+	it('移除关闭文章：DELETE /admin/posts/close 并刷新列表', async () => {
+		await mountSettings(
+			{ code: 200, data: {} },
+			{ code: 200, data: {} },
+			{
+				code: 200,
+				data: { list: [{ postSlug: '/posts/closed', createdAt: '2026-01-01T00:00:00.000Z' }], total: 1 },
+			},
+		);
+		await wrapper.get('[data-test="closed-post-remove"]').trigger('click');
+		await flushPromises();
+		expect(requestMock.delete).toHaveBeenCalledWith('/admin/posts/close', { params: { post_slug: '/posts/closed' } });
+		expect(toastMock.success).toHaveBeenCalledWith('已恢复该文章的评论');
+	});
+
+	it('添加超长 slug 不提交并显示错误', async () => {
+		await mountSettings();
+		await wrapper.get('[data-test="closed-post-input"]').setValue('x'.repeat(201));
+		await wrapper.get('[data-test="closed-post-add"]').trigger('click');
+		await flushPromises();
+		expect(requestMock.post).not.toHaveBeenCalled();
+		expect(wrapper.get('[data-test="closed-post-error"]').text()).toBe('文章标识不能超过 200 个字符');
 	});
 });

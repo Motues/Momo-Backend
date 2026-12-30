@@ -80,6 +80,9 @@ func RegisterRoutes(r *gin.Engine, h *CommentHandler) {
 			auth.PUT("/comments/edit", h.UpdateComment)
 			auth.PUT("/comments/post-slug", h.UpdateCommentsPostSlug)
 			auth.POST("/comments/reply", h.PostReply)
+			auth.GET("/posts/closed", h.ListClosedPosts)
+			auth.POST("/posts/close", h.ClosePost)
+			auth.DELETE("/posts/close", h.ReopenPost)
 			auth.GET("/stats/overview", h.GetStatsOverview)
 			// 认证记录（无感验证的签发/通过/失败统计与明细）
 			auth.GET("/verify/overview", h.GetVerifyOverview)
