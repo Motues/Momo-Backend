@@ -17,6 +17,48 @@
 
 > "No manual SQL required" means startup self-migration on all three backends adds the changes; if self-migration fails or your database skipped it, run the SQL for that version manually.
 
+## Unreleased (fold into the corresponding version at the next release)
+
+**Database changes**:
+- Add composite indexes for the public comment list and verification details: `Comment(post_slug, status, pub_date, id)`, `Comment(parent_id)`, `VerifyRecord(post_slug, created_at)`, `VerifyRecord(ip_address, created_at)`. Self-migration `0011_public_list_indexes` on Node.js / Go and `0012_public_list_indexes` on Worker; all are `CREATE INDEX IF NOT EXISTS`, so no manual SQL is needed.
+- Add the `WebhookLog` table (Webhook delivery log, data source for recent deliveries in the panel "Mail Notification Settings → Webhook"): self-migration `0012_webhook_log` on Node.js / Go and `0013_webhook_log` on Worker; `CREATE TABLE IF NOT EXISTS` + indexes, so no manual SQL is needed.
+- Add the `ClosedPost` table (posts whose comments were closed manually): self-migration `0013_closed_post` on Node.js / Go and `0014_closed_post` on Worker; `CREATE TABLE IF NOT EXISTS`, so no manual SQL is needed. Automatic closing is derived in real time from `comment_close_after_days` and the first comment time and is not stored.
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON "Comment"("post_slug", "status", "pub_date", "id");
+CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
+CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
+CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
+
+-- Webhook delivery log: records only real delivery attempts, never the Webhook URL or message body; kept for 30 days by default
+CREATE TABLE IF NOT EXISTS "WebhookLog" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "event" TEXT NOT NULL,
+    "type" TEXT NOT NULL,
+    "status" TEXT NOT NULL,
+    "status_code" INTEGER,
+    "duration_ms" INTEGER NOT NULL DEFAULT 0,
+    "error" TEXT,
+    "created_at" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wl_created ON "WebhookLog"("created_at");
+CREATE INDEX IF NOT EXISTS idx_wl_event ON "WebhookLog"("event");
+CREATE INDEX IF NOT EXISTS idx_wl_status ON "WebhookLog"("status");
+
+-- Posts whose comments were closed manually: a match blocks public submissions; automatic closing is derived in real time and not stored
+CREATE TABLE IF NOT EXISTS "ClosedPost" (
+    "post_slug" TEXT NOT NULL PRIMARY KEY,
+    "created_at" TEXT NOT NULL
+);
+```
+
+- **Upgrade**: replace the code and restart on Node.js / Go; self-migrations `0011_public_list_indexes`, `0012_webhook_log`, and `0013_closed_post` add the changes automatically. On Worker, the first request after deployment triggers `0012_public_list_indexes`, `0013_webhook_log`, and `0014_closed_post`, or run the SQL above in the D1 console (same content is in `worker/schemas/comment.sql`).
+- **New settings keys (no SQL required)**: `verify_challenge_rate_limit` (`"60"`, 0 disables), `verify_challenge_rate_window_seconds` (`"60"`), `verify_solution_rate_limit` (`"30"`, 0 disables), `verify_solution_rate_window_seconds` (`"60"`); `comment_close_after_days` (`"0"`, basic group, 0–3650, `0` disables, auto-closes based on the post's first comment time); `webhook_log_retention_days` (`"30"`, email group, 0–3650, `0` = permanent). The `webhook_events` default expands to all 8 events: `new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted`. The system settings export snapshot therefore becomes **86** keys.
+- **Other behavior changes**: unified security response headers across all three backends (admin dashboard CSP + verification result page CSP), ordinary request body limit 1 MiB / import endpoints 16 MiB (413 JSON when exceeded), unmatched `/api/*` and authenticated unmatched `/admin/*` return JSON 404, missing dashboard returns 503 JSON; configurable rate limits for `/api/verify/challenge` and `/api/verify/solution`, email-token / link-confirmation endpoints share a fixed 30 requests/minute token bucket; pagination `page` is clamped to 1–100000, the public comment list paginates in SQL, and approved children whose parent is invisible are returned as top-level comments.
+- **Webhooks and closed comments**: Webhooks expand to 8 events (actual comment status changes, email-verification auto-approval, successful dormant reminder delivery, mail retry exhaustion, etc.); every actual delivery writes `WebhookLog` (configurable retention), with new `POST /admin/settings/test-webhook` and `GET /admin/webhook/logs`. Failed-email retry queue processing keeps items that are not yet due and fires `mail_retry_exhausted` when an item is exhausted. Add manual post comment close / reopen endpoints (`GET /admin/posts/closed`, `POST` / `DELETE /admin/posts/close`), the `comment_close_after_days` auto-close setting, public submission `403 COMMENTS_CLOSED`, and the public list `comments_closed` field (admin replies are unaffected).
+- **Comment import and admin dashboard**: comment import supports temporary parent mapping via `clientKey` / `parentKey` and returns `idMap`; valid rows are written atomically as a whole batch (see [api/admin-data.md](./api/admin-data.md)). The admin dashboard gains a complete English (`en-US`) UI translation while keeping `zh-CN` as the default; it can be switched from the top bar and login page and is persisted in `localStorage.momo_dashboard_locale`.
+- **Response shape unification**: Go / Worker nested public comments omit `parentId`, leaves always include `replies: []`, flat mode keeps `parentId` (`null` at top level) and omits `replies`; nullable fields in the admin comment list, user comments, and comment export consistently fall back to empty strings (`url` omitted when empty). The `topCommenters` tie-break in `GET /admin/stats/overview` is unified to latest comment time descending, then `author` / `email` ascending.
+
 ## `v1.9.0` Version
 
 **Database changes**:

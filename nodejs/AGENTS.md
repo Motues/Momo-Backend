@@ -63,7 +63,7 @@ pnpm test:coverage # v8 覆盖率，只统计 src/**/*.ts
   2. 同文件的 `SETTINGS_GROUPS`（`GET /admin/settings?type=` 的分组）；
   3. 同文件 `updateSettings` 里的校验与归一化（`validate*` / `normalize*`，多数实现位于 `src/utils/*`）；
   4. `src/api/admin/dataImport.ts` 的 `allowedSettings`（导入白名单）；
-  5. `src/utils/settings/settingsExport.ts` 的 `SETTINGS_EXPORT_DEFAULTS`（当前 84 键，须与 `doc/vectors/settings-export-v1.json` 一致）。
+  5. `src/utils/settings/settingsExport.ts` 的 `SETTINGS_EXPORT_DEFAULTS`（当前 86 键，须与 `doc/vectors/settings-export-v1.json` 一致）。
 
 ## 与其他仓库的同步点
 
@@ -75,7 +75,7 @@ pnpm test:coverage # v8 覆盖率，只统计 src/**/*.ts
 | 规则 / 默认值 / 错误文案 | 对应 `doc/*.md` 与 `doc/vectors/*.json`（先钉住文档与向量，再对齐三端） |
 | 评论字段语义 | `doc/data_table.md`、`doc/api/public-comments.md`、`doc/api/admin-comments.md` |
 
-- 迁移编号各端独立：Worker 的 `0009_comment_like` 对应 Node 的 `0008`，Worker `0011_comment_lifecycle` 对应 Node `0010_comment_lifecycle`，Worker `0012_public_list_indexes` 对应 Node `0011_public_list_indexes`（Worker 多一条 `0002_verify_record_table`）；同步按语义对齐，不照抄编号。
+- 迁移编号各端独立：Worker 的 `0009_comment_like` 对应 Node 的 `0008`，Worker `0011_comment_lifecycle` 对应 Node `0010_comment_lifecycle`，Worker `0012_public_list_indexes` 对应 Node `0011_public_list_indexes`，Worker `0013_webhook_log` 对应 Node/Go `0012_webhook_log`，Worker `0014_closed_post` 对应 Node/Go `0013_closed_post`（Worker 多一条 `0002_verify_record_table`）；同步按语义对齐，不照抄编号。
 
 ## 测试与验收
 
@@ -89,7 +89,7 @@ pnpm test:coverage # v8 覆盖率，只统计 src/**/*.ts
 
 ## 常见坑
 
-- 迁移 id 只能追加：`src/orm/migrations.ts` 的 `0001`–`0011` 一经发布不可修改（改动等于新增一条）；破坏性结构变更走 `doc/migrations/` 下的一次性 SQL，不要塞进启动迁移。
+- 迁移 id 只能追加：`src/orm/migrations.ts` 的 `0001`–`0013` 一经发布不可修改（改动等于新增一条）；破坏性结构变更走 `doc/migrations/` 下的一次性 SQL，不要塞进启动迁移。
 - `schema.ts` 不是建表语句：DDL 的唯一来源是 `migrations.ts` 的 `SCHEMA_DDL`。只改 `schema.ts` 时新库能起、旧库会缺列；`pnpm db:push` 同样不是升级手段。
 - better-sqlite3 是同步 API：`db.select().all()`、`sqlite.prepare().get()` 立即返回，代码里的 `await` 只是兼容 Drizzle 的 Promise 风格；不要在事务里 await 其他异步，也不要假设并发写安全。
 - 多副本部署时 token 与限流计数不共享：每个进程各自计数，严格限流要么单实例，要么换外置存储。
@@ -98,4 +98,4 @@ pnpm test:coverage # v8 覆盖率，只统计 src/**/*.ts
 - `routes.ts` 不再有 `router.get("/*")` 兜底：未知 `/api/*`、`/admin/*` 由显式 catch-all 返回 JSON 404（后者先校验 token）；SPA fallback 在 `appFactory.ts` 排除这两个前缀，缺少 `public/index.html` 时返回 503 JSON 而不是抛错。
 - 毫秒与 ISO 混用是最常见的类型错：`expires_at` 用 ISO 字符串，`pub_date` 与 `CommentLike` / `VerifyRecord` 的 `created_at` 用毫秒；`rowToComment` 只转 `Comment.pub_date`。
 - `GET /admin/settings?type=` 的分组查找用 `hasOwnProperty`（`type=constructor` 之类会走原型链），不要写成 `type in SETTINGS_GROUPS`。
-- 设置导出快照以 `SETTINGS_EXPORT_DEFAULTS` 与 `doc/vectors/settings-export-v1.json` 为准（当前 84 个可写设置键），注释与文档数量需同步。
+- 设置导出快照以 `SETTINGS_EXPORT_DEFAULTS` 与 `doc/vectors/settings-export-v1.json` 为准（当前 86 个可写设置键），注释与文档数量需同步。

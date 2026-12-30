@@ -19,7 +19,7 @@
   `MOMO_AUTH_KV: KVNamespace`。
 - `src/api/health.ts` 健康检查（D1 探活，失败 503）；`src/api/public/*` 公开接口（评论、点赞、邮箱
   验证、链接同步、休眠提醒、无感验证）；`src/api/admin/*` 后台接口（登录、设置、审核、统计、导入导出）。
-- `src/db/migrations.ts` 幂等启动自迁移（`0001`–`0012` + `ensureMigrated`），SQL 内联，不读 `.sql`。
+- `src/db/migrations.ts` 幂等启动自迁移（`0001`–`0014` + `ensureMigrated`），SQL 内联，不读 `.sql`。
 - `src/utils/` 按领域分层（索引见 `src/utils/README.md`）：`core`（markdown/time）、`security`
   （auth/cors/origin/rateLimit/security）、`settings`（settings/settingsExport/adminEmails/emoji）、
   `comment`（commentFeatures/commentLike/avatar/linkSecurity/spam/statsDistribution）、`mail`
@@ -85,8 +85,8 @@ pnpm wrangler d1 execute MOMO_DB --remote --file=./schemas/comment.sql   # 部�
 - Handler：`nodejs/src/api/`、`go/internal/handler/http/`、`worker/src/api/` 同改，状态码与错误文案逐字一致。
 - 表与字段：`nodejs/src/orm/schema.ts`、`go/internal/repository/sqlite/comment.go`（建表 DDL 与查询）、
   `worker/schemas/comment.sql`，外加 `doc/data_table.md`。
-- 迁移：`nodejs/src/orm/migrations.ts`（0001–0011）、`go/internal/repository/sqlite/migrate.go`
-  （0001–0011）、`worker/src/db/migrations.ts`（0001–0012），每端只追加自己的一条。
+- 迁移：`nodejs/src/orm/migrations.ts`（0001–0013）、`go/internal/repository/sqlite/migrate.go`
+  （0001–0013）、`worker/src/db/migrations.ts`（0001–0014），每端只追加自己的一条。
 - 设置键：Node/Go 的 settings 白名单与默认值、`dashboard/src`（表单与提示文案）、`doc/api/admin-settings.md`。
 - 公开字段：`frontend/src`（Svelte 组件）、`doc/api/public-*.md`；参与计算的字段还要改 `doc/vectors/*.json`。
 - fixtures：`doc/vectors/*.json` 是三端共用的字节级契约，Worker 侧由 `test/unit/vectors.*.test.ts`

@@ -49,8 +49,8 @@ vitest-pool-workers. Dashboard: Vue 3.5, Axios, Tailwind 4, Vite 8. Widget: Svel
 ## Sync rules
 
 - Handlers: `nodejs/src/api/`, `go/internal/handler/http/`, `worker/src/api/`.
-- Migrations: `nodejs/src/orm/migrations.ts` (0001–0011), `go/internal/repository/sqlite/migrate.go`
-  (0001–0011), `worker/src/db/migrations.ts` (0001–0012). Append ids, never renumber.
+- Migrations: `nodejs/src/orm/migrations.ts` (0001–0013), `go/internal/repository/sqlite/migrate.go`
+  (0001–0013), `worker/src/db/migrations.ts` (0001–0014). Append ids, never renumber.
 - A field change touches three schemas/migrations, three response builders, the dashboard, the widget
   if public, `doc/data_table.md` and the relevant `doc/api/*.md`.
 - Settings keys need five registration points per backend: write whitelist, settings group, write
@@ -77,9 +77,9 @@ vitest-pool-workers. Dashboard: Vue 3.5, Axios, Tailwind 4, Vite 8. Widget: Svel
 ## Database
 
 Tables (quoted PascalCase, singular except `Settings`): `Comment`, `CommentLike`, `Settings`,
-`EmailVerification`, `LinkSyncRequest`, `TrustedLink`, `DormantNotice`, `MailLog`, `VerifyRecord`,
-`SchemaMigration`. Drizzle/ORM identifiers may be plural (`comments`, `settings`); SQL always uses the
-table name.
+`EmailVerification`, `LinkSyncRequest`, `TrustedLink`, `DormantNotice`, `MailLog`, `WebhookLog`,
+`ClosedPost`, `VerifyRecord`, `SchemaMigration`. Drizzle/ORM identifiers may be plural (`comments`,
+`settings`); SQL always uses the table name.
 `comments.pub_date` and `CommentLike.created_at` are Unix **milliseconds**; most other timestamps are
 ISO 8601 strings. `CommentLike` is unique on `(comment_id, visitor_hash)` with
 `visitor_hash = sha256(raw client IP)`; like/unlike is idempotent and only `approved` comments count.

@@ -16,23 +16,23 @@
 ### 管理接口
 
 - [认证与会话](./api/admin-auth.md)：登录、修改凭据、会话与登出
-- [评论管理](./api/admin-comments.md)：审核、编辑、回复与列表
+- [评论管理](./api/admin-comments.md)：审核、编辑、回复、关闭文章评论与列表
 - [数据导出与导入](./api/admin-data.md)：评论与系统设置的导出 / 导入
 - [统计与用户](./api/admin-insights.md)：统计概览、认证记录与用户列表
-- [维护](./api/admin-maintenance.md)：休眠链接确认、邮件管理与用户黑名单
-- [系统设置](./api/admin-settings.md)：设置读写、测试邮件、限流与通知配置
+- [维护](./api/admin-maintenance.md)：休眠链接确认、邮件管理、Webhook 投递日志与用户黑名单
+- [系统设置](./api/admin-settings.md)：设置读写、测试邮件 / Webhook、限流与通知配置
 
 ## 功能参考
 
 | 文档 | 内容 |
 | --- | --- |
-| [comment_features.md](./comment_features.md) | 评论点赞、排序、登录有效期与面板深色模式 |
+| [comment_features.md](./comment_features.md) | 评论点赞、排序、登录有效期与管理面板（深色模式、界面语言） |
 | [link_security.md](./link_security.md) | 休眠链接、历史链接批量更新与提醒邮件 |
 | [emoji.md](./emoji.md) | 表情来源（OwO 格式，最多 5 个） |
 | [avatar.md](./avatar.md) | 评论头像来源与开关 |
 | [admin_emails.md](./admin_emails.md) | 多管理员邮箱与通知收件人 |
 | [mail.md](./mail.md) | 通知邮件正文渲染 |
-| [notifications.md](./notifications.md) | 通知事件、Webhook、退订与失败重试 |
+| [notifications.md](./notifications.md) | 通知事件、Webhook、投递日志与测试发送、退订与失败重试 |
 
 ## 数据与升级
 

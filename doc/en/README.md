@@ -16,23 +16,23 @@
 ### Admin API
 
 - [Authentication and Sessions](./api/admin-auth.md): login, credential updates, sessions, and logout
-- [Comment Management](./api/admin-comments.md): moderation, editing, replies, and listing
+- [Comment Management](./api/admin-comments.md): moderation, editing, replies, closing post comments, and listing
 - [Data Export and Import](./api/admin-data.md): export / import of comments and system settings
 - [Stats and Users](./api/admin-insights.md): stats overview, verification records, and user lists
-- [Maintenance](./api/admin-maintenance.md): dormant-link confirmation, mail management, and user blacklist
-- [System Settings](./api/admin-settings.md): settings read/write, test email, rate-limit and notification configuration
+- [Maintenance](./api/admin-maintenance.md): dormant-link confirmation, mail management, Webhook delivery log, and user blacklist
+- [System Settings](./api/admin-settings.md): settings read/write, test email / Webhook, rate-limit and notification configuration
 
 ## Feature Reference
 
 | Document | Contents |
 | --- | --- |
-| [comment_features.md](./comment_features.md) | Comment likes, sorting, login lifetime, and dashboard dark mode |
+| [comment_features.md](./comment_features.md) | Comment likes, sorting, login lifetime, and admin dashboard (dark mode, interface language) |
 | [link_security.md](./link_security.md) | Dormant links, bulk historical-link updates, and reminder emails |
 | [emoji.md](./emoji.md) | Emoji sources (OwO format, at most 5) |
 | [avatar.md](./avatar.md) | Comment avatar sources and switch |
 | [admin_emails.md](./admin_emails.md) | Multiple administrator emails and notification recipients |
 | [mail.md](./mail.md) | Notification email body rendering |
-| [notifications.md](./notifications.md) | Notification events, Webhook, unsubscribe, and failed-email retries |
+| [notifications.md](./notifications.md) | Notification events, Webhook, delivery log and test send, unsubscribe, and failed-email retries |
 
 ## Data and Upgrades
 

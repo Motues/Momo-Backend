@@ -67,12 +67,15 @@
 | `email_secure` | Whether to use SSL/TLS encryption |
 | `email_enabled` | Whether email notifications are enabled |
 | `mail_log_retention_days` | Mail log retention in days, default `"30"`; only integers 0–3650 accepted, `"0"` keeps logs forever |
+| `webhook_log_retention_days` | Webhook delivery log retention in days, default `"30"`; only integers 0–3650 accepted, `"0"` keeps logs forever |
+| `webhook_events` | Webhook event subscription (comma-separated), default all 8: `new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted`; only these tokens allowed, writes normalized to the fixed order |
 | `reply_template` | Reply notification email template |
 | `notification_template` | New comment notification email template |
 | `comment_auto_approve` | Whether comments are approved automatically |
 | `comment_likes_enabled` | Comment likes master switch, default `"false"`; fail-closed; when off, like endpoints return 403 and the list omits `likeCount` / `liked` |
 | `comment_sort_order` | Default sort order, default `"oldest"`; values `oldest` / `newest`, unknown values fall back to `oldest`; replies are always sorted chronologically ascending |
 | `comment_sort_switchable` | Whether visitors can switch the sort order, default `"true"`; fail-open, only an explicit `"false"` disables it |
+| `comment_close_after_days` | Days after which comments on a post close automatically, default `"0"` (disabled); only integers 0–3650; closes once the first comment (any status) time + N days ≤ now, and posts without comments never auto-close; manual closing uses `ClosedPost` |
 | `comment_spam_keywords` | Spam keyword JSON array, case-insensitive; a match in content, nickname, or URL marks the comment as spam |
 | `comment_spam_max_links` | Maximum link count, default `"0"` (unlimited; 3 recommended); links in content + personal website over the limit mark the comment as spam |
 | `comment_spam_min_length` | Minimum content length in characters, default `"0"` (unlimited; 5 recommended), counted in **Unicode code points** |
@@ -107,7 +110,7 @@
 | `comment_verify_log_challenge` | Whether to record challenge-issuance events (`VerifyRecord.event = 'challenge'`), recorded by default (anything other than `"false"` records) |
 | `password_changed` | Whether the default password has been changed |
 
-- **Other writable keys (defaults)**: emoji `emoji_enabled="true"`, `emoji_cdn_url=""`, `emoji_cdn_urls` defaults to the built-in source `["https://open.motues.top/emoji/owo.json"]`; avatar `avatar_enabled="true"`, `avatar_source="default"`, `avatar_custom_url=""`; comments `comment_pin_enabled` / `comment_featured_enabled` / `blogger_like_enabled` default to `"false"`, `comment_sort_options="newest,oldest"`; rate limits and login protection `comment_cooldown_seconds="60"`, `comment_list_rate_limit="120"`, `comment_list_rate_window_seconds="60"`, `comment_like_rate_limit="30"`, `comment_like_rate_window_seconds="60"`, `login_attempt_limit="5"`, `login_lockout_minutes="30"`, `login_attempt_window_minutes="10"`; notifications `email_notify_new_comment="true"`, `email_notify_reply="true"`, `webhook_url=""`, `webhook_type="auto"`, `webhook_events="new_comment,pending_comment,verify_failed,mail_failed"`; `trust_proxy="false"`. All 80 key defaults are defined by `doc/vectors/settings-export-v1.json`.
+- **Other writable keys (defaults)**: emoji `emoji_enabled="true"`, `emoji_cdn_url=""`, `emoji_cdn_urls` defaults to the built-in source `["https://open.motues.top/emoji/owo.json"]`; avatar `avatar_enabled="true"`, `avatar_source="default"`, `avatar_custom_url=""`; comments `comment_pin_enabled` / `comment_featured_enabled` / `blogger_like_enabled` default to `"false"`, `comment_sort_options="newest,oldest"`; rate limits and login protection `comment_cooldown_seconds="60"`, `comment_list_rate_limit="120"`, `comment_list_rate_window_seconds="60"`, `comment_like_rate_limit="30"`, `comment_like_rate_window_seconds="60"`, `login_attempt_limit="5"`, `login_lockout_minutes="30"`, `login_attempt_window_minutes="10"`; notifications `email_notify_new_comment="true"`, `email_notify_reply="true"`, `webhook_url=""`, `webhook_type="auto"`; `trust_proxy="false"`. All 86 key defaults are defined by `doc/vectors/settings-export-v1.json`.
 ## Table: `EmailVerification`
 | Field | Type | Constraints | Description |
 |------|------|------|------|
@@ -175,6 +178,28 @@
 
 - **Indexes**: `idx_ml_created(created_at)` reverse listing + retention cleanup; `idx_ml_status(status)` filter by sent/failed.
 - **Notes**: outgoing mail log (data source for the "Mail Management" admin panel page, see `doc/mail.md` section 6); only real send attempts are recorded; skips caused by unconfigured SMTP or `email_enabled="false"` are not recorded. Failed sends also log a row (the error is still thrown to the caller); logs are kept for 30 days by default, and expired rows are cleaned up while writing.
+## Table: `WebhookLog`
+| Field | Type | Constraints | Description |
+|------|------|------|------|
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Auto-increment ID |
+| `event` | TEXT | NOT NULL | Event name: one of the 8 Webhook events or the test event `test` |
+| `type` | TEXT | NOT NULL | Resolved Webhook type: `feishu` / `dingtalk` / `discord` / `telegram` / `generic` |
+| `status` | TEXT | NOT NULL | `sent` / `failed` |
+| `status_code` | INTEGER | — | HTTP status code; NULL on network errors or when absent |
+| `duration_ms` | INTEGER | NOT NULL DEFAULT 0 | Request duration in milliseconds |
+| `error` | TEXT | — | Failure reason (NULL on success; truncated to 500 characters before storage) |
+| `created_at` | TEXT | NOT NULL | Delivery time (ISO 8601 UTC) |
+
+- **Indexes**: `idx_wl_created(created_at)` reverse listing + retention cleanup; `idx_wl_event(event)` filter by event; `idx_wl_status(status)` filter by sent/failed.
+- **Notes**: Webhook delivery log (data source for recent deliveries in the panel "Mail Notification Settings → Webhook", see `doc/notifications.md` section 5); only real delivery attempts are recorded, and the **Webhook URL and message body are not stored**. Logs are kept for 30 days by default (`webhook_log_retention_days`, `0` = permanent), and expired rows are cleaned up while writing. Migration: `0012_webhook_log` on Node.js / Go and `0013_webhook_log` on Worker.
+## Table: `ClosedPost`
+| Field | Type | Constraints | Description |
+|------|------|------|------|
+| `post_slug` | TEXT | PRIMARY KEY | Unique post identifier |
+| `created_at` | TEXT | NOT NULL | Manual close time (ISO 8601 UTC) |
+
+- **Indexes**: primary key `post_slug`.
+- **Notes**: posts whose comments were closed manually (`POST` / `DELETE /admin/posts/close`, see `doc/api/admin-comments.md`); a match closes public submissions. Automatic closing is derived in real time from `comment_close_after_days` and the post's `MIN(Comment.pub_date)` and is **not stored**; posts without comments never auto-close. Migration: `0013_closed_post` on Node.js / Go and `0014_closed_post` on Worker.
 ## Table: `VerifyRecord`
 | Field | Type | Constraints | Description |
 |------|------|------|------|

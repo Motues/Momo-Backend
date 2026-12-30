@@ -28,9 +28,16 @@
 
 **Success**: `200 A test email has been sent`. **Failures**: `400 Admin email is not configured. `; `400 邮件发送失败，请检查 SMTP 配置`.
 
+## Send test Webhook (POST `/admin/settings/test-webhook`)
+
+> Synchronously sends a test message to the current `webhook_url` with event `test`; bypasses the `webhook_events` filter and writes one `WebhookLog` row (see [notifications.md](../notifications.md) section 5). No request body.
+
+**Success**: `200 Webhook test sent successfully`, `data: { status, statusCode, durationMs, error }` (`status` is `sent`; `error` is an empty string).
+**Failures**: an unconfigured `webhook_url` (empty string) returns `400 Webhook URL is not configured` (no `data`); a failed send returns `400 Webhook test failed` with the same `data` shape (`status` is `failed`); `401 Invalid token`.
+
 ## Setting key reference
 
-> 80 writable keys. On write, the boolean switch keys (`email_verify_enabled`, `comment_likes_enabled`, `comment_sort_switchable`, `comment_pin_enabled`, `comment_featured_enabled`, `blogger_like_enabled`, `email_notify_new_comment`, `email_notify_reply`, `link_security_enabled`, `link_sync_enabled`, `link_dormant_notice_enabled`, `emoji_enabled`, `avatar_enabled`) accept only `""` / `"true"` / `"false"`, otherwise `400 <key> 只能是 true 或 false`; numeric keys accept only decimal integers in range (leading zeros normalized), otherwise `400 <key> 必须是 <min>-<max> 之间的整数`; the URL keys (`verify_base_url`, `comment_verify_cap_instance_url`, `comment_verify_cap_widget_url`) return `<key> 必须是 http(s) 开头的完整地址` / `<key> 不能超过 500 个字符`. On read, dirty values fall back to the default or are clamped; `admin_password` and `comment_verify_secret` are not readable/writable, and `trust_proxy_override` is emitted by `GET` only.
+> 86 writable keys. On write, the boolean switch keys (`email_verify_enabled`, `comment_likes_enabled`, `comment_sort_switchable`, `comment_pin_enabled`, `comment_featured_enabled`, `blogger_like_enabled`, `email_notify_new_comment`, `email_notify_reply`, `link_security_enabled`, `link_sync_enabled`, `link_dormant_notice_enabled`, `emoji_enabled`, `avatar_enabled`) accept only `""` / `"true"` / `"false"`, otherwise `400 <key> 只能是 true 或 false`; numeric keys (such as `mail_log_retention_days`, `webhook_log_retention_days`, `comment_close_after_days`, `comment_cooldown_seconds`, etc.) accept only decimal integers in range (leading zeros normalized; empty strings / negative numbers / decimals rejected), otherwise `400 <key> 必须是 <min>-<max> 之间的整数`; the URL keys (`verify_base_url`, `comment_verify_cap_instance_url`, `comment_verify_cap_widget_url`) return `<key> 必须是 http(s) 开头的完整地址` / `<key> 不能超过 500 个字符`. On read, dirty values fall back to the default or are clamped; `admin_password` and `comment_verify_secret` are not readable/writable, and `trust_proxy_override` is emitted by `GET` only.
 
 ### `basic` group
 
@@ -54,6 +61,7 @@
 - `comment_pin_enabled` (`false`): pin switch, fail-closed; pinned comments come first in the public list
 - `comment_featured_enabled` (`false`): featured badge switch, fail-closed
 - `blogger_like_enabled` (`false`): blogger like/flag switch, fail-closed; a comment with `blogger_liked = 1` gets an extra +1 in `likeCount`
+- `comment_close_after_days` (`0`): days after which comments on a post close automatically, 0–3650, `0` = disabled; when `> 0` and the post already has at least one comment in any status, comments close once the first comment time (`MIN(pub_date)`) + N days ≤ now; a post with no comments is never auto-closed; error `comment_close_after_days 必须是 0-3650 之间的整数`; dirty values on read fall back to `0` and values above the cap are clamped to 3650; manual closing is independent, see [admin-comments.md](./admin-comments.md) and [public-comments.md](./public-comments.md)
 
 ### `email` group
 
@@ -63,11 +71,12 @@
 - `email_enabled` (`true`): master sending switch
 - `email_verify_enabled` (`false`) / `verify_base_url` (empty): same as the `basic` group; also returned by the `email` group
 - `mail_log_retention_days` (`30`): outbound mail log retention days 0–3650, `0` = permanent
+- `webhook_log_retention_days` (`30`): Webhook delivery log retention days 0–3650, `0` = permanent; error `webhook_log_retention_days 必须是 0-3650 之间的整数`; expired rows are pruned on write; supported by import / export and the export snapshot
 - `reply_template` (empty) / `notification_template` (empty): reply / new-comment notification templates (placeholders below)
 - `email_notify_new_comment` (`true`) / `email_notify_reply` (`true`): new-comment / reply notification switches, fail-open
 - `webhook_url` (empty): empty disables; non-empty must be an absolute http(s) URL of ≤500 characters with no control characters; errors `webhook_url 只允许 http/https 地址` / `webhook_url 不能超过 500 个字符` / `webhook_url 不能包含控制字符`
 - `webhook_type` (`auto`): `auto` / `feishu` / `dingtalk` / `discord` / `telegram`, empty normalized to `auto`; error `webhook_type 只能是 auto / feishu / dingtalk / discord / telegram`
-- `webhook_events` (`new_comment,pending_comment,verify_failed,mail_failed`): comma-separated event set; error `webhook_events 只能包含 new_comment / pending_comment / verify_failed / mail_failed`; writes are normalized to the fixed order
+- `webhook_events` (all 8: `new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted`): comma-separated event set; error `webhook_events 只能包含 new_comment / pending_comment / comment_approved / comment_rejected / verify_failed / mail_failed / dormant_notice / mail_retry_exhausted`; writes are normalized to the fixed order; when unset or empty, all 8 events are delivered
 
 ### `security` group
 
@@ -88,7 +97,7 @@
 - `comment_verify_retention_days` (`30`): verification record (`VerifyRecord`) retention days, `0` = permanent, max 3650
 - `comment_verify_log_challenge` (`true`): record challenge issuance events; `"false"` records only pass/fail
 - `trust_proxy` (`false`): trust reverse-proxy IP headers; when enabled, `x-forwarded-for` uses the rightmost hop; can be forced by an environment variable/config
-- Rate-limit keys: `comment_cooldown_seconds` (`60`, 0–86400, `0` disables cooldown), `comment_list_rate_limit` (`120`, 0–100000, `0` = unlimited), `comment_list_rate_window_seconds` (`60`, 1–86400), `comment_like_rate_limit` (`30`, 0–100000, `0` = unlimited), `comment_like_rate_window_seconds` (`60`, 1–86400), `login_attempt_limit` (`5`, 1–100), `login_lockout_minutes` (`30`, 1–1440), `login_attempt_window_minutes` (`10`, 1–1440)
+- Rate-limit keys: `comment_cooldown_seconds` (`60`, 0–86400, `0` disables cooldown), `comment_list_rate_limit` (`120`, 0–100000, `0` = unlimited), `comment_list_rate_window_seconds` (`60`, 1–86400), `comment_like_rate_limit` (`30`, 0–100000, `0` = unlimited), `comment_like_rate_window_seconds` (`60`, 1–86400), `verify_challenge_rate_limit` (`60`, 0–100000, `0` = unlimited), `verify_challenge_rate_window_seconds` (`60`, 1–86400), `verify_solution_rate_limit` (`30`, 0–100000, `0` = unlimited), `verify_solution_rate_window_seconds` (`60`, 1–86400), `login_attempt_limit` (`5`, 1–100), `login_lockout_minutes` (`30`, 1–1440), `login_attempt_window_minutes` (`10`, 1–1440)
 
 > **Cross-key validation for third-party verification**: when `comment_verify_enabled = "true"`, `turnstile` requires a Site Key and Secret Key (an empty Secret in the request falls back to the stored value), otherwise the whole batch returns `400 Turnstile 验证开启时必须填写 Site Key 和 Secret Key`; `hcaptcha` returns `400 hCaptcha 验证开启时必须填写 Site Key 和 Secret Key`; `cap` requires an instance URL, Site Key and Secret Key, otherwise `400 Cap 验证开启时必须填写实例地址、Site Key 和 Secret Key`; not required when the master switch is off or provider is `pow`.
 
@@ -125,8 +134,9 @@
 - The three lifecycle switches (`comment_pin_enabled`, `comment_featured_enabled`, `blogger_like_enabled`) are all fail-closed; when off, the public list hides the corresponding markers (stored data is kept); pinned comments come first; a comment with `blogger_liked = 1` gets an extra +1 in `likeCount`.
 - When `comment_auto_approve = "false"`, all comments go to `pending`; otherwise comments matching any spam rule (keywords, link count, content length, duplicate content; threshold `0` disables the rule) go to `pending`.
 - When `comment_likes_enabled` is off, the public list does not emit `likeCount` / `liked`; `comment_sort_options` only affects the front-end buttons and does not limit the public API `sort` parameter.
+- When `comment_close_after_days > 0`, a post closes automatically once its first comment (any status) time + N days ≤ now; posts without comments never auto-close; manual closing (`ClosedPost`) takes effect independently. After closing, public submissions return `403` (`reason: "COMMENTS_CLOSED"`), the public list always emits `comments_closed`, and admin replies are unaffected.
 
 ### `email` group: event notifications and Webhook
 
-- `email_notify_*` are fail-open (only `"false"` disables); Webhook POSTs JSON when `webhook_url` is non-empty and the event matches `webhook_events`, with an empty `webhook_type` normalized to `auto`; see [notifications.md](../notifications.md).
+- `email_notify_*` are fail-open (only `"false"` disables); Webhook POSTs JSON when `webhook_url` is non-empty and the event matches `webhook_events` (unset or empty means all 8 events), with an empty `webhook_type` normalized to `auto`; every actual attempt writes `WebhookLog`, with retention controlled by `webhook_log_retention_days`; the panel "Mail Notification Settings → Webhook" provides the test button, retention days, event checkboxes, and recent deliveries; see [notifications.md](../notifications.md).
 - Template placeholders (replaced with **HTML-escaped** values; unmatched `{{...}}` are kept as-is): reply template `{{toName}}` `{{replyAuthor}}` `{{postTitle}}` `{{parentComment}}` `{{replyContent}}` `{{postUrl}}`; notification template `{{postTitle}}` `{{commentAuthor}}` `{{commentContent}}` `{{postUrl}}`; unescaped raw HTML: reply template `{{replyContentHtml}}`, `{{parentCommentHtml}}`, notification template `{{commentContentHtml}}`. See [mail.md](../mail.md).

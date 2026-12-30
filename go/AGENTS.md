@@ -104,7 +104,7 @@ go test ./internal/repository/sqlite -run Migrate -v   # 只跑迁移用例
 
 ## 7. 常见坑
 
-- **迁移编号是各端私有的**：Go / Node 都到 0011、Worker 到 0012，且同一条迁移的编号互不相同
+- **迁移编号是各端私有的**：Go / Node 都到 0013、Worker 到 0014，且同一条迁移的编号互不相同
   （Go `0006_mail_log` vs Node `0007_mail_log`；Go `0002_verify_record_origin` ≈ Worker `0003`）。
   照另一端的编号给这一端补迁移会撞车，只能在本端序列末尾追加。
 - **同一张表有两份 DDL**：`InitSchema`（建新库）与 `migrate.go`（给旧库补表/补列），改列必须

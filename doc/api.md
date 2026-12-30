@@ -23,7 +23,7 @@
 | 200 | 请求成功 |
 | 400 | 参数错误：缺少必填字段、格式/长度/状态值/IP/CIDR 非法等 |
 | 401 | 未授权：未携带 token 或 token 失效 |
-| 403 | 禁止访问：来源不在 `allow_origin` 白名单、IP/邮箱被封禁或拉黑、登录失败过多、评论点赞关闭 |
+| 403 | 禁止访问：来源不在 `allow_origin` 白名单、IP/邮箱被封禁或拉黑、登录失败过多、评论点赞关闭、文章评论已关闭（`COMMENTS_CLOSED`） |
 | 404 | 资源/路由不存在：点赞接口的评论不存在或未通过审核；未匹配的 `/api/*`、已鉴权后未匹配的 `/admin/*` 返回 `Not found` |
 | 413 | 请求体过大：普通 `/api`、`/admin` 超过 1 MiB，或 `/admin/data/import/*` 超过 16 MiB，文案 `Request body too large` |
 | 429 | 请求过于频繁：提交冷却（默认同 IP 60 秒一条，`admin_email` 不受限）、公开列表（默认 120 次/分钟）、点赞（默认 30 次/60 秒）、验证挑战（默认 60 次/分钟）、验证答案（默认 30 次/分钟）、邮件令牌/链接确认类端点（共享固定 30 次/分钟）；验证与评论限流由对应设置键调整，`0` 关闭 |
@@ -46,8 +46,8 @@
 | 文件 | 接口 |
 | --- | --- |
 | [api/admin-auth.md](./api/admin-auth.md) | `POST /admin/login`、`PUT /admin/password`、`GET /admin/security/sessions`、`POST /admin/security/sessions/revoke-all`、`POST /admin/logout` |
-| [api/admin-settings.md](./api/admin-settings.md) | `GET` / `PUT /admin/settings`、`POST /admin/settings/test-email` |
-| [api/admin-comments.md](./api/admin-comments.md) | `GET /admin/comments/list`、`PUT /admin/comments/status`、`PUT /admin/comments/edit`、`PUT /admin/comments/post-slug`、`POST /admin/comments/reply` |
+| [api/admin-settings.md](./api/admin-settings.md) | `GET` / `PUT /admin/settings`、`POST /admin/settings/test-email`、`POST /admin/settings/test-webhook` |
+| [api/admin-comments.md](./api/admin-comments.md) | `GET /admin/comments/list`、`PUT /admin/comments/status`、`PUT /admin/comments/edit`、`PUT /admin/comments/post-slug`、`POST /admin/comments/reply`、`GET /admin/posts/closed`、`POST` / `DELETE /admin/posts/close` |
 | [api/admin-insights.md](./api/admin-insights.md) | `GET /admin/stats/overview`、`GET /admin/verify/overview`、`GET /admin/verify/records`、`GET /admin/stats/users`、`GET /admin/stats/users/comments` |
-| [api/admin-maintenance.md](./api/admin-maintenance.md) | `POST` / `DELETE /admin/links/trust`、`GET /admin/mails`、`POST` / `DELETE /admin/users/blacklist` |
+| [api/admin-maintenance.md](./api/admin-maintenance.md) | `POST` / `DELETE /admin/links/trust`、`GET /admin/mails`、`GET /admin/webhook/logs`、`POST` / `DELETE /admin/users/blacklist` |
 | [api/admin-data.md](./api/admin-data.md) | `GET /admin/data/export/comments`、`GET /admin/data/export/settings`、`POST /admin/data/import/comments`、`POST /admin/data/import/settings` |

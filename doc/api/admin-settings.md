@@ -28,9 +28,16 @@
 
 **成功**：`200 A test email has been sent`。**失败**：`400 Admin email is not configured. `；`400 邮件发送失败，请检查 SMTP 配置`。
 
+## 发送测试 Webhook (POST `/admin/settings/test-webhook`)
+
+> 向当前 `webhook_url` 同步发送一条测试消息，事件名为 `test`；绕过 `webhook_events` 事件过滤，并写入一条 `WebhookLog`（见 [notifications.md](../notifications.md) 第 5 节）。请求体无。
+
+**成功**：`200 Webhook test sent successfully`，`data: { status, statusCode, durationMs, error }`（`status` 为 `sent`；`error` 为空串）。
+**失败**：未配置 `webhook_url`（空串）返回 `400 Webhook URL is not configured`（无 `data`）；发送失败返回 `400 Webhook test failed`，`data` 同上（`status` 为 `failed`）；`401 Invalid token`。
+
 ## 设置键参考
 
-> 84 个可写键。开关类键（`email_verify_enabled`、`comment_likes_enabled`、`comment_sort_switchable`、`comment_pin_enabled`、`comment_featured_enabled`、`blogger_like_enabled`、`email_notify_new_comment`、`email_notify_reply`、`link_security_enabled`、`link_sync_enabled`、`link_dormant_notice_enabled`、`emoji_enabled`、`avatar_enabled`）只接受 `""` / `"true"` / `"false"`，否则 `400 <key> 只能是 true 或 false`；数值类键只接受范围内的十进制整数（前导零归一化），否则 `400 <key> 必须是 <min>-<max> 之间的整数`；URL 类键（`verify_base_url`、`comment_verify_cap_instance_url`、`comment_verify_cap_widget_url`）错误为 `<key> 必须是 http(s) 开头的完整地址` / `<key> 不能超过 500 个字符`。读取脏值回落默认或夹取；`admin_password`、`comment_verify_secret` 不开放读写，`trust_proxy_override` 仅由 `GET` 下发。
+> 86 个可写键。开关类键（`email_verify_enabled`、`comment_likes_enabled`、`comment_sort_switchable`、`comment_pin_enabled`、`comment_featured_enabled`、`blogger_like_enabled`、`email_notify_new_comment`、`email_notify_reply`、`link_security_enabled`、`link_sync_enabled`、`link_dormant_notice_enabled`、`emoji_enabled`、`avatar_enabled`）只接受 `""` / `"true"` / `"false"`，否则 `400 <key> 只能是 true 或 false`；数值类键（如 `mail_log_retention_days`、`webhook_log_retention_days`、`comment_close_after_days`、`comment_cooldown_seconds` 等）只接受范围内的十进制整数（前导零归一化，空串 / 负数 / 小数拒绝），否则 `400 <key> 必须是 <min>-<max> 之间的整数`；URL 类键（`verify_base_url`、`comment_verify_cap_instance_url`、`comment_verify_cap_widget_url`）错误为 `<key> 必须是 http(s) 开头的完整地址` / `<key> 不能超过 500 个字符`。读取脏值回落默认或夹取；`admin_password`、`comment_verify_secret` 不开放读写，`trust_proxy_override` 仅由 `GET` 下发。
 
 ### `basic` 组
 
@@ -54,6 +61,7 @@
 - `comment_pin_enabled`（`false`）：置顶开关，fail-closed；公开列表置顶优先
 - `comment_featured_enabled`（`false`）：精选标识开关，fail-closed
 - `blogger_like_enabled`（`false`）：博主赞/标记开关，fail-closed；`blogger_liked = 1` 的评论 `likeCount` 额外 +1
+- `comment_close_after_days`（`0`）：按文章自动关闭评论的天数 0–3650，`0` = 关闭；`> 0` 且该文章已有一条任意状态的评论时，首条评论时间（`MIN(pub_date)`）+ N 天 ≤ 当前时间即关闭；无评论的文章不自动关闭；错误 `comment_close_after_days 必须是 0-3650 之间的整数`；读取脏值回落 `0`、超过上限夹取到 3650；手动关闭与之独立，见 [admin-comments.md](./admin-comments.md) 与 [public-comments.md](./public-comments.md)
 
 ### `email` 组
 
@@ -63,11 +71,12 @@
 - `email_enabled`（`true`）：发信总开关
 - `email_verify_enabled`（`false`）/ `verify_base_url`（空）：同 `basic` 组；`email` 分组也返回
 - `mail_log_retention_days`（`30`）：外发邮件日志保留天数 0–3650，`0` = 永久保留
+- `webhook_log_retention_days`（`30`）：Webhook 投递日志保留天数 0–3650，`0` = 永久保留；错误 `webhook_log_retention_days 必须是 0-3650 之间的整数`；写入时清理过期行，导入 / 导出与导出快照均支持
 - `reply_template`（空）/ `notification_template`（空）：回复 / 新评论通知模板（占位符见下）
 - `email_notify_new_comment`（`true`）/ `email_notify_reply`（`true`）：新评论 / 回复通知事件开关，fail-open
 - `webhook_url`（空）：空串关闭；非空须为 ≤500 字符的 http(s) 绝对 URL、无控制字符；错误 `webhook_url 只允许 http/https 地址` / `webhook_url 不能超过 500 个字符` / `webhook_url 不能包含控制字符`
 - `webhook_type`（`auto`）：`auto` / `feishu` / `dingtalk` / `discord` / `telegram`，空串归一 `auto`；错误 `webhook_type 只能是 auto / feishu / dingtalk / discord / telegram`
-- `webhook_events`（`new_comment,pending_comment,verify_failed,mail_failed`）：逗号分隔的事件集合；错误 `webhook_events 只能包含 new_comment / pending_comment / verify_failed / mail_failed`；写入按固定顺序归一
+- `webhook_events`（全部 8 个：`new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted`）：逗号分隔的事件集合；错误 `webhook_events 只能包含 new_comment / pending_comment / comment_approved / comment_rejected / verify_failed / mail_failed / dormant_notice / mail_retry_exhausted`；写入按固定顺序归一；未配置或空串时按全部 8 个事件投递
 
 ### `security` 组
 
@@ -125,8 +134,9 @@
 - 三个生命周期开关（`comment_pin_enabled`、`comment_featured_enabled`、`blogger_like_enabled`）均 fail-closed；关闭时公开列表不展示对应标记（数据保留）；置顶优先；`blogger_liked = 1` 的评论 `likeCount` 额外 +1。
 - `comment_auto_approve = "false"` 时全部评论转 `pending`；否则命中任一垃圾规则（关键词、链接数、正文长度、重复内容，阈值 `0` 不启用）的评论转 `pending`。
 - `comment_likes_enabled` 关闭时公开列表不下发 `likeCount` / `liked`；`comment_sort_options` 只影响前台按钮展示，不限制公开接口 `sort`。
+- `comment_close_after_days > 0` 时，文章首条评论（任何状态）时间 + N 天 ≤ 当前时间即自动关闭；无评论不自动关闭；手动关闭（`ClosedPost`）独立生效。关闭后公开提交返回 `403`（`reason: "COMMENTS_CLOSED"`），公开列表始终下发 `comments_closed`，管理员回复不受影响。
 
 ### `email` 组：事件通知与 Webhook
 
-- `email_notify_*` 为 fail-open（仅 `"false"` 关闭）；Webhook 在 `webhook_url` 非空且事件命中 `webhook_events` 时 POST JSON，`webhook_type` 空串归一 `auto`；详见 [notifications.md](../notifications.md)。
+- `email_notify_*` 为 fail-open（仅 `"false"` 关闭）；Webhook 在 `webhook_url` 非空且事件命中 `webhook_events`（未配置或空串按全部 8 个事件）时 POST JSON，`webhook_type` 空串归一 `auto`；每次实际尝试写入 `WebhookLog`，保留天数由 `webhook_log_retention_days` 决定；面板「邮件通知设置 → Webhook」提供测试按钮、保留天数、事件勾选与最近投递；详见 [notifications.md](../notifications.md)。
 - 模板占位符（替换为 **HTML 转义后** 的值，未匹配的 `{{...}}` 保持原样）：回复模板 `{{toName}}` `{{replyAuthor}}` `{{postTitle}}` `{{parentComment}}` `{{replyContent}}` `{{postUrl}}`；通知模板 `{{postTitle}}` `{{commentAuthor}}` `{{commentContent}}` `{{postUrl}}`；不转义的原样 HTML：回复模板 `{{replyContentHtml}}`、`{{parentCommentHtml}}`，通知模板 `{{commentContentHtml}}`。见 [mail.md](../mail.md)。

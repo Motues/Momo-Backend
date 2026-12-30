@@ -67,12 +67,15 @@
 | `email_secure` | 是否使用 SSL/TLS 加密 |
 | `email_enabled` | 是否启用邮件通知 |
 | `mail_log_retention_days` | 邮件日志保留天数，默认 `"30"`；仅 0–3650 整数，`"0"` 为永久保留 |
+| `webhook_log_retention_days` | Webhook 投递日志保留天数，默认 `"30"`；仅 0–3650 整数，`"0"` 为永久保留 |
+| `webhook_events` | Webhook 事件订阅（逗号分隔），默认全部 8 个：`new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted`；只允许这些 token，写入按固定顺序归一 |
 | `reply_template` | 回复通知邮件模板 |
 | `notification_template` | 新评论通知邮件模板 |
 | `comment_auto_approve` | 是否自动审核通过 |
 | `comment_likes_enabled` | 评论点赞总开关，默认 `"false"`；fail-closed，关闭时点赞接口 403 且列表不下发 `likeCount` / `liked` |
 | `comment_sort_order` | 默认排序，默认 `"oldest"`；取值 `oldest` / `newest`，未知值回落 `oldest`；回复恒按时间正序 |
 | `comment_sort_switchable` | 访客能否切换排序，默认 `"true"`；fail-open，仅明确 `"false"` 关闭 |
+| `comment_close_after_days` | 按文章自动关闭评论的天数，默认 `"0"`（关闭）；仅 0–3650 整数；首条评论（任意状态）时间 + N 天 ≤ 当前时间即关闭，无评论不自动关闭；手动关闭见 `ClosedPost` |
 | `comment_spam_keywords` | 垃圾关键词 JSON 数组，不区分大小写，命中正文/昵称/网址判为垃圾 |
 | `comment_spam_max_links` | 链接数上限，默认 `"0"` 不限制（建议 3）；正文链接 + 个人网址超过即判垃圾 |
 | `comment_spam_min_length` | 正文最少字符数，默认 `"0"` 不限制（建议 5），按 **Unicode 码点**计 |
@@ -107,7 +110,7 @@
 | `comment_verify_log_challenge` | 是否记录签发挑战事件（`VerifyRecord.event = 'challenge'`），默认记录（非 `"false"` 即记录） |
 | `password_changed` | 是否已修改默认密码 |
 
-- **其余可写键（默认值）**：表情 `emoji_enabled="true"`、`emoji_cdn_url=""`、`emoji_cdn_urls` 默认为内置源 `["https://open.motues.top/emoji/owo.json"]`；头像 `avatar_enabled="true"`、`avatar_source="default"`、`avatar_custom_url=""`；评论区 `comment_pin_enabled` / `comment_featured_enabled` / `blogger_like_enabled` 默认 `"false"`，`comment_sort_options="newest,oldest"`；限流与登录保护 `comment_cooldown_seconds="60"`、`comment_list_rate_limit="120"`、`comment_list_rate_window_seconds="60"`、`comment_like_rate_limit="30"`、`comment_like_rate_window_seconds="60"`、`login_attempt_limit="5"`、`login_lockout_minutes="30"`、`login_attempt_window_minutes="10"`；通知 `email_notify_new_comment="true"`、`email_notify_reply="true"`、`webhook_url=""`、`webhook_type="auto"`、`webhook_events="new_comment,pending_comment,verify_failed,mail_failed"`；`trust_proxy="false"`。全部 80 键默认值以 `doc/vectors/settings-export-v1.json` 为准。
+- **其余可写键（默认值）**：表情 `emoji_enabled="true"`、`emoji_cdn_url=""`、`emoji_cdn_urls` 默认为内置源 `["https://open.motues.top/emoji/owo.json"]`；头像 `avatar_enabled="true"`、`avatar_source="default"`、`avatar_custom_url=""`；评论区 `comment_pin_enabled` / `comment_featured_enabled` / `blogger_like_enabled` 默认 `"false"`，`comment_sort_options="newest,oldest"`；限流与登录保护 `comment_cooldown_seconds="60"`、`comment_list_rate_limit="120"`、`comment_list_rate_window_seconds="60"`、`comment_like_rate_limit="30"`、`comment_like_rate_window_seconds="60"`、`login_attempt_limit="5"`、`login_lockout_minutes="30"`、`login_attempt_window_minutes="10"`；通知 `email_notify_new_comment="true"`、`email_notify_reply="true"`、`webhook_url=""`、`webhook_type="auto"`；`trust_proxy="false"`。全部 86 键默认值以 `doc/vectors/settings-export-v1.json` 为准。
 ## 表：`EmailVerification`
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|
@@ -175,6 +178,28 @@
 
 - **索引**：`idx_ml_created(created_at)` 列表倒序 + 保留期清理；`idx_ml_status(status)` 按成功/失败筛选。
 - **说明**：外发邮件日志（管理面板「邮件管理」数据源，见 `doc/mail.md` 第 6 节）；只记真正尝试发送的邮件，SMTP 未配置或 `email_enabled="false"` 导致的跳过不记。发送失败同样记一行（错误仍抛给调用方），默认保留 30 天，写入时顺带清理过期行。
+## 表：`WebhookLog`
+| 字段 | 类型 | 约束 | 说明 |
+|------|------|------|------|
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 自增 ID |
+| `event` | TEXT | NOT NULL | 事件名：8 个 Webhook 事件之一或测试事件 `test` |
+| `type` | TEXT | NOT NULL | 解析后的 Webhook 类型：`feishu` / `dingtalk` / `discord` / `telegram` / `generic` |
+| `status` | TEXT | NOT NULL | `sent` / `failed` |
+| `status_code` | INTEGER | — | HTTP 状态码；网络错误或缺省时为 NULL |
+| `duration_ms` | INTEGER | NOT NULL DEFAULT 0 | 请求耗时（毫秒） |
+| `error` | TEXT | — | 失败原因（成功为 NULL，写库前截断到 500 字符） |
+| `created_at` | TEXT | NOT NULL | 投递时间（ISO 8601 UTC） |
+
+- **索引**：`idx_wl_created(created_at)` 列表倒序 + 保留期清理；`idx_wl_event(event)` 按事件筛选；`idx_wl_status(status)` 按成功/失败筛选。
+- **说明**：Webhook 投递日志（面板「邮件通知设置 → Webhook」近期投递的数据源，见 `doc/notifications.md` 第 5 节）；只记录真正尝试过的推送，**不保存 Webhook URL 与消息正文**。默认保留 30 天（`webhook_log_retention_days`，`0` 为永久保留），写入时顺带清理过期行。迁移：Node.js / Go `0012_webhook_log`，Worker `0013_webhook_log`。
+## 表：`ClosedPost`
+| 字段 | 类型 | 约束 | 说明 |
+|------|------|------|------|
+| `post_slug` | TEXT | PRIMARY KEY | 文章唯一标识 |
+| `created_at` | TEXT | NOT NULL | 手动关闭时间（ISO 8601 UTC） |
+
+- **索引**：主键 `post_slug`。
+- **说明**：手动关闭评论的文章列表（`POST` / `DELETE /admin/posts/close`，见 `doc/api/admin-comments.md`）；命中即关闭公开提交。自动关闭按 `comment_close_after_days` 与该文章 `MIN(Comment.pub_date)` 实时推导，**不落库**；没有评论的文章不自动关闭。迁移：Node.js / Go `0013_closed_post`，Worker `0014_closed_post`。
 ## 表：`VerifyRecord`
 | 字段 | 类型 | 约束 | 说明 |
 |------|------|------|------|

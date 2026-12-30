@@ -21,17 +21,42 @@
 
 **数据库变更**：
 - 新增公开评论列表与认证明细复合索引：`Comment(post_slug, status, pub_date, id)`、`Comment(parent_id)`、`VerifyRecord(post_slug, created_at)`、`VerifyRecord(ip_address, created_at)`。Node.js / Go 自迁移 `0011_public_list_indexes`，Worker `0012_public_list_indexes`；均为 `CREATE INDEX IF NOT EXISTS`，无需手工 SQL。
+- 新增 `WebhookLog` 表（Webhook 投递日志，面板「邮件通知设置 → Webhook」近期投递的数据源）：Node.js / Go 自迁移 `0012_webhook_log`，Worker `0013_webhook_log`；均为 `CREATE TABLE IF NOT EXISTS` + 索引，无需手工 SQL。
+- 新增 `ClosedPost` 表（手动关闭评论的文章列表）：Node.js / Go 自迁移 `0013_closed_post`，Worker `0014_closed_post`；`CREATE TABLE IF NOT EXISTS`，无需手工 SQL。自动关闭按 `comment_close_after_days` 与首条评论时间实时推导，不落库。
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_comment_post_status_date ON "Comment"("post_slug", "status", "pub_date", "id");
 CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
 CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
 CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
+
+-- Webhook 投递日志：只记真正尝试过的推送，不保存 Webhook URL 与消息正文；默认保留 30 天
+CREATE TABLE IF NOT EXISTS "WebhookLog" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "event" TEXT NOT NULL,
+    "type" TEXT NOT NULL,
+    "status" TEXT NOT NULL,
+    "status_code" INTEGER,
+    "duration_ms" INTEGER NOT NULL DEFAULT 0,
+    "error" TEXT,
+    "created_at" TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wl_created ON "WebhookLog"("created_at");
+CREATE INDEX IF NOT EXISTS idx_wl_event ON "WebhookLog"("event");
+CREATE INDEX IF NOT EXISTS idx_wl_status ON "WebhookLog"("status");
+
+-- 手动关闭评论的文章：命中即关闭公开提交；自动关闭按首条评论时间实时推导，不落库
+CREATE TABLE IF NOT EXISTS "ClosedPost" (
+    "post_slug" TEXT NOT NULL PRIMARY KEY,
+    "created_at" TEXT NOT NULL
+);
 ```
 
-- **升级**：Node.js / Go 替换代码并重启，自迁移 `0011_public_list_indexes` 自动补索引；Worker 部署后首次请求触发 `0012_public_list_indexes`，也可在 D1 控制台执行上方 SQL（同 `worker/schemas/comment.sql`）。
-- **新增设置键（无需 SQL）**：`verify_challenge_rate_limit`（`"60"`，0 关闭）、`verify_challenge_rate_window_seconds`（`"60"`）、`verify_solution_rate_limit`（`"30"`，0 关闭）、`verify_solution_rate_window_seconds`（`"60"`）。系统设置导出快照随之变为 **84** 个键。
+- **升级**：Node.js / Go 替换代码并重启，自迁移 `0011_public_list_indexes`、`0012_webhook_log`、`0013_closed_post` 自动补齐；Worker 部署后首次请求触发 `0012_public_list_indexes`、`0013_webhook_log`、`0014_closed_post`，也可在 D1 控制台执行上方 SQL（同 `worker/schemas/comment.sql`）。
+- **新增设置键（无需 SQL）**：`verify_challenge_rate_limit`（`"60"`，0 关闭）、`verify_challenge_rate_window_seconds`（`"60"`）、`verify_solution_rate_limit`（`"30"`，0 关闭）、`verify_solution_rate_window_seconds`（`"60"`）；`comment_close_after_days`（`"0"`，basic 组，0–3650，`0` 关闭，按文章首条评论时间自动关闭）；`webhook_log_retention_days`（`"30"`，email 组，0–3650，`0` 永久保留）。`webhook_events` 默认值扩展为全部 8 个事件：`new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted`。系统设置导出快照随之变为 **86** 个键。
 - **其他行为变化**：三端统一安全响应头（管理面板 CSP + 验证结果页 CSP）、普通请求体上限 1 MiB / 导入接口 16 MiB（超限 413 JSON）、未匹配 `/api/*` 与鉴权后 `/admin/*` 返回 JSON 404、缺失面板返回 503 JSON；`/api/verify/challenge`、`/api/verify/solution` 新增可配置限流，邮件令牌/链接确认类端点共享 30 次/分钟固定令牌桶；分页 `page` 夹取到 1–100000，公开评论列表改为 SQL 层分页，父评论不可见的已审核子评论按顶层展示。
+- **Webhook 与评论关闭**：Webhook 扩展为 8 个事件（评论状态真正变化、邮箱验证自动通过、休眠提醒发送成功、邮件重试耗尽等），每次实际投递写 `WebhookLog`（保留天数可配），新增 `POST /admin/settings/test-webhook` 与 `GET /admin/webhook/logs`；失败邮件重试队列处理时保留未到期项，队列项耗尽时触发 `mail_retry_exhausted`。新增按文章手动关闭 / 恢复评论接口（`GET /admin/posts/closed`、`POST` / `DELETE /admin/posts/close`）、自动关闭设置 `comment_close_after_days`、公开提交 `403 COMMENTS_CLOSED` 与公开列表 `comments_closed` 字段（管理员回复不受影响）。
+- **评论导入与管理面板**：评论导入支持 `clientKey` / `parentKey` 临时父评论映射与 `idMap` 返回，有效行整批原子写入（详见 [api/admin-data.md](./api/admin-data.md)）；管理面板新增英文（`en-US`）全量界面翻译，默认仍为 `zh-CN`，顶栏与登录页可切换并持久化到 `localStorage.momo_dashboard_locale`。
 - **响应形状统一**：Go / Worker 的公开评论嵌套模式不下发 `parentId`、叶子始终带 `replies: []`，扁平模式保留 `parentId`（顶层为 `null`）且不下发 `replies`；后台评论列表、用户评论与评论导出的可空字段统一回落空串（`url` 为空时省略）。`GET /admin/stats/overview` 的 `topCommenters` 并列排序统一为最近评论时间降序、再按 `author` / `email` 升序。
 
 ## `v1.9.0` 版本
