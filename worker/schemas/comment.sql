@@ -197,6 +197,23 @@ CREATE TABLE IF NOT EXISTS AdminLoginHistory (
 );
 CREATE INDEX IF NOT EXISTS idx_alh_created ON AdminLoginHistory(created_at);
 
+-- WebhookLog table：Webhook 投递日志（管理面板「通知设置 → Webhook」的最近投递数据源）
+-- 不保存 webhook URL 与消息正文（URL 可能含密钥），只记录事件/类型/状态/耗时/错误。
+-- 新库靠本文件建表，已有 D1 由启动自迁移 0013_webhook_log 补齐。
+CREATE TABLE IF NOT EXISTS WebhookLog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event TEXT NOT NULL,
+    type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    status_code INTEGER,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wl_created ON WebhookLog(created_at);
+CREATE INDEX IF NOT EXISTS idx_wl_event ON WebhookLog(event);
+CREATE INDEX IF NOT EXISTS idx_wl_status ON WebhookLog(status);
+
 -- ClosedPost table：手动关闭评论的文章列表（自动关闭按首条评论时间实时推导，不落库）
 -- 新库靠本文件建表，已有 D1 由启动自迁移 0014_closed_post 补齐。
 CREATE TABLE IF NOT EXISTS ClosedPost (

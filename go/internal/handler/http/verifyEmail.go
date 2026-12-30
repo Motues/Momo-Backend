@@ -40,11 +40,19 @@ func (h *CommentHandler) VerifyEmail(c *gin.Context) {
 		return
 	}
 
+	pendingComments, _ := h.Repo.PendingCommentsByEmail(c.Request.Context(), email)
 	approvedCount, err := h.Repo.VerifyEmail(c.Request.Context(), token, email)
 	if err != nil {
 		log.Printf("邮箱验证失败: %v", err)
 		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(verificationResultPage(false, "验证处理失败，请稍后重试")))
 		return
+	}
+	for _, comment := range pendingComments {
+		content := comment.ContentText
+		if len([]rune(content)) > 500 {
+			content = string([]rune(content)[:500])
+		}
+		go utils.SendWebhookEvent("comment_approved", "评论已通过审核", "文章："+comment.PostSlug+"\n作者："+comment.Author+"\n内容："+content)
 	}
 
 	msg := "邮箱验证成功！"

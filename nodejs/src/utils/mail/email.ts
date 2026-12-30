@@ -115,7 +115,18 @@ export async function processMailRetryQueue(): Promise<void> {
   const remaining: QueuedMail[] = [];
   const now = Date.now();
   for (const item of queue) {
-    if (now < item.nextAt || item.attempts >= MAIL_RETRY_MAX_ATTEMPTS) continue;
+    if (item.attempts >= MAIL_RETRY_MAX_ATTEMPTS) {
+      void sendWebhookEvent(
+        "mail_retry_exhausted",
+        "邮件重试次数已用尽",
+        `类型：${item.type}\n收件人：${item.to}\n主题：${item.subject}\n原因：达到最大重试次数`
+      );
+      continue;
+    }
+    if (now < item.nextAt) {
+      remaining.push(item);
+      continue;
+    }
     try {
       await sendEmail(config, {
         from: item.from,
@@ -124,7 +135,7 @@ export async function processMailRetryQueue(): Promise<void> {
         html: item.html,
         type: item.type,
       }, { enqueueOnFailure: false });
-    } catch {
+    } catch (error) {
       const attempts = item.attempts + 1;
       if (attempts < MAIL_RETRY_MAX_ATTEMPTS) {
         remaining.push({
@@ -132,6 +143,12 @@ export async function processMailRetryQueue(): Promise<void> {
           attempts,
           nextAt: now + MAIL_RETRY_BASE_DELAY_MS * Math.pow(2, attempts - 1),
         });
+      } else {
+        void sendWebhookEvent(
+          "mail_retry_exhausted",
+          "邮件重试次数已用尽",
+          `类型：${item.type}\n收件人：${item.to}\n主题：${item.subject}\n错误：${String(error)}`
+        );
       }
     }
   }
@@ -547,6 +564,21 @@ export async function hasUnverifiedToken(email: string): Promise<boolean> {
  * 批准某邮箱的所有待审核评论
  */
 export async function approvePendingComments(email: string): Promise<number> {
+  const pendingRows = db
+    .select({
+      id: schema.comments.id,
+      post_slug: schema.comments.post_slug,
+      author: schema.comments.author,
+      content_text: schema.comments.content_text,
+    })
+    .from(schema.comments)
+    .where(
+      and(
+        eq(schema.comments.email, email),
+        eq(schema.comments.status, "pending")
+      )
+    )
+    .all() as unknown as { id: number; post_slug: string; author: string; content_text: string }[];
   const result = await db
     .update(schema.comments)
     .set({ status: "approved" })
@@ -557,6 +589,13 @@ export async function approvePendingComments(email: string): Promise<number> {
       )
     )
     .run();
+  for (const row of pendingRows) {
+    void sendWebhookEvent(
+      "comment_approved",
+      "评论已通过审核",
+      `文章：${row.post_slug}\n作者：${row.author}\n内容：${String(row.content_text ?? "").slice(0, 500)}`
+    );
+  }
   return result.changes || 0;
 }
 

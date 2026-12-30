@@ -32,7 +32,8 @@ const DEFAULT_FORM = {
 	email_notify_reply: 'true',
 	webhook_url: '',
 	webhook_type: 'auto',
-	webhook_events: 'new_comment,pending_comment,verify_failed,mail_failed',
+	webhook_events: 'new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted',
+	webhook_log_retention_days: '30',
 };
 
 let router;
@@ -490,7 +491,10 @@ describe('EmailSettings - 布局交互', () => {
 		await mountSettings();
 		layout().vm.$emit('refresh');
 		await flushPromises();
-		expect(requestMock.get).toHaveBeenCalledTimes(2);
+		const settingsCalls = requestMock.get.mock.calls.filter(([url]) => url === '/admin/settings');
+		const logCalls = requestMock.get.mock.calls.filter(([url]) => url === '/admin/webhook/logs');
+		expect(settingsCalls).toHaveLength(2);
+		expect(logCalls).toHaveLength(2);
 	});
 
 	it('logout 事件清除 token 并跳转登录页', async () => {
@@ -500,5 +504,118 @@ describe('EmailSettings - 布局交互', () => {
 		await flushPromises();
 		expect(localStorage.getItem('token')).toBeNull();
 		expect(pushSpy).toHaveBeenCalledWith('/login');
+	});
+});
+
+describe('EmailSettings - Webhook 测试与投递记录', () => {
+	const webhookButton = () => wrapper.get('[data-test="test-webhook-button"]');
+	const withLogs = (logs = []) => (url) => {
+		if (url === '/admin/webhook/logs') {
+			return Promise.resolve({ code: 200, data: { list: logs, total: logs.length, retentionDays: 30 } });
+		}
+		return Promise.resolve({ code: 200, data: {} });
+	};
+
+	it('默认值：Webhook 投递日志保留 30 天，可加载自定义值', async () => {
+		await mountSettings(withLogs());
+		expect(wrapper.vm.form.webhook_log_retention_days).toBe('30');
+		expect(wrapper.get('[data-test="webhook-log-retention-days"]').element.value).toBe('30');
+
+		wrapper.unmount();
+		wrapper = undefined;
+		await mountSettings(() => Promise.resolve({ code: 200, data: { webhook_log_retention_days: '7' } }));
+		expect(wrapper.vm.form.webhook_log_retention_days).toBe('7');
+	});
+
+	it('Webhook 事件选项包含新增事件', async () => {
+		await mountSettings(withLogs());
+		const text = wrapper.get('#setting-webhook').text();
+		expect(text).toContain('评论通过');
+		expect(text).toContain('评论拒绝');
+		expect(text).toContain('休眠提醒');
+		expect(text).toContain('邮件重试耗尽');
+	});
+
+	it('Webhook 日志保留天数脏值归一化后再提交', async () => {
+		const cases = [
+			['7', '7'],
+			['030', '30'],
+			['-5', '0'],
+			['99999', '3650'],
+			['abc', '30'],
+			['', '30'],
+		];
+		for (const [input, expected] of cases) {
+			await mountSettings(withLogs());
+			await wrapper.get('[data-test="webhook-log-retention-days"]').setValue(input);
+			await saveButton().trigger('click');
+			await flushPromises();
+			expect(lastPayload().webhook_log_retention_days, input).toBe(expected);
+			wrapper.unmount();
+			wrapper = undefined;
+		}
+	});
+
+	it('点击测试 Webhook：POST test-webhook、提示成功并刷新投递记录', async () => {
+		await mountSettings(withLogs());
+		await webhookButton().trigger('click');
+		await flushPromises();
+		expect(requestMock.post).toHaveBeenCalledWith('/admin/settings/test-webhook');
+		expect(toastMock.success).toHaveBeenCalledWith('测试 Webhook 已发送');
+		const logCalls = requestMock.get.mock.calls.filter(([url]) => url === '/admin/webhook/logs');
+		expect(logCalls.length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('测试 Webhook 失败时展示错误信息或默认文案', async () => {
+		await mountSettings(withLogs());
+		requestMock.post.mockRejectedValueOnce({ response: { data: { message: 'HTTP 500' } } });
+		await webhookButton().trigger('click');
+		await flushPromises();
+		expect(toastMock.error).toHaveBeenCalledWith('测试 Webhook 发送失败：HTTP 500');
+
+		requestMock.post.mockRejectedValueOnce({});
+		await webhookButton().trigger('click');
+		await flushPromises();
+		expect(toastMock.error).toHaveBeenCalledWith('测试 Webhook 发送失败');
+	});
+
+	it('展示最近投递记录：事件/类型/状态/耗时/错误，空列表显示占位', async () => {
+		await mountSettings(
+			withLogs([
+				{
+					id: 1,
+					event: 'comment_approved',
+					type: 'generic',
+					status: 'sent',
+					statusCode: 204,
+					durationMs: 12,
+					error: '',
+					createdAt: '2026-01-02T03:04:05.000Z',
+				},
+				{
+					id: 2,
+					event: 'test',
+					type: 'discord',
+					status: 'failed',
+					statusCode: 500,
+					durationMs: 30,
+					error: 'HTTP 500',
+					createdAt: '2026-01-02T04:04:05.000Z',
+				},
+			]),
+		);
+		expect(wrapper.findAll('[data-test="webhook-log-row"]')).toHaveLength(2);
+		const text = wrapper.get('[data-test="webhook-logs"]').text();
+		expect(text).toContain('评论通过');
+		expect(text).toContain('测试');
+		expect(text).toContain('成功');
+		expect(text).toContain('失败');
+		expect(text).toContain('HTTP 500');
+		expect(text).toContain('12 ms');
+
+		wrapper.unmount();
+		wrapper = undefined;
+		await mountSettings(withLogs([]));
+		expect(wrapper.find('[data-test="webhook-log-empty"]').exists()).toBe(true);
 	});
 });

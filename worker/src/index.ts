@@ -29,6 +29,7 @@ import { verifyOverview } from './api/admin/verifyOverview'
 import { verifyRecords } from './api/admin/verifyRecords'
 import { userList } from './api/admin/userList'
 import { listMails } from './api/admin/mailList'
+import { listWebhookLogs, testWebhook } from './api/admin/webhookLogs'
 import { listClosedPosts, closePost, reopenPost } from './api/admin/closedPosts'
 import { userComments } from './api/admin/userComments'
 import { addUserToBlacklist, removeUserFromBlacklist } from './api/admin/userBlacklist'
@@ -89,6 +90,7 @@ app.use('/admin/*', adminAuth)
 app.get('/admin/settings', getSettings);
 app.put('/admin/settings', updateSettings);
 app.post('/admin/settings/test-email', testEmail);
+app.post('/admin/settings/test-webhook', testWebhook);
 app.put('/admin/password', changePassword);
 app.post('/admin/logout', adminLogout);
 app.get('/admin/security/sessions', getSecuritySessions);
@@ -114,6 +116,7 @@ app.post('/admin/links/trust', trustLink);
 app.delete('/admin/links/trust', revokeLinkTrust);
 // 邮件发送日志（MailLog）：保留最近 30 天
 app.get('/admin/mails', listMails);
+app.get('/admin/webhook/logs', listWebhookLogs);
 app.get('/admin/data/export/settings', exportSettings);
 app.get('/admin/data/export/comments', exportComments);
 app.post('/admin/data/import/comments', importComments);

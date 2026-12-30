@@ -1,6 +1,7 @@
 import { Bindings } from '../../bindings';
 import { normalizeEmail } from '../settings/adminEmails';
 import { sendDormantNoticeEmail } from './email';
+import { sendWebhookEvent } from './notificationConfig';
 import { getSetting } from '../settings/settings';
 import {
 	DAY_MS,
@@ -241,6 +242,12 @@ export async function sweepDormantNotices(
 						expiresAt: new Date(Date.now() + params.dormantDays * DAY_MS).toISOString(),
 						notifiedAt: new Date().toISOString(),
 					});
+					await sendWebhookEvent(
+						env,
+						'dormant_notice',
+						'休眠链接提醒已发送',
+						`收件人：${candidate.email}\n链接：${candidate.url}`
+					);
 				} catch (error) {
 					// 任何异常只写服务端日志，绝不影响评论列表响应
 					console.error('[dormant] 发送休眠提醒失败（已忽略）:', error);

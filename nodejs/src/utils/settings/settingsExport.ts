@@ -134,7 +134,9 @@ export const SETTINGS_EXPORT_DEFAULTS: Readonly<Record<string, string>> = {
   email_notify_reply: "true",
   webhook_url: "",
   webhook_type: "auto",
-  webhook_events: "new_comment,pending_comment,verify_failed,mail_failed",
+  webhook_events: "new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted",
+  // Webhook 投递日志保留天数：0 = 永久保留
+  webhook_log_retention_days: "30",
 };
 
 export interface ExportedSettings {

@@ -99,7 +99,19 @@ export async function processMailRetryQueue(env: Bindings): Promise<void> {
   const remaining: QueuedMail[] = [];
   const now = Date.now();
   for (const item of queue) {
-    if (now < item.nextAt || item.attempts >= MAIL_RETRY_MAX_ATTEMPTS) continue;
+    if (item.attempts >= MAIL_RETRY_MAX_ATTEMPTS) {
+      await sendWebhookEvent(
+        env,
+        'mail_retry_exhausted',
+        '邮件重试次数已用尽',
+        `类型：${item.type}\n收件人：${item.to}\n主题：${item.subject}\n原因：达到最大重试次数`
+      );
+      continue;
+    }
+    if (now < item.nextAt) {
+      remaining.push(item);
+      continue;
+    }
     try {
       await smtpFetch(env, {
         to: item.to,
@@ -108,7 +120,7 @@ export async function processMailRetryQueue(env: Bindings): Promise<void> {
         type: item.type,
         from: item.from,
       }, { enqueueOnFailure: false });
-    } catch {
+    } catch (error: any) {
       const attempts = item.attempts + 1;
       if (attempts < MAIL_RETRY_MAX_ATTEMPTS) {
         remaining.push({
@@ -116,6 +128,13 @@ export async function processMailRetryQueue(env: Bindings): Promise<void> {
           attempts,
           nextAt: now + MAIL_RETRY_BASE_DELAY_MS * Math.pow(2, attempts - 1),
         });
+      } else {
+        await sendWebhookEvent(
+          env,
+          'mail_retry_exhausted',
+          '邮件重试次数已用尽',
+          `类型：${item.type}\n收件人：${item.to}\n主题：${item.subject}\n错误：${error?.message ?? String(error)}`
+        );
       }
     }
   }
@@ -449,9 +468,22 @@ export async function saveVerificationToken(env: Bindings, email: string, token:
  * 批准某邮箱的所有待审核评论
  */
 export async function approvePendingComments(env: Bindings, email: string): Promise<number> {
+  const { results } = await env.MOMO_DB.prepare(
+    "SELECT id, post_slug, author, content_text FROM Comment WHERE email = ? AND status = 'pending'"
+  )
+    .bind(email)
+    .all<{ id: number; post_slug: string; author: string; content_text: string }>();
   const result = await env.MOMO_DB.prepare(
     "UPDATE Comment SET status = 'approved' WHERE email = ? AND status = 'pending'"
   ).bind(email).run();
+  for (const row of results || []) {
+    await sendWebhookEvent(
+      env,
+      'comment_approved',
+      '评论已通过审核',
+      `文章：${row.post_slug}\n作者：${row.author}\n内容：${String(row.content_text || '').slice(0, 500)}`
+    );
+  }
   return result.meta.changes || 0;
 }
 

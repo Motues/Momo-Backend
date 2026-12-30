@@ -238,6 +238,38 @@ export const mailLogs = sqliteTable(
   })
 );
 
+/**
+ * WebhookLog 表 — Webhook 投递日志（管理面板「通知设置 → Webhook」的数据源）
+ *
+ * 只记录真正尝试过的推送；不保存 webhook URL 与消息正文（URL 可能携带密钥）。
+ * 保留天数由设置项 webhook_log_retention_days 决定（默认 30 天，0 = 永久保留）。
+ */
+export const webhookLogs = sqliteTable(
+  "WebhookLog",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** 事件名（8 个事件 + test） */
+    event: text("event").notNull(),
+    /** 解析后的 Webhook 类型：feishu / dingtalk / discord / telegram / generic */
+    type: text("type").notNull(),
+    /** sent / failed */
+    status: text("status").notNull(),
+    /** HTTP 状态码；网络错误时为 NULL */
+    status_code: integer("status_code"),
+    /** 请求耗时（毫秒） */
+    duration_ms: integer("duration_ms").notNull().default(0),
+    /** 失败原因（成功时为 NULL，截断到 500 字符） */
+    error: text("error"),
+    /** 推送时间（ISO 8601 UTC） */
+    created_at: text("created_at").notNull(),
+  },
+  (table) => ({
+    createdIdx: index("idx_wl_created").on(table.created_at),
+    eventIdx: index("idx_wl_event").on(table.event),
+    statusIdx: index("idx_wl_status").on(table.status),
+  })
+);
+
 /** ClosedPost 表 — 手动关闭评论的文章（自动关闭按首条评论时间实时推导，不落库） */
 export const closedPosts = sqliteTable("ClosedPost", {
   post_slug: text("post_slug").primaryKey(),

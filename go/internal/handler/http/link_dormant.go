@@ -477,7 +477,9 @@ func (h *CommentHandler) maybeSendDormantNotices(
 			// notify_count = 已有值 + 1（没有记录时为 1，由仓储的 upsert 保证）
 			if err := repo.UpsertDormantNotice(parent.Request.Context(), notice); err != nil {
 				log.Printf("[WARN] 休眠提醒：写入提醒记录失败: %v", err)
+				return
 			}
+			go utils.SendWebhookEvent("dormant_notice", "休眠链接提醒已发送", "收件人："+recipient+"\n链接："+notice.URL)
 		})
 	}
 }

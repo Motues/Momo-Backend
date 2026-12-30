@@ -144,7 +144,7 @@ export const SETTINGS_CATALOG = [
 		route: '/settings/email',
 		get title() { return t('settings.catalog.webhook.title') },
 		get keywords() { return t('settings.catalog.webhook.keywords').split('|'); },
-		keys: ['webhook_url', 'webhook_type', 'webhook_events'],
+		keys: ['webhook_url', 'webhook_type', 'webhook_events', 'webhook_log_retention_days'],
 	},
 
 	// 访问控制

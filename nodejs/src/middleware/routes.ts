@@ -33,6 +33,7 @@ import {
   changePassword,
   logout,
   testEmail,
+  testWebhook,
   listClosedPostList,
   closePostHandler,
   reopenPostHandler,
@@ -43,6 +44,7 @@ import {
   verifyOverview,
   verifyRecords,
   mailList,
+  webhookLogs,
   getSecuritySessions,
   revokeAllSessions,
   health,
@@ -82,6 +84,7 @@ router.post("/api/verify/solution", verifySolution);
 router.get("/admin/settings", getSettings);
 router.put("/admin/settings", updateSettings);
 router.post("/admin/settings/test-email", testEmail);
+router.post("/admin/settings/test-webhook", testWebhook);
 router.put("/admin/password", changePassword);
 router.post("/admin/logout", logout);
 router.get("/admin/security/sessions", getSecuritySessions);
@@ -109,6 +112,7 @@ router.get("/admin/verify/records", verifyRecords);
 
 // Admin 邮件管理（外发邮件日志，默认保留 30 天）
 router.get("/admin/mails", mailList);
+router.get("/admin/webhook/logs", webhookLogs);
 
 // Admin user blacklist
 router.post("/admin/users/blacklist", addUserToBlacklist);

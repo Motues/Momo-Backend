@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import CommentService from "../../orm/commentService";
 import { getQueryNumber, getQueryString } from "../../utils/core/url";
 import { checkKey, extractToken, isValidCommentStatus } from "../../utils/security/security";
+import { sendWebhookEvent } from "../../utils/mail/notificationConfig";
 
 export default async (c: Context): Promise<Response> => {
   const authHeader = c.req.header("Authorization") || "";
@@ -34,6 +35,20 @@ export default async (c: Context): Promise<Response> => {
   }
 
   await CommentService.updateCommentStatus(commentId, status);
+
+  if (status === "approved" && existing.status !== "approved") {
+    void sendWebhookEvent(
+      "comment_approved",
+      "评论已通过审核",
+      `文章：${existing.post_slug}\n作者：${existing.author}\n内容：${String(existing.content_text ?? "").slice(0, 500)}`
+    );
+  } else if (status === "rejected" && existing.status !== "rejected") {
+    void sendWebhookEvent(
+      "comment_rejected",
+      "评论已被拒绝",
+      `文章：${existing.post_slug}\n作者：${existing.author}\n内容：${String(existing.content_text ?? "").slice(0, 500)}`
+    );
+  }
 
   return c.json({ code: 200, message: `Comment status updated` });
 };

@@ -26,7 +26,7 @@ describe('测试基础设施', () => {
 		expect(statements.some((s) => /CREATE TABLE IF NOT EXISTS Comment/i.test(s))).toBe(true);
 	});
 
-	it('createSchema 应建出 schemas/comment.sql 里的十二张表', async () => {
+	it('createSchema 应建出 schemas/comment.sql 里的十三张表', async () => {
 		await createSchema();
 		const names = await tableNames();
 		for (const table of EXPECTED_TABLES) {
@@ -39,6 +39,7 @@ describe('测试基础设施', () => {
 		// DormantNotice 是休眠提醒的状态机：新库建表，旧库靠 0008 迁移补齐
 		// CommentLike 是评论点赞：新库建表，旧库靠 0009 迁移补齐
 		// AdminLoginHistory 是管理员登录历史：新库建表，旧库靠 0010 迁移补齐
+		// WebhookLog 是 Webhook 投递日志：新库建表，旧库靠 0013 迁移补齐
 		// ClosedPost 是手动关闭评论的文章列表：新库建表，旧库靠 0014 迁移补齐
 		expect(EXPECTED_TABLES).toHaveLength(13);
 		expect(names).toContain('VerifyRecord');
@@ -48,6 +49,7 @@ describe('测试基础设施', () => {
 		expect(names).toContain('DormantNotice');
 		expect(names).toContain('CommentLike');
 		expect(names).toContain('AdminLoginHistory');
+		expect(names).toContain('WebhookLog');
 		expect(names).toContain('ClosedPost');
 	});
 

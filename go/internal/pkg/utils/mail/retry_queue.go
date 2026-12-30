@@ -2,6 +2,7 @@ package mail
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"momo-backend-go/internal/pkg/utils/settings"
@@ -71,7 +72,13 @@ func ProcessMailRetryQueue() {
 	now := time.Now().UnixMilli()
 	remaining := make([]queuedMail, 0, len(queue))
 	for _, item := range queue {
-		if now < item.NextAt || item.Attempts >= mailRetryMaxAttempts {
+		if item.Attempts >= mailRetryMaxAttempts {
+			go SendWebhookEvent("mail_retry_exhausted", "邮件重试次数已用尽",
+				fmt.Sprintf("类型：%s\n收件人：%s\n主题：%s\n原因：达到最大重试次数", item.Type, item.To, item.Subject))
+			continue
+		}
+		if now < item.NextAt {
+			remaining = append(remaining, item)
 			continue
 		}
 		err := service.sendRawInternal(item.Type, item.To, item.Subject, item.HTML, false)
@@ -81,6 +88,9 @@ func ProcessMailRetryQueue() {
 				item.Attempts = attempts
 				item.NextAt = now + mailRetryBaseDelayMs*int64(1<<(attempts-1))
 				remaining = append(remaining, item)
+			} else {
+				go SendWebhookEvent("mail_retry_exhausted", "邮件重试次数已用尽",
+					fmt.Sprintf("类型：%s\n收件人：%s\n主题：%s\n错误：%s", item.Type, item.To, item.Subject, err.Error()))
 			}
 		}
 	}

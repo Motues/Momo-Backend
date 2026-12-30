@@ -163,6 +163,22 @@ const SCHEMA_DDL = `
   );
   CREATE INDEX IF NOT EXISTS idx_alh_created ON "AdminLoginHistory"("created_at");
 
+  -- Webhook 投递日志（管理面板「通知设置 → Webhook」的最近投递数据源）
+  -- 不保存 webhook URL / 正文（URL 可能含密钥），只记录事件、类型、状态、耗时与错误
+  CREATE TABLE IF NOT EXISTS "WebhookLog" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "event" TEXT NOT NULL,
+    "type" TEXT NOT NULL,
+    "status" TEXT NOT NULL,
+    "status_code" INTEGER,
+    "duration_ms" INTEGER NOT NULL DEFAULT 0,
+    "error" TEXT,
+    "created_at" TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_wl_created ON "WebhookLog"("created_at");
+  CREATE INDEX IF NOT EXISTS idx_wl_event ON "WebhookLog"("event");
+  CREATE INDEX IF NOT EXISTS idx_wl_status ON "WebhookLog"("status");
+
   -- 手动关闭评论的文章列表（管理端「按文章关闭评论」）
   -- 自动关闭（comment_close_after_days）按文章首条评论时间实时推导，不落库
   CREATE TABLE IF NOT EXISTS "ClosedPost" (
@@ -333,6 +349,25 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_comment_parent ON "Comment"("parent_id");
       CREATE INDEX IF NOT EXISTS idx_vr_slug_created ON "VerifyRecord"("post_slug", "created_at");
       CREATE INDEX IF NOT EXISTS idx_vr_ip_created ON "VerifyRecord"("ip_address", "created_at");
+    `,
+  },
+  {
+    id: "0012_webhook_log",
+    description: "新增 WebhookLog 表（Webhook 投递记录）",
+    sql: `
+      CREATE TABLE IF NOT EXISTS "WebhookLog" (
+        "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+        "event" TEXT NOT NULL,
+        "type" TEXT NOT NULL,
+        "status" TEXT NOT NULL,
+        "status_code" INTEGER,
+        "duration_ms" INTEGER NOT NULL DEFAULT 0,
+        "error" TEXT,
+        "created_at" TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_wl_created ON "WebhookLog"("created_at");
+      CREATE INDEX IF NOT EXISTS idx_wl_event ON "WebhookLog"("event");
+      CREATE INDEX IF NOT EXISTS idx_wl_status ON "WebhookLog"("status");
     `,
   },
   {

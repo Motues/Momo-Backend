@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "系统设置导出（GET /admin/data/export/settings）的完整快照口径 v1。导出必须包含下表的全部可写设置键（当前 80 个）；数据库里没有的键按下表补「生效默认值」（= 各端读取该键时的实际默认行为，不是面板输入框的初值）。导入仍只写文件里出现的键。表情的 emoji_cdn_urls 是跨键回落的（空列表 → 旧单地址键 emoji_cdn_url → 内置默认源），所以缺 emoji_cdn_urls 时导出的是解析后的生效列表，而不是直接写默认源（否则会把旧单地址键覆盖掉）。敏感键统一置空并在 sensitiveOmitted 里登记。三端逐字一致。",
+  "note": "系统设置导出（GET /admin/data/export/settings）的完整快照口径 v1。导出必须包含下表的全部可写设置键（当前 86 个）；数据库里没有的键按下表补「生效默认值」（= 各端读取该键时的实际默认行为，不是面板输入框的初值）。导入仍只写文件里出现的键。表情的 emoji_cdn_urls 是跨键回落的（空列表 → 旧单地址键 emoji_cdn_url → 内置默认源），所以缺 emoji_cdn_urls 时导出的是解析后的生效列表，而不是直接写默认源（否则会把旧单地址键覆盖掉）。敏感键统一置空并在 sensitiveOmitted 里登记。三端逐字一致。",
   "defaults": {
     "admin_comment_key": "",
     "admin_comment_key_enabled": "false",
@@ -69,7 +69,8 @@
     "email_notify_reply": "true",
     "webhook_url": "",
     "webhook_type": "auto",
-    "webhook_events": "new_comment,pending_comment,verify_failed,mail_failed",
+    "webhook_events": "new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted",
+    "webhook_log_retention_days": "30",
     "mail_log_retention_days": "30",
     "notification_template": "",
     "notify_email": "",

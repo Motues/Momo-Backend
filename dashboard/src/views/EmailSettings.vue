@@ -224,6 +224,67 @@
               </label>
             </div>
           </div>
+          <div class="flex flex-wrap items-center gap-3 pt-4 border-t border-gray-100">
+            <button @click="handleTestWebhook" :disabled="testingWebhook"
+              data-test="test-webhook-button"
+              class="self-start sm:self-auto px-5 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors text-sm font-medium flex items-center justify-center gap-2 shrink-0 whitespace-nowrap min-w-[152px]">
+              <i v-if="testingWebhook" class="fa-solid fa-circle-notch animate-spin"></i>
+              <i v-else class="fa-solid fa-paper-plane"></i>
+              {{ testingWebhook ? t('settings.email.webhook.testing') : t('settings.email.webhook.testButton') }}
+            </button>
+            <p class="text-xs text-gray-400">{{ t('settings.email.webhook.testHint') }}</p>
+          </div>
+          <div class="max-w-xs">
+            <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.email.webhook.retentionLabel') }}</label>
+            <input v-model.number="form.webhook_log_retention_days" type="number" min="0" max="3650" step="1"
+              data-test="webhook-log-retention-days"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent text-sm" />
+            <p class="text-xs text-gray-400 mt-1">{{ t('settings.email.webhook.retentionHint') }}</p>
+          </div>
+          <div class="border-t border-gray-100 pt-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 class="text-sm font-semibold text-gray-800 flex items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left text-teal-500"></i> {{ t('settings.email.webhook.logTitle') }}
+              </h3>
+              <button type="button" data-test="webhook-log-refresh" :disabled="loadingWebhookLogs"
+                @click="loadWebhookLogs"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-teal-600 border border-teal-200 rounded-md hover:bg-teal-50 disabled:opacity-50 transition-colors shrink-0">
+                <i class="fa-solid fa-arrows-rotate" :class="{ 'animate-spin': loadingWebhookLogs }"></i>
+                {{ t('settings.email.webhook.logRefresh') }}
+              </button>
+            </div>
+            <p class="text-xs text-gray-400 mb-2">{{ t('settings.email.webhook.logHint') }}</p>
+            <div v-if="webhookLogs.length > 0" class="overflow-x-auto" data-test="webhook-logs">
+              <table class="min-w-full text-xs text-left border-collapse">
+                <thead class="text-gray-400 border-b border-gray-100">
+                  <tr>
+                    <th class="py-1.5 pe-3 font-medium whitespace-nowrap">{{ t('settings.email.webhook.logTime') }}</th>
+                    <th class="py-1.5 pe-3 font-medium whitespace-nowrap">{{ t('settings.email.webhook.logEvent') }}</th>
+                    <th class="py-1.5 pe-3 font-medium whitespace-nowrap">{{ t('settings.email.webhook.logType') }}</th>
+                    <th class="py-1.5 pe-3 font-medium whitespace-nowrap">{{ t('settings.email.webhook.logStatus') }}</th>
+                    <th class="py-1.5 pe-3 font-medium whitespace-nowrap">{{ t('settings.email.webhook.logDuration') }}</th>
+                    <th class="py-1.5 font-medium whitespace-nowrap">{{ t('settings.email.webhook.logError') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="log in webhookLogs" :key="log.id" data-test="webhook-log-row" class="border-b border-gray-50 text-gray-600">
+                    <td class="py-1.5 pe-3 whitespace-nowrap">{{ formatWebhookLogTime(log.createdAt) }}</td>
+                    <td class="py-1.5 pe-3 whitespace-nowrap">{{ webhookEventLabel(log.event) }}</td>
+                    <td class="py-1.5 pe-3 whitespace-nowrap">{{ log.type }}</td>
+                    <td class="py-1.5 pe-3 whitespace-nowrap">
+                      <span :class="log.status === 'sent' ? 'text-green-600' : 'text-red-600'">
+                        {{ log.status === 'sent' ? t('settings.email.webhook.logStatusSent') : t('settings.email.webhook.logStatusFailed') }}
+                      </span>
+                      <span v-if="log.statusCode != null" class="text-gray-400"> ({{ log.statusCode }})</span>
+                    </td>
+                    <td class="py-1.5 pe-3 whitespace-nowrap">{{ log.durationMs }} ms</td>
+                    <td class="py-1.5 max-w-[240px] truncate" :title="log.error">{{ log.error || '-' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="text-xs text-gray-400" data-test="webhook-log-empty">{{ t('settings.email.webhook.logEmpty') }}</p>
+          </div>
         </div>
       </section>
 
@@ -297,14 +358,19 @@ const form = reactive({
   email_notify_reply: 'true',
   webhook_url: '',
   webhook_type: 'auto',
-  webhook_events: 'new_comment,pending_comment,verify_failed,mail_failed',
+  webhook_events: 'new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted',
+  webhook_log_retention_days: '30',
 })
 
 const WEBHOOK_EVENT_OPTIONS = [
   { get label() { return t('settings.email.notifications.eventNewComment') }, value: 'new_comment' },
   { get label() { return t('settings.email.notifications.eventPendingComment') }, value: 'pending_comment' },
+  { get label() { return t('settings.email.notifications.eventCommentApproved') }, value: 'comment_approved' },
+  { get label() { return t('settings.email.notifications.eventCommentRejected') }, value: 'comment_rejected' },
   { get label() { return t('settings.email.notifications.eventVerifyFailed') }, value: 'verify_failed' },
   { get label() { return t('settings.email.notifications.eventMailFailed') }, value: 'mail_failed' },
+  { get label() { return t('settings.email.notifications.eventDormantNotice') }, value: 'dormant_notice' },
+  { get label() { return t('settings.email.notifications.eventMailRetryExhausted') }, value: 'mail_retry_exhausted' },
 ]
 const WEBHOOK_EVENT_VALUES = WEBHOOK_EVENT_OPTIONS.map((option) => option.value)
 const enabledWebhookEvents = computed({
@@ -332,6 +398,59 @@ const normalizedMailLogRetentionDays = computed(() => {
   if (parsed <= 0) return 0
   return Math.min(parsed, 3650)
 })
+
+const normalizedWebhookLogRetentionDays = computed(() => {
+  const parsed = parseInt(form.webhook_log_retention_days, 10)
+  if (!Number.isFinite(parsed)) return 30
+  if (parsed <= 0) return 0
+  return Math.min(parsed, 3650)
+})
+
+const webhookLogs = ref([])
+const loadingWebhookLogs = ref(false)
+const testingWebhook = ref(false)
+
+const loadWebhookLogs = async () => {
+  loadingWebhookLogs.value = true
+  try {
+    const res = await request.get('/admin/webhook/logs', { params: { pageSize: 10 } })
+    if (res?.code === 200 && Array.isArray(res.data?.list)) {
+      webhookLogs.value = res.data.list
+    }
+  } catch (e) {
+    console.error('Failed to load webhook logs:', e)
+  } finally {
+    loadingWebhookLogs.value = false
+  }
+}
+
+const formatWebhookLogTime = (str) => {
+  if (!str) return '-'
+  const date = new Date(str)
+  return Number.isNaN(date.getTime()) ? str : date.toLocaleString()
+}
+
+const webhookEventLabel = (event) => {
+  if (event === 'test') return t('settings.email.webhook.logEventTest')
+  const option = WEBHOOK_EVENT_OPTIONS.find((item) => item.value === event)
+  return option ? option.label : event
+}
+
+const handleTestWebhook = async () => {
+  testingWebhook.value = true
+  try {
+    const res = await request.post('/admin/settings/test-webhook')
+    if (res?.code === 200) {
+      toast.success(t('settings.email.webhook.testSent'))
+    }
+  } catch (e) {
+    const message = e?.response?.data?.message || e?.message
+    toast.error(message ? t('settings.email.webhook.testFailedDetail', { message }) : t('settings.email.webhook.testFailed'))
+  } finally {
+    testingWebhook.value = false
+    await loadWebhookLogs()
+  }
+}
 
 const takeSnapshot = () => JSON.stringify({ ...form })
 
@@ -368,6 +487,7 @@ const loadSettings = async () => {
   }
   initialSnapshot = takeSnapshot()
   isDirty.value = false
+  await loadWebhookLogs()
 }
 
 onMounted(() => {
@@ -386,11 +506,13 @@ const saveSettings = async () => {
     }
     // 邮件保存天数：归一化后再提交（0 = 永久保留）
     payload.mail_log_retention_days = String(normalizedMailLogRetentionDays.value);
+    payload.webhook_log_retention_days = String(normalizedWebhookLogRetentionDays.value);
     const res = await request.put('/admin/settings', payload)
     if (res.code === 200) {
       saved.value = true
       // 回写归一化后的值：避免输入框里留着 "030" 这类与库中不一致的写法
       form.mail_log_retention_days = normalizedMailLogRetentionDays.value
+      form.webhook_log_retention_days = normalizedWebhookLogRetentionDays.value
       toast.success(t('settings.common.savedToast'))
       initialSnapshot = takeSnapshot()
       isDirty.value = false

@@ -18,6 +18,7 @@ import {
   upsertDormantNotice,
 } from "../../orm/dormantNoticeService";
 import { VERIFY_BASE_URL_KEY } from "../verify/verifySettings";
+import { sendWebhookEvent } from "./notificationConfig";
 
 /**
  * 休眠链接的**惰性提醒**（见 doc/link_security.md 第 2.7 节）。
@@ -129,5 +130,10 @@ export async function notifyDormantLinks(
       notifiedAt: new Date(nowMs).toISOString(),
     });
     LogService.info("休眠链接提醒已发送", { email: item.email, url: item.url, days });
+    void sendWebhookEvent(
+      "dormant_notice",
+      "休眠链接提醒已发送",
+      `收件人：${item.email}\n链接：${item.url}`
+    );
   }
 }

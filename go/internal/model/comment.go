@@ -77,6 +77,19 @@ type MailLog struct {
 	CreatedAt string `db:"created_at" json:"createdAt"`
 }
 
+// WebhookLog Webhook 投递日志的一行（只记录真正尝试过的推送）。
+//
+// 不保存 webhook URL 与消息正文；Status 为 sent / failed，StatusCode 在网络错误时为 null。
+type WebhookLog struct {
+	ID         int64  `db:"id" json:"id"`
+	Event      string `db:"event" json:"event"`
+	Type       string `db:"type" json:"type"`
+	Status     string `db:"status" json:"status"`
+	StatusCode *int   `json:"statusCode"`
+	DurationMs int64  `db:"duration_ms" json:"durationMs"`
+	Error      string `db:"error" json:"error"`
+	CreatedAt  string `db:"created_at" json:"createdAt"`
+}
 
 // ClosedPost 手动关闭评论的文章（自动关闭按首条评论时间实时推导，不落库）。
 type ClosedPost struct {

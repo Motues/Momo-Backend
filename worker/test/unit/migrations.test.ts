@@ -30,6 +30,7 @@ const MIGRATION_ID_COMMENT_LIKE = '0009_comment_like';
 const MIGRATION_ID_ADMIN_LOGIN_HISTORY = '0010_admin_login_history';
 const MIGRATION_ID_COMMENT_LIFECYCLE = '0011_comment_lifecycle';
 const MIGRATION_ID_PUBLIC_LIST_INDEXES = '0012_public_list_indexes';
+const MIGRATION_ID_WEBHOOK_LOG = '0013_webhook_log';
 const MIGRATION_ID_CLOSED_POST = '0014_closed_post';
 /** 已发布的迁移 id 列表（顺序即执行顺序）：新增迁移时必须同步这里 */
 const MIGRATION_IDS = [
@@ -45,6 +46,7 @@ const MIGRATION_IDS = [
 	MIGRATION_ID_ADMIN_LOGIN_HISTORY,
 	MIGRATION_ID_COMMENT_LIFECYCLE,
 	MIGRATION_ID_PUBLIC_LIST_INDEXES,
+	MIGRATION_ID_WEBHOOK_LOG,
 	MIGRATION_ID_CLOSED_POST,
 ];
 

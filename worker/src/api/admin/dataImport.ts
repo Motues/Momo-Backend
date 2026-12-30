@@ -34,6 +34,11 @@ import {
   validateMailLogRetentionDays,
 } from '../../utils/mail/mailLog';
 import {
+  WEBHOOK_LOG_RETENTION_KEY,
+  resolveWebhookLogRetentionDays,
+  validateWebhookLogRetentionDays,
+} from '../../utils/mail/webhookLog';
+import {
   COMMENT_CLOSE_AFTER_DAYS_KEY,
   resolveCommentCloseAfterDays,
   validateCommentCloseAfterDays,
@@ -433,6 +438,7 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     "email_verify_enabled",
     "verify_base_url",
     "mail_log_retention_days",
+    WEBHOOK_LOG_RETENTION_KEY,
     "comment_verify_enabled",
     "comment_verify_difficulty",
     "comment_verify_instr_enabled",
@@ -586,6 +592,12 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
       return c.json({ code: 400, message: retentionError }, 400);
     }
   }
+  if (WEBHOOK_LOG_RETENTION_KEY in body) {
+    const retentionError = validateWebhookLogRetentionDays(body[WEBHOOK_LOG_RETENTION_KEY]);
+    if (retentionError) {
+      return c.json({ code: 400, message: retentionError }, 400);
+    }
+  }
   if (COMMENT_CLOSE_AFTER_DAYS_KEY in body) {
     const closeError = validateCommentCloseAfterDays(body[COMMENT_CLOSE_AFTER_DAYS_KEY]);
     if (closeError) {
@@ -633,6 +645,8 @@ export const importSettings = async (c: Context<{ Bindings: Bindings }>) => {
     } else if (key === LINK_DORMANT_DAYS_KEY) await setSetting(c.env, key, String(parseDormantDays(value)));
     else if (key === MAIL_LOG_RETENTION_KEY) {
       await setSetting(c.env, key, String(resolveMailLogRetentionDays(value)));
+    } else if (key === WEBHOOK_LOG_RETENTION_KEY) {
+      await setSetting(c.env, key, String(resolveWebhookLogRetentionDays(value)));
     } else if (key === COMMENT_CLOSE_AFTER_DAYS_KEY) {
       await setSetting(c.env, key, String(resolveCommentCloseAfterDays(value)));
     } else if (key === VERIFY_BASE_URL_KEY) await setSetting(c.env, key, normalizeVerifyBaseUrl(value));

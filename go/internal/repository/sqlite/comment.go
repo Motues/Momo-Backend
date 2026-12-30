@@ -174,6 +174,25 @@ func InitSchema(db *sqlx.DB) error {
 		return err
 	}
 
+	// WebhookLog table：Webhook 投递日志（见 doc/notifications.md）。
+	// 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库由 0012 迁移补表。
+	webhookLogSchema := `
+	CREATE TABLE IF NOT EXISTS WebhookLog (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		event TEXT NOT NULL,
+		type TEXT NOT NULL,
+		status TEXT NOT NULL,
+		status_code INTEGER,
+		duration_ms INTEGER NOT NULL DEFAULT 0,
+		error TEXT,
+		created_at TEXT NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_wl_created ON WebhookLog(created_at);
+	CREATE INDEX IF NOT EXISTS idx_wl_event ON WebhookLog(event);
+	CREATE INDEX IF NOT EXISTS idx_wl_status ON WebhookLog(status);`
+	if _, err := db.Exec(webhookLogSchema); err != nil {
+		return err
+	}
 
 	// ClosedPost table：手动关闭评论的文章（自动关闭按首条评论时间实时推导，不落库）。
 	// 纯新增表：靠 IF NOT EXISTS 在每次启动时补齐，已有数据库由 0013 迁移补表。
@@ -1440,6 +1459,101 @@ func (r *commentRepo) ListMailLogs(ctx context.Context, q model.MailLogQuery) (*
 	return &model.MailLogList{List: logs, Total: total}, nil
 }
 
+// ListWebhookLogs 管理端 Webhook 投递日志列表：保留窗口、status / event / search 筛选，
+// 按 created_at DESC, id DESC 排序；status_code 为 NULL 时下发 null。
+func (r *commentRepo) ListWebhookLogs(ctx context.Context, q model.WebhookLogQuery) (*model.WebhookLogList, error) {
+	conditions := []string{}
+	args := []interface{}{}
+	if q.Since != "" {
+		conditions = append(conditions, "created_at >= ?")
+		args = append(args, q.Since)
+	}
+	switch q.Status {
+	case "sent", "failed":
+		conditions = append(conditions, "status = ?")
+		args = append(args, q.Status)
+	}
+	if q.Event != "" && q.Event != "all" {
+		conditions = append(conditions, "event = ?")
+		args = append(args, q.Event)
+	}
+	if q.Search != "" {
+		like := "%" + strings.ToLower(q.Search) + "%"
+		conditions = append(conditions, "(lower(event) LIKE ? OR lower(COALESCE(error, '')) LIKE ?)")
+		args = append(args, like, like)
+	}
+
+	where := ""
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	var total int64
+	if err := r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM WebhookLog"+where, args...); err != nil {
+		return nil, err
+	}
+
+	type webhookLogRow struct {
+		ID         int64         `db:"id"`
+		Event      string        `db:"event"`
+		Type       string        `db:"type"`
+		Status     string        `db:"status"`
+		StatusCode sql.NullInt64 `db:"status_code"`
+		DurationMs int64         `db:"duration_ms"`
+		Error      string        `db:"error"`
+		CreatedAt  string        `db:"created_at"`
+	}
+	var rows []webhookLogRow
+	query := `
+		SELECT id,
+		       COALESCE(event, '') AS event,
+		       COALESCE(type, '') AS type,
+		       COALESCE(status, '') AS status,
+		       status_code,
+		       COALESCE(duration_ms, 0) AS duration_ms,
+		       COALESCE(error, '') AS error,
+		       COALESCE(created_at, '') AS created_at
+		FROM WebhookLog` + where + `
+		ORDER BY created_at DESC, id DESC
+		LIMIT ? OFFSET ?`
+	queryArgs := append(args, q.Limit, q.Offset)
+	if err := r.db.SelectContext(ctx, &rows, query, queryArgs...); err != nil {
+		return nil, err
+	}
+	logs := make([]model.WebhookLog, 0, len(rows))
+	for _, row := range rows {
+		var statusCode *int
+		if row.StatusCode.Valid {
+			value := int(row.StatusCode.Int64)
+			statusCode = &value
+		}
+		logs = append(logs, model.WebhookLog{
+			ID:         row.ID,
+			Event:      row.Event,
+			Type:       row.Type,
+			Status:     row.Status,
+			StatusCode: statusCode,
+			DurationMs: row.DurationMs,
+			Error:      row.Error,
+			CreatedAt:  row.CreatedAt,
+		})
+	}
+	return &model.WebhookLogList{List: logs, Total: total}, nil
+}
+
+// PendingCommentsByEmail 返回该邮箱当前待审核的评论（邮箱验证通过时发 comment_approved 用）。
+func (r *commentRepo) PendingCommentsByEmail(ctx context.Context, email string) ([]*model.Comment, error) {
+	var rows []model.Comment
+	if err := r.db.SelectContext(ctx, &rows,
+		`SELECT * FROM Comment WHERE email = ? AND status = 'pending' ORDER BY id ASC`, email); err != nil {
+		return nil, err
+	}
+	out := make([]*model.Comment, len(rows))
+	for i := range rows {
+		out[i] = &rows[i]
+	}
+	return out, nil
+}
 
 // IsPostManuallyClosed 检查文章是否在手动关闭列表中。
 func (r *commentRepo) IsPostManuallyClosed(ctx context.Context, slug string) (bool, error) {

@@ -40,8 +40,14 @@ import { validateMailLogRetentionDays, resolveMailLogRetentionDays } from "../..
 import {
   NOTIFICATION_SETTINGS,
   normalizeNotificationSetting,
+  sendWebhookTest,
   validateNotificationSettings,
 } from "../../utils/mail/notificationConfig";
+import {
+  WEBHOOK_LOG_RETENTION_KEY,
+  resolveWebhookLogRetentionDays,
+  validateWebhookLogRetentionDays,
+} from "../../utils/mail/webhookLog";
 import {
   RATE_LIMIT_SETTINGS,
   normalizeRateLimitSetting,
@@ -129,6 +135,8 @@ const ALLOWED_SETTINGS = [
   "verify_base_url",
   // 外发邮件日志（面板「邮件管理」）的保留天数：0 = 永久保留
   "mail_log_retention_days",
+  // Webhook 投递日志（面板「通知设置 → Webhook」）的保留天数：0 = 永久保留
+  WEBHOOK_LOG_RETENTION_KEY,
   "comment_verify_enabled",
   "comment_verify_difficulty",
   "comment_verify_instr_enabled",
@@ -180,7 +188,7 @@ const ALLOWED_SETTINGS = [
 // 按模块分组的设置键
 const SETTINGS_GROUPS: Record<string, string[]> = {
   basic: ["site_name", "admin_email", "admin_emails", "notify_email", "verify_base_url", "email_verify_enabled", "comment_auto_approve", "comment_spam_keywords", "comment_spam_max_links", "comment_spam_min_length", "comment_spam_duplicate_window", "blogger_badge_enabled", "blogger_badge_text", "placeholder_name", "placeholder_email", "placeholder_content", "placeholder_url", "comment_likes_enabled", "comment_sort_order", "comment_sort_switchable", "comment_sort_options", "comment_pin_enabled", "comment_featured_enabled", "blogger_like_enabled", COMMENT_CLOSE_AFTER_DAYS_KEY],
-  email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template", ...NOTIFICATION_SETTINGS],
+  email: ["smtp_host", "smtp_port", "email_user", "email_password", "email_secure", "email_enabled", "email_verify_enabled", "verify_base_url", "mail_log_retention_days", "reply_template", "notification_template", ...NOTIFICATION_SETTINGS, WEBHOOK_LOG_RETENTION_KEY],
   security: ["allow_origin", "admin_comment_key", "admin_comment_key_enabled", "ip_blacklist", "email_blacklist", "comment_verify_enabled", "comment_verify_difficulty", "comment_verify_instr_enabled", "comment_verify_block_automated", "comment_verify_provider", "comment_verify_turnstile_site_key", "comment_verify_turnstile_secret_key", "comment_verify_hcaptcha_site_key", "comment_verify_hcaptcha_secret_key", "comment_verify_cap_instance_url", "comment_verify_cap_site_key", "comment_verify_cap_secret_key", "comment_verify_cap_widget_url", "comment_verify_domain_enabled", "comment_verify_retention_days", "comment_verify_log_challenge", "trust_proxy", ...RATE_LIMIT_SETTINGS],
   account: ["admin_name", "admin_token_ttl_minutes"],
   // 表情设置：启用开关 + 表情来源列表（外加兼容用的单地址键）
@@ -429,6 +437,13 @@ export async function updateSettings(c: Context): Promise<Response> {
       return c.json({ code: 400, message: retentionError }, 400);
     }
   }
+  // Webhook 日志保留天数：0–3650 的整数（0 = 永久保留）
+  if (WEBHOOK_LOG_RETENTION_KEY in body) {
+    const retentionError = validateWebhookLogRetentionDays(body[WEBHOOK_LOG_RETENTION_KEY]);
+    if (retentionError) {
+      return c.json({ code: 400, message: retentionError }, 400);
+    }
+  }
 
   const smtpChanged =
     ("smtp_host" in body) || ("smtp_port" in body) ||
@@ -489,6 +504,11 @@ export async function updateSettings(c: Context): Promise<Response> {
       // 邮件日志保留天数：存规范化后的十进制（"030" / " 30 " → "30"，0 = 永久保留）
       if (key === "mail_log_retention_days") {
         await setSetting(key, String(resolveMailLogRetentionDays(value)));
+        continue;
+      }
+      // Webhook 日志保留天数：同样存规范化后的十进制（0 = 永久保留）
+      if (key === WEBHOOK_LOG_RETENTION_KEY) {
+        await setSetting(key, String(resolveWebhookLogRetentionDays(value)));
         continue;
       }
       // API 地址：去空格与末尾斜杠后落库（格式已在上面校验）
@@ -590,5 +610,31 @@ export async function testEmail(c: Context): Promise<Response> {
     return c.json({ code: 200, message: "A test email has been sent" });
   } catch (e: any) {
     return c.json({ code: 400, message: "邮件发送失败，请检查 SMTP 配置" }, 400);
+  }
+}
+
+export async function testWebhook(c: Context): Promise<Response> {
+  if (!checkAuth(c)) {
+    return c.json({ code: 401, message: "Invalid token" }, 401);
+  }
+  try {
+    const result = await sendWebhookTest();
+    if (!result) {
+      return c.json({ code: 400, message: "Webhook URL is not configured" }, 400);
+    }
+    if (result.status === "sent") {
+      return c.json({
+        code: 200,
+        message: "Webhook test sent successfully",
+        data: result,
+      });
+    }
+    return c.json(
+      { code: 400, message: "Webhook test failed", data: result },
+      400
+    );
+  } catch (e: any) {
+    LogService.error("Webhook 测试发送异常", e);
+    return c.json({ code: 400, message: "Webhook test failed" }, 400);
   }
 }

@@ -88,8 +88,8 @@ func schemaMigrationCount(t *testing.T, db *sqlx.DB) int {
 // 因此「只有 Comment 表」的旧库上会记录 7 条（除 0002 外全部）。
 
 // baseMigrationCount 只建出 Comment 表时应当被记录的迁移条数
-// 0013_closed_post 也是纯新增表迁移，在只有 Comment 表的库上同样成功。
-const baseMigrationCount = 10
+// 0012_webhook_log / 0013_closed_post 也是纯新增表迁移，在只有 Comment 表的库上同样成功。
+const baseMigrationCount = 11
 
 // TestRunMigrationsConvertsISODateStringsToMillis 覆盖当前 schema（INTEGER 亲和性）：
 // ISO 字符串必须被改写为毫秒整数，且数值列不受影响。
@@ -225,9 +225,9 @@ func TestRunMigrationsWithoutCommentTable(t *testing.T) {
 	if err := RunMigrations(db); err != nil {
 		t.Fatalf("迁移失败不应让 RunMigrations 返回错误（避免服务起不来），实际 %v", err)
 	}
-	// 0001 / 0002 / 0010 因缺 Comment 表失败不记录；其余（含 0013_closed_post）都能在任何库上成功
-	if n := schemaMigrationCount(t, db); n != 8 {
-		t.Errorf("缺表时只应记录 8 条（纯新增表 + 新增列），实际 %d 条", n)
+	// 0001 / 0002 / 0010 因缺 Comment 表失败不记录；其余（含 0012_webhook_log / 0013_closed_post）都能在任何库上成功
+	if n := schemaMigrationCount(t, db); n != 9 {
+		t.Errorf("缺表时只应记录 9 条（纯新增表 + 新增列），实际 %d 条", n)
 	}
 
 	// 补齐表结构后再次执行应成功并记录

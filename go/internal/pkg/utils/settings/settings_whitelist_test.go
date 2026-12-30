@@ -111,6 +111,7 @@ var canonicalSettingKeys = []string{
 	"webhook_events",
 	"webhook_type",
 	"webhook_url",
+	"webhook_log_retention_days",
 }
 
 func TestAllowedSettingKeysMatchCanonicalList(t *testing.T) {

@@ -47,6 +47,7 @@ import {
 } from "../../utils/security/rateLimitConfig";
 import { parseMarkdown } from "../../utils/core/markdown";
 import { resolveMailLogRetentionDays, validateMailLogRetentionDays } from "../../utils/mail/mailLog";
+import { resolveWebhookLogRetentionDays, validateWebhookLogRetentionDays } from "../../utils/mail/webhookLog";
 import {
   COMMENT_CLOSE_AFTER_DAYS_KEY,
   resolveCommentCloseAfterDays,
@@ -444,6 +445,7 @@ export async function importSettings(c: Context): Promise<Response> {
     "email_verify_enabled",
     "verify_base_url",
     "mail_log_retention_days",
+    "webhook_log_retention_days",
     "comment_verify_enabled",
     "comment_verify_difficulty",
     "comment_verify_instr_enabled",
@@ -648,6 +650,14 @@ export async function importSettings(c: Context): Promise<Response> {
       return c.json({ code: 400, message: retentionError }, 400);
     }
   }
+  if ("webhook_log_retention_days" in (body as Record<string, unknown>)) {
+    const retentionError = validateWebhookLogRetentionDays(
+      (body as Record<string, unknown>).webhook_log_retention_days
+    );
+    if (retentionError) {
+      return c.json({ code: 400, message: retentionError }, 400);
+    }
+  }
   if (COMMENT_CLOSE_AFTER_DAYS_KEY in (body as Record<string, unknown>)) {
     const closeError = validateCommentCloseAfterDays(
       (body as Record<string, unknown>)[COMMENT_CLOSE_AFTER_DAYS_KEY]
@@ -731,6 +741,11 @@ export async function importSettings(c: Context): Promise<Response> {
     // 邮件日志保留天数：存规范化后的十进制（0 = 永久保留）
     if (key === "mail_log_retention_days") {
       await setSetting(key, String(resolveMailLogRetentionDays(value)));
+      updated.push(key);
+      continue;
+    }
+    if (key === "webhook_log_retention_days") {
+      await setSetting(key, String(resolveWebhookLogRetentionDays(value)));
       updated.push(key);
       continue;
     }

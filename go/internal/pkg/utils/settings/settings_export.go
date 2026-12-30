@@ -115,11 +115,12 @@ var settingsExportDefaults = map[string]string{
 	"login_lockout_minutes":                "30",
 	"login_attempt_window_minutes":         "10",
 	// 邮件事件通知开关与 Webhook
-	"email_notify_new_comment": "true",
-	"email_notify_reply":       "true",
-	"webhook_url":              "",
-	"webhook_type":             "auto",
-	"webhook_events":           "new_comment,pending_comment,verify_failed,mail_failed",
+	"email_notify_new_comment":   "true",
+	"email_notify_reply":         "true",
+	"webhook_url":                "",
+	"webhook_type":               "auto",
+	"webhook_events":             "new_comment,pending_comment,comment_approved,comment_rejected,verify_failed,mail_failed,dormant_notice,mail_retry_exhausted",
+	"webhook_log_retention_days": "30",
 }
 
 // SettingsExportDefaults 返回生效默认值的副本（供测试/文档比对，避免调用方改到内部表）。

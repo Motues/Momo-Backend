@@ -256,3 +256,19 @@ type MailLogList struct {
 	List  []MailLog `json:"list"`
 	Total int64     `json:"total"`
 }
+
+// WebhookLogQuery 管理端 Webhook 投递日志列表（GET /admin/webhook/logs）的查询条件。
+type WebhookLogQuery struct {
+	Status string
+	Event  string
+	Search string
+	Since  string
+	Offset int
+	Limit  int
+}
+
+// WebhookLogList Webhook 投递日志列表的查询结果（分页元信息由 handler 拼装）。
+type WebhookLogList struct {
+	List  []WebhookLog `json:"list"`
+	Total int64        `json:"total"`
+}

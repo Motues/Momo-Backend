@@ -23,6 +23,14 @@
 
 **Success**: `200 Mails fetched successfully`, `data`: `list[]` (`id`, `type`, `recipient`, `subject`, `status`, `error`, `createdAt`), `total`, `page`, `pageSize`, `retentionDays`; sorted by `created_at DESC, id DESC`, `error` is an empty string when absent, and only records within the retention window are returned (`retentionDays = 0` returns all history).
 
+## Webhook delivery log (GET `/admin/webhook/logs`)
+
+> Every actual Webhook delivery attempt is written to `WebhookLog` (when `webhook_url` is unconfigured or the event is unsubscribed, nothing is sent or recorded); only delivery metadata is stored — the **Webhook URL and message body are not stored**. Retention days are controlled by `webhook_log_retention_days` (default 30 days, `0` = permanent, max 3650); expired rows are pruned on write; see [notifications.md](../notifications.md) section 5.
+
+**Query parameters**: `page` (default 1), `pageSize` (default 20, max 100), `status` (`all` (default) / `sent` / `failed`), `event` (`all` (default) or the 8 event names + `test`), `search` (case-insensitive match on event name or error message); unknown values are not filtered.
+
+**Success**: `200 Webhook logs fetched`, `data`: `list[]` (`id`, `event`, `type`, `status`, `statusCode`, `durationMs`, `error`, `createdAt`), `total`, `page`, `pageSize`, `retentionDays`; sorted by `created_at DESC, id DESC`; `error` is an empty string when absent, `statusCode` is `null` when absent, and only records within the retention window are returned (`retentionDays = 0` returns all history).
+
 ## Add user to blacklist (POST `/admin/users/blacklist`)
 
 > Writes the email into `email_blacklist` (case-insensitive); once added, the email cannot submit comments. **Request body**: `{ "email": "spam@example.com" }`; missing email returns `400 email is required`.

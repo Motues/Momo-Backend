@@ -134,6 +134,8 @@ var allowedSettings = map[string]bool{
 	"webhook_url":              true,
 	"webhook_type":             true,
 	"webhook_events":           true,
+	// Webhook 投递日志保留天数（0 = 永久保留）
+	"webhook_log_retention_days": true,
 }
 
 // IsAllowedSetting 判断某个设置键是否允许通过后台接口读写。

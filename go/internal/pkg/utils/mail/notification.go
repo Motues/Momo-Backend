@@ -3,6 +3,9 @@ package mail
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -27,8 +30,30 @@ var NotificationSettings = []string{
 	WebhookEventsKey,
 }
 
-var webhookEventValues = []string{"new_comment", "pending_comment", "verify_failed", "mail_failed"}
+var webhookEventValues = []string{
+	"new_comment",
+	"pending_comment",
+	"comment_approved",
+	"comment_rejected",
+	"verify_failed",
+	"mail_failed",
+	"dormant_notice",
+	"mail_retry_exhausted",
+}
 var webhookTypeValues = []string{"auto", "feishu", "dingtalk", "discord", "telegram"}
+
+// WebhookLogExtraEventValues 日志里额外允许测试发送的 event 名。
+var webhookLogEventValues = append(append([]string{}, webhookEventValues...), "test")
+
+// WebhookEventAllowed 判断 event 是否是已知事件（webhook_events 配置用）。
+func WebhookEventAllowed(event string) bool {
+	return containsString(webhookEventValues, event)
+}
+
+// WebhookLogEventAllowed 判断 event 是否是 WebhookLog 里允许的取值（含 test）。
+func WebhookLogEventAllowed(event string) bool {
+	return containsString(webhookLogEventValues, event)
+}
 
 func containsString(list []string, value string) bool {
 	for _, item := range list {
@@ -75,7 +100,7 @@ func ValidateNotificationSettings(body map[string]string) string {
 		for _, token := range strings.Split(raw, ",") {
 			text := strings.ToLower(strings.TrimSpace(token))
 			if text != "" && !containsString(webhookEventValues, text) {
-				return "webhook_events 只能包含 new_comment / pending_comment / verify_failed / mail_failed"
+				return "webhook_events 只能包含 " + strings.Join(webhookEventValues, " / ")
 			}
 		}
 	}
@@ -164,6 +189,69 @@ func BuildWebhookPayload(kind, event, message, target string) map[string]interfa
 	}
 }
 
+// WebhookDeliveryResult 一次 Webhook 投递的结果（后台测试发送接口直接返回）。
+type WebhookDeliveryResult struct {
+	Status     string `json:"status"`
+	StatusCode *int   `json:"statusCode"`
+	DurationMs int64  `json:"durationMs"`
+	Error      string `json:"error"`
+}
+
+// deliverWebhook 执行一次同步 POST（5 秒超时），写 WebhookLog 并返回结果。
+func deliverWebhook(target, kind, event, message string) WebhookDeliveryResult {
+	resolved := resolveWebhookType(kind, target)
+	body := BuildWebhookPayload(kind, event, message, target)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		result := WebhookDeliveryResult{Status: WebhookStatusFailed, Error: err.Error()}
+		RecordWebhookLog(event, resolved, WebhookStatusFailed, nil, 0, result.Error)
+		return result
+	}
+	started := time.Now()
+	var statusCode *int
+	errorText := ""
+	status := WebhookStatusFailed
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Post(target, "application/json", bytes.NewReader(raw))
+	if err != nil {
+		if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+			errorText = "timeout"
+		} else if strings.Contains(strings.ToLower(err.Error()), "context deadline exceeded") ||
+			strings.Contains(strings.ToLower(err.Error()), "client.timeout exceeded") {
+			errorText = "timeout"
+		} else {
+			errorText = err.Error()
+		}
+	} else {
+		code := resp.StatusCode
+		statusCode = &code
+		resp.Body.Close()
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			status = WebhookStatusSent
+		} else {
+			errorText = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		}
+	}
+	durationMs := time.Since(started).Milliseconds()
+	if durationMs < 0 {
+		durationMs = 0
+	}
+	result := WebhookDeliveryResult{
+		Status:     status,
+		StatusCode: statusCode,
+		DurationMs: durationMs,
+		Error:      errorText,
+	}
+	if status == WebhookStatusSent {
+		result.Error = ""
+	}
+	RecordWebhookLog(event, resolved, status, statusCode, durationMs, result.Error)
+	if status == WebhookStatusFailed {
+		log.Printf("[WARN] Webhook 推送失败: event=%s statusCode=%v error=%s", event, statusCode, result.Error)
+	}
+	return result
+}
+
 // SendWebhookEvent 推送 Webhook 事件；所有错误只记日志，不影响业务请求。
 func SendWebhookEvent(event, title, message string) {
 	target := strings.TrimSpace(settings.GetSetting(WebhookURLKey))
@@ -184,19 +272,23 @@ func SendWebhookEvent(event, title, message string) {
 	if !allowed {
 		return
 	}
-	kind := settings.GetSetting(WebhookTypeKey)
-	if strings.TrimSpace(kind) == "" {
+	kind := strings.ToLower(strings.TrimSpace(settings.GetSetting(WebhookTypeKey)))
+	if kind == "" {
 		kind = "auto"
 	}
-	body := BuildWebhookPayload(kind, event, "[Momo] "+title+"\n"+message, target)
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return
+	_ = deliverWebhook(target, kind, event, "[Momo] "+title+"\n"+message)
+}
+
+// SendWebhookTest 后台「测试 Webhook」：绕过 webhook_events 过滤，同步发送测试消息并写日志。
+// webhook_url 为空时返回 ok=false（调用方返回 400）。
+func SendWebhookTest() (result WebhookDeliveryResult, ok bool) {
+	target := strings.TrimSpace(settings.GetSetting(WebhookURLKey))
+	if target == "" {
+		return WebhookDeliveryResult{}, false
 	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Post(target, "application/json", bytes.NewReader(raw))
-	if err != nil {
-		return
+	kind := strings.ToLower(strings.TrimSpace(settings.GetSetting(WebhookTypeKey)))
+	if kind == "" {
+		kind = "auto"
 	}
-	defer resp.Body.Close()
+	return deliverWebhook(target, kind, "test", "[Momo] Webhook 测试\n这是一条来自 Momo 管理面板的 Webhook 测试消息。"), true
 }

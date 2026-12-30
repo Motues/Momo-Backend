@@ -106,6 +106,10 @@ type CommentRepository interface {
 	//
 	// 写入路径在 utils（最底层发送函数 SendRaw 里记一次），这里只提供管理端列表查询。
 	ListMailLogs(ctx context.Context, q model.MailLogQuery) (*model.MailLogList, error)
+	// Webhook 投递日志（WebhookLog）的管理端列表查询；写入路径在 utils。
+	ListWebhookLogs(ctx context.Context, q model.WebhookLogQuery) (*model.WebhookLogList, error)
+	// PendingCommentsByEmail 返回该邮箱当前待审核的评论（邮箱验证通过时发 comment_approved 用）。
+	PendingCommentsByEmail(ctx context.Context, email string) ([]*model.Comment, error)
 	// 按文章关闭 / 自动关闭评论（ClosedPost）
 	IsPostManuallyClosed(ctx context.Context, slug string) (bool, error)
 	FirstCommentAtBySlug(ctx context.Context, slug string) (int64, bool, error)

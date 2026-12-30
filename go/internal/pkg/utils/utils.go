@@ -315,54 +315,68 @@ var (
 
 // ---- mail：类型别名 ----
 type (
-	EmailService = mail.EmailService
+	EmailService          = mail.EmailService
+	WebhookDeliveryResult = mail.WebhookDeliveryResult
 )
 
 // ---- mail：常量 ----
 const (
-	EmojiMaxRemoteURLLength  = mail.EmojiMaxRemoteURLLength
-	MailLogRetentionDays     = mail.MailLogRetentionDays
-	MailLogRetentionKey      = mail.MailLogRetentionKey
-	MailStatusFailed         = mail.MailStatusFailed
-	MailStatusSent           = mail.MailStatusSent
-	MailTypeCommentNotify    = mail.MailTypeCommentNotify
-	MailTypeDormantNotice    = mail.MailTypeDormantNotice
-	MailTypeLinkSync         = mail.MailTypeLinkSync
-	MailTypeReplyNotify      = mail.MailTypeReplyNotify
-	MailTypeTest             = mail.MailTypeTest
-	MailTypeVerify           = mail.MailTypeVerify
-	MaxMailLogRetentionDays  = mail.MaxMailLogRetentionDays
-	EmailNotifyNewCommentKey = mail.EmailNotifyNewCommentKey
-	EmailNotifyReplyKey      = mail.EmailNotifyReplyKey
-	WebhookURLKey            = mail.WebhookURLKey
-	WebhookTypeKey           = mail.WebhookTypeKey
-	WebhookEventsKey         = mail.WebhookEventsKey
+	EmojiMaxRemoteURLLength    = mail.EmojiMaxRemoteURLLength
+	MailLogRetentionDays       = mail.MailLogRetentionDays
+	MailLogRetentionKey        = mail.MailLogRetentionKey
+	MailStatusFailed           = mail.MailStatusFailed
+	MailStatusSent             = mail.MailStatusSent
+	MailTypeCommentNotify      = mail.MailTypeCommentNotify
+	MailTypeDormantNotice      = mail.MailTypeDormantNotice
+	MailTypeLinkSync           = mail.MailTypeLinkSync
+	MailTypeReplyNotify        = mail.MailTypeReplyNotify
+	MailTypeTest               = mail.MailTypeTest
+	MailTypeVerify             = mail.MailTypeVerify
+	MaxMailLogRetentionDays    = mail.MaxMailLogRetentionDays
+	EmailNotifyNewCommentKey   = mail.EmailNotifyNewCommentKey
+	EmailNotifyReplyKey        = mail.EmailNotifyReplyKey
+	WebhookURLKey              = mail.WebhookURLKey
+	WebhookTypeKey             = mail.WebhookTypeKey
+	WebhookEventsKey           = mail.WebhookEventsKey
+	WebhookLogRetentionKey     = mail.WebhookLogRetentionKey
+	WebhookLogRetentionDays    = mail.WebhookLogRetentionDays
+	MaxWebhookLogRetentionDays = mail.MaxWebhookLogRetentionDays
+	WebhookStatusSent          = mail.WebhookStatusSent
+	WebhookStatusFailed        = mail.WebhookStatusFailed
 )
 
 // ---- mail：函数（以变量形式转发，签名与子包一致） ----
 var (
-	BuildEmailEmojiMap               = mail.BuildEmailEmojiMap
-	EmojiHashShortcode               = mail.EmojiHashShortcode
-	EmojiShortcodeFor                = mail.EmojiShortcodeFor
-	EmojiShortcodeFromText           = mail.EmojiShortcodeFromText
-	GetService                       = mail.GetService
-	HydrateEmailEmoji                = mail.HydrateEmailEmoji
-	IsSafeEmojiImageURL              = mail.IsSafeEmojiImageURL
-	MailLogCutoff                    = mail.MailLogCutoff
-	MailLogRetentionDaysFromSettings = mail.MailLogRetentionDaysFromSettings
-	MailLogTypeAllowed               = mail.MailLogTypeAllowed
-	RecordMailLog                    = mail.RecordMailLog
-	ResolveMailLogRetentionDays      = mail.ResolveMailLogRetentionDays
-	SetNowMillisForMailLogForTest    = mail.SetNowMillisForMailLogForTest
-	SetSendMailHookForTest           = mail.SetSendMailHookForTest
-	ValidateMailLogRetentionDays     = mail.ValidateMailLogRetentionDays
-	NotificationSettings             = mail.NotificationSettings
-	ValidateNotificationSettings     = mail.ValidateNotificationSettings
-	NormalizeNotificationSetting     = mail.NormalizeNotificationSetting
-	IsEmailEventEnabled              = mail.IsEmailEventEnabled
-	BuildWebhookPayload              = mail.BuildWebhookPayload
-	SendWebhookEvent                 = mail.SendWebhookEvent
-	ProcessMailRetryQueue            = mail.ProcessMailRetryQueue
+	BuildEmailEmojiMap                  = mail.BuildEmailEmojiMap
+	EmojiHashShortcode                  = mail.EmojiHashShortcode
+	EmojiShortcodeFor                   = mail.EmojiShortcodeFor
+	EmojiShortcodeFromText              = mail.EmojiShortcodeFromText
+	GetService                          = mail.GetService
+	HydrateEmailEmoji                   = mail.HydrateEmailEmoji
+	IsSafeEmojiImageURL                 = mail.IsSafeEmojiImageURL
+	MailLogCutoff                       = mail.MailLogCutoff
+	MailLogRetentionDaysFromSettings    = mail.MailLogRetentionDaysFromSettings
+	MailLogTypeAllowed                  = mail.MailLogTypeAllowed
+	RecordMailLog                       = mail.RecordMailLog
+	ResolveMailLogRetentionDays         = mail.ResolveMailLogRetentionDays
+	SetNowMillisForMailLogForTest       = mail.SetNowMillisForMailLogForTest
+	SetSendMailHookForTest              = mail.SetSendMailHookForTest
+	ValidateMailLogRetentionDays        = mail.ValidateMailLogRetentionDays
+	NotificationSettings                = mail.NotificationSettings
+	ValidateNotificationSettings        = mail.ValidateNotificationSettings
+	NormalizeNotificationSetting        = mail.NormalizeNotificationSetting
+	IsEmailEventEnabled                 = mail.IsEmailEventEnabled
+	BuildWebhookPayload                 = mail.BuildWebhookPayload
+	SendWebhookEvent                    = mail.SendWebhookEvent
+	SendWebhookTest                     = mail.SendWebhookTest
+	WebhookEventAllowed                 = mail.WebhookEventAllowed
+	WebhookLogEventAllowed              = mail.WebhookLogEventAllowed
+	RecordWebhookLog                    = mail.RecordWebhookLog
+	ResolveWebhookLogRetentionDays      = mail.ResolveWebhookLogRetentionDays
+	ValidateWebhookLogRetentionDays     = mail.ValidateWebhookLogRetentionDays
+	WebhookLogRetentionDaysFromSettings = mail.WebhookLogRetentionDaysFromSettings
+	WebhookLogCutoff                    = mail.WebhookLogCutoff
+	ProcessMailRetryQueue               = mail.ProcessMailRetryQueue
 )
 
 // ---- verify：类型别名 ----

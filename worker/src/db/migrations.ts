@@ -232,6 +232,25 @@ const MIGRATIONS: Migration[] = [
     ],
   },
   {
+    id: '0013_webhook_log',
+    description: '新增 WebhookLog 表：Webhook 投递日志',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS WebhookLog (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         event TEXT NOT NULL,
+         type TEXT NOT NULL,
+         status TEXT NOT NULL,
+         status_code INTEGER,
+         duration_ms INTEGER NOT NULL DEFAULT 0,
+         error TEXT,
+         created_at TEXT NOT NULL
+       )`,
+      `CREATE INDEX IF NOT EXISTS idx_wl_created ON WebhookLog(created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_wl_event ON WebhookLog(event)`,
+      `CREATE INDEX IF NOT EXISTS idx_wl_status ON WebhookLog(status)`,
+    ],
+  },
+  {
     id: '0014_closed_post',
     description: '新增 ClosedPost 表：手动关闭评论的文章',
     statements: [

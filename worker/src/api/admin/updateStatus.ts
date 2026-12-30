@@ -1,6 +1,7 @@
 import { Context } from 'hono';
 import { Bindings } from '../../bindings';
 import { isValidCommentStatus } from '../../utils/security/security';
+import { sendWebhookEvent } from '../../utils/mail/notificationConfig';
 
 export const updateStatus = async (c: Context<{ Bindings: Bindings }>) => {
   const id = c.req.query('id');
@@ -26,6 +27,12 @@ export const updateStatus = async (c: Context<{ Bindings: Bindings }>) => {
   //    其下回复不应继续可见/保留旧状态）
   //  - approved / rejected：只改本条
   const shouldCascade = status === 'deleted' || status === 'pending';
+
+  const existing = await c.env.MOMO_DB.prepare(
+    'SELECT id, post_slug, author, content_text, status FROM Comment WHERE id = ?'
+  )
+    .bind(id)
+    .first<{ id: number; post_slug: string; author: string; content_text: string; status: string }>();
 
   const { success, meta } = shouldCascade
     ? await c.env.MOMO_DB.prepare(`
@@ -55,6 +62,16 @@ export const updateStatus = async (c: Context<{ Bindings: Bindings }>) => {
       code: 404,
       message: "Comment not found"
     }, 404);
+  }
+
+  if (existing && existing.status !== status) {
+    const content = String(existing.content_text || '').slice(0, 500);
+    const detail = `文章：${existing.post_slug}\n作者：${existing.author}\n内容：${content}`;
+    if (status === 'approved') {
+      await sendWebhookEvent(c.env, 'comment_approved', '评论已通过审核', detail);
+    } else if (status === 'rejected') {
+      await sendWebhookEvent(c.env, 'comment_rejected', '评论已被拒绝', detail);
+    }
   }
 
   return c.json({

@@ -23,6 +23,14 @@
 
 **成功**：`200 Mails fetched successfully`，`data`：`list[]`（`id`、`type`、`recipient`、`subject`、`status`、`error`、`createdAt`）、`total`、`page`、`pageSize`、`retentionDays`；按 `created_at DESC, id DESC` 排序，`error` 无值为空串，仅返回保留期内记录（`retentionDays = 0` 返回全部）。
 
+## Webhook 投递日志 (GET `/admin/webhook/logs`)
+
+> 每次实际尝试 Webhook 投递都会写入 `WebhookLog`（未配置 `webhook_url` 或事件未订阅时不发送也不记录）；只记录投递元数据，**不保存 Webhook URL 与消息正文**。保留天数由 `webhook_log_retention_days` 决定（默认 30 天，`0` 永久保留，上限 3650），写入时清理过期行，见 [notifications.md](../notifications.md) 第 5 节。
+
+**查询参数**：`page`（默认 1）、`pageSize`（默认 20，上限 100）、`status`（`all`（默认）/ `sent` / `failed`）、`event`（`all`（默认）或 8 个事件名 + `test`）、`search`（事件名或错误信息模糊匹配，不区分大小写）；未知取值不筛选。
+
+**成功**：`200 Webhook logs fetched`，`data`：`list[]`（`id`、`event`、`type`、`status`、`statusCode`、`durationMs`、`error`、`createdAt`）、`total`、`page`、`pageSize`、`retentionDays`；按 `created_at DESC, id DESC` 排序，`error` 无值为空串、`statusCode` 无值为 `null`，仅返回保留期内记录（`retentionDays = 0` 返回全部）。
+
 ## 将用户加入黑名单 (POST `/admin/users/blacklist`)
 
 > 写入 `email_blacklist`（不区分大小写），加入后无法提交评论。**请求体**：`{ "email": "spam@example.com" }`；缺少邮箱返回 `400 email is required`。

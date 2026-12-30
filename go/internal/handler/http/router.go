@@ -71,6 +71,7 @@ func RegisterRoutes(r *gin.Engine, h *CommentHandler) {
 			auth.GET("/settings", h.GetSettings)
 			auth.PUT("/settings", h.UpdateSettings)
 			auth.POST("/settings/test-email", h.TestEmail)
+			auth.POST("/settings/test-webhook", h.TestWebhook)
 			auth.PUT("/password", h.ChangePassword)
 			auth.POST("/logout", h.Logout)
 			auth.GET("/security/sessions", h.GetSecuritySessions)
@@ -91,6 +92,7 @@ func RegisterRoutes(r *gin.Engine, h *CommentHandler) {
 			auth.GET("/stats/users/comments", h.GetUserComments)
 			// 邮件发送日志（最底层发送函数写入，见任务规范第 3、9 节）
 			auth.GET("/mails", h.ListMails)
+			auth.GET("/webhook/logs", h.ListWebhookLogs)
 			// 休眠链接的人工确认（TrustedLink，见 doc/link_security.md 第 4 节）
 			auth.POST("/links/trust", h.TrustLink)
 			auth.DELETE("/links/trust", h.RevokeLinkTrust)

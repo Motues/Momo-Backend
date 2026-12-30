@@ -34,6 +34,7 @@ export const EXPECTED_TABLES = [
 	'Settings',
 	'TrustedLink',
 	'VerifyRecord',
+	'WebhookLog',
 ];
 
 /**
