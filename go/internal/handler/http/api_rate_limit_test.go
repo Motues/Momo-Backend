@@ -28,10 +28,10 @@ func setVerifyTestSettings(t *testing.T, values map[string]string) {
 func TestVerifyChallengeRateLimit(t *testing.T) {
 	resetState(t)
 	setVerifyTestSettings(t, map[string]string{
-		"comment_verify_enabled":                   "true",
-		"comment_verify_secret":                    "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface",
-		"verify_challenge_rate_limit":              "2",
-		"verify_challenge_rate_window_seconds":     "60",
+		"comment_verify_enabled":               "true",
+		"comment_verify_secret":                "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface",
+		"verify_challenge_rate_limit":          "2",
+		"verify_challenge_rate_window_seconds": "60",
 	})
 	remote := "203.0.113.31:1234"
 	body := `{"post_slug":"/posts/rate-limit"}`
@@ -73,9 +73,9 @@ func TestVerifySolutionRateLimit(t *testing.T) {
 func TestVerifyRateLimitZeroDisables(t *testing.T) {
 	resetState(t)
 	setVerifyTestSettings(t, map[string]string{
-		"comment_verify_enabled":              "true",
-		"comment_verify_secret":               "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface",
-		"verify_challenge_rate_limit":         "0",
+		"comment_verify_enabled":      "true",
+		"comment_verify_secret":       "feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface",
+		"verify_challenge_rate_limit": "0",
 	})
 	remote := "203.0.113.33:1234"
 	for i := 0; i < 4; i++ {

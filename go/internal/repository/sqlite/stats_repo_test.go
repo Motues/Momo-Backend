@@ -354,11 +354,11 @@ func TestGetStatsOverviewWindowMetrics(t *testing.T) {
 		_, repo := newTestRepo(t)
 		seedComments(t, repo,
 			sampleComment("/p", "alice", "a@x.com", dayAtIndex(0)+3_600_000, "approved"), // 窗口内
-			sampleComment("/p", "bob", "b@x.com", dayAtIndex(-2), "pending"),              // 窗口内
-			sampleComment("/p", "alice", "a@x.com", dayAtIndex(-6), "rejected"),           // 窗口内（含所有状态）
-			sampleComment("/p", "alice", "a@x.com", dayAtIndex(-7), "approved"),           // 上一窗口
-			sampleComment("/p", "carol", "c@x.com", dayAtIndex(-13), "approved"),          // 上一窗口起点（含）
-			sampleComment("/p", "dave", "d@x.com", dayAtIndex(-14), "approved"),           // 两个窗口之外
+			sampleComment("/p", "bob", "b@x.com", dayAtIndex(-2), "pending"),             // 窗口内
+			sampleComment("/p", "alice", "a@x.com", dayAtIndex(-6), "rejected"),          // 窗口内（含所有状态）
+			sampleComment("/p", "alice", "a@x.com", dayAtIndex(-7), "approved"),          // 上一窗口
+			sampleComment("/p", "carol", "c@x.com", dayAtIndex(-13), "approved"),         // 上一窗口起点（含）
+			sampleComment("/p", "dave", "d@x.com", dayAtIndex(-14), "approved"),          // 两个窗口之外
 		)
 
 		stats, err := repo.GetStatsOverview(context.Background(), "7")
@@ -632,7 +632,7 @@ func TestGetStatsOverviewLatestComments(t *testing.T) {
 	if first.ContentText != "内容 erin" { // 正文不截断
 		t.Errorf("contentText 期望 %q，实际 %q", "内容 erin", first.ContentText)
 	}
-	wantPub := time.UnixMilli(base+5000).UTC().Format("2006-01-02T15:04:05.000Z")
+	wantPub := time.UnixMilli(base + 5000).UTC().Format("2006-01-02T15:04:05.000Z")
 	if first.PubDate != wantPub {
 		t.Errorf("pubDate 期望 %q，实际 %q", wantPub, first.PubDate)
 	}
@@ -664,7 +664,7 @@ func TestPercentDeltaRounding(t *testing.T) {
 		{"0/0 → null", 0, 0, nil, true},
 		{"整数增长", 3, 2, int64Ptr(50), false},
 		{"零增长", 2, 2, int64Ptr(0), false},
-		{"下降取整（向 +∞）", 2, 3, int64Ptr(-33), false},   // -33.33… → -33
+		{"下降取整（向 +∞）", 2, 3, int64Ptr(-33), false},     // -33.33… → -33
 		{"下降取整（远离 0 的分界）", 1, 3, int64Ptr(-67), false}, // -66.66… → -67
 		{"正好 -0.5 → 0（JS Math.round(-0.5) 为 -0）", 199, 200, int64Ptr(0), false},
 		{"正好 -99.5 → -99（不是 -100）", 1, 200, int64Ptr(-99), false},
