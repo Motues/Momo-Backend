@@ -46,7 +46,7 @@ node scripts/migrate-comments.mjs ~/twikoo.json --dry-run
 # 导出为 Momo comments JSON，再交给管理面板导入
 node scripts/migrate-comments.mjs ~/valine.json --out momo-comments.json
 
-# 直接导入服务端（脚本先读取已有评论，再 POST 导入）
+# 直接导入服务端（脚本先读取已有评论用于去重/已有父评论映射，再 POST 导入并读取 idMap）
 MOMO_TOKEN=你的管理员token node scripts/migrate-comments.mjs ~/wordpress.xml \
   --url http://localhost:3000 --skip-duplicates
 
@@ -56,7 +56,7 @@ node scripts/migrate-comments.mjs ~/artalk.json --dry-run \
 ```
 
 - 输入文件可写成 `-` 从标准输入读取：`cat twikoo.json | node scripts/migrate-comments.mjs - --dry-run`。
-- `--url` 填后端根地址（不要带 `/admin`、查询参数或锚点）；token 可用 `--token`，或环境变量 `MOMO_TOKEN` / `MOMO_ADMIN_TOKEN`。
+- `--url` 填后端根地址（不要带 `/admin`、查询参数或锚点）；token 可用 `--token`，或环境变量 `MOMO_TOKEN` / `MOMO_ADMIN_TOKEN`。导入响应的 `idMap` 会用于校验临时 key 映射并给出提示。
 - `--dry-run` 优先于 `--out` 与 `--url`；`--url` 与 `--existing-export` 互斥。
 
 ### 常用参数
@@ -69,7 +69,7 @@ node scripts/migrate-comments.mjs ~/artalk.json --dry-run \
 | `--token <token>` | 管理员 token；推荐用 `MOMO_TOKEN` |
 | `--dry-run` | 只预览统计与明细；`--preview <条数>` 控制预览条数（默认 10，`0` 不打印） |
 | `--skip-duplicates` | 按归一化邮箱 + 正文 + 文章 slug + 精确到毫秒的发布时间去重 |
-| `--existing-export <文件>` | 离线去重与父评论 ID 规划使用的 Momo 评论导出文件 |
+| `--existing-export <文件>` | 离线去重（并识别已有父评论真实 parentId）使用的 Momo 评论导出文件 |
 | `--map 目标=源字段路径` | 覆盖默认映射，可重复；目标可用 `slug`、`author`、`email`、`contentText`、`pubDate`、`parentId`、`status` 等 |
 | `--slug-mode <path\|raw>` | 默认 `path`：完整 URL 取 pathname（保留 query，去 hash 与末尾斜杠）；`raw` 不做处理 |
 | `--content-format <auto\|md\|html\|text>` | 默认 `auto`：WordPress / Disqus 按 HTML 转 Markdown，其余按 Markdown |
@@ -83,7 +83,8 @@ node scripts/migrate-comments.mjs ~/artalk.json --dry-run \
 - 状态：`approved` / `publish` / `published` / `normal` 等归为已通过；`rejected` 归为已拒绝；`pending` / `waiting` / `spam` / 未知或空值归为待审核。来源中的已删除或非评论条目直接跳过；垃圾评论不丢弃，转为待审核。
 - 字段上限：`postSlug` 200、`author` 100、`email` 254、`contentText` 2000、`url` 500；超限或缺少必要字段会在本地校验失败。
 - 只迁移评论：不迁移文章、点赞、设置、验证记录等；导入后服务端会重新渲染并净化正文。
-- 父评论 ID 按「目标库当前最大 ID + 1」顺序预测；存在并发写入或目标库中间有空缺 ID 时，回复关系可能错位，建议先导入空库或导入后抽查。
+- 父评论关系通过临时 `clientKey` / `parentKey` 传递：脚本为每条评论生成唯一临时 key（优先使用源 ID，源 ID 缺失或重复时生成稳定唯一 key），`parentKey` 指向父评论的 key；不再按目标库最大 ID 预测 `parentId`。父评论命中已有评论（去重时）会写真实目标 `parentId`；父评论缺失仍按提示作为顶级评论导入。服务端按同批 key 解析父子关系并返回 `idMap`，有效行整批原子写入；存在并发写入或目标库 ID 有空缺时回复关系也不会错位。
+- 导入接口的有效行整批原子写入（数据库事务 / D1 batch）：任一写入失败整批回滚并返回 `500 导入失败`；Node/Go 的串行化只保证单进程内，多实例部署时由数据库事务保证单请求原子；Worker 依赖 D1 batch + 冲突重试。
 - WordPress / Disqus 的 HTML 转 Markdown 与 XML 解析是轻量转换，复杂结构可能降级；正式导入前先 `--dry-run` 抽查。
 - 全部转换结果一次 POST；数据量大时可能受代理请求体大小限制，建议分批或先用 `--out` 导出再分批导入。
 - 退出码：`0` 成功，`1` 参数、文件、网络或鉴权等服务错误，`2` 存在记录校验失败或服务端导入失败（其余有效记录仍会处理）。

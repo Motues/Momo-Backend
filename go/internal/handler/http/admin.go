@@ -7,7 +7,9 @@ import (
 	"log"
 	"momo-backend-go/internal/model"
 	"momo-backend-go/internal/pkg/utils"
+	"momo-backend-go/internal/repository"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -1467,23 +1469,122 @@ func nonNilStringPtr(value *string) *string {
 	return value
 }
 
+const maxImportKeyLen = 200
+
+// rawJSONAbsent 判断 JSON 字段是否缺失或为 null。
+func rawJSONAbsent(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed == "" || trimmed == "null"
+}
+
+// rawJSONTruthy 对齐 Node/Worker 的 truthy 判定（0/空串/false/null 视为未提供）。
+func rawJSONTruthy(raw json.RawMessage) bool {
+	if rawJSONAbsent(raw) {
+		return false
+	}
+	var v interface{}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return true
+	}
+	switch val := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return val
+	case float64:
+		return val != 0
+	case string:
+		return val != ""
+	default:
+		return true
+	}
+}
+
+// pickPresentRaw 取第一个非缺失/非 null 的字段（clientKey 优先于 client_key）。
+func pickPresentRaw(fields ...json.RawMessage) json.RawMessage {
+	for _, raw := range fields {
+		if !rawJSONAbsent(raw) {
+			return raw
+		}
+	}
+	return nil
+}
+
+// pickTruthyRaw 取第一个 truthy 字段（parentId 优先于 parent_id，兼容旧行为）。
+func pickTruthyRaw(fields ...json.RawMessage) json.RawMessage {
+	for _, raw := range fields {
+		if rawJSONTruthy(raw) {
+			return raw
+		}
+	}
+	return nil
+}
+
+// parseImportIDValue 解析源 id / 旧 parentId：正整数（数字或纯数字字符串）。
+func parseImportIDValue(value interface{}) (int64, bool) {
+	switch v := value.(type) {
+	case float64:
+		if v > 0 && v <= 9007199254740991 && v == float64(int64(v)) {
+			return int64(v), true
+		}
+	case string:
+		text := strings.TrimSpace(v)
+		if text == "" {
+			return 0, false
+		}
+		for _, ch := range text {
+			if ch < '0' || ch > '9' {
+				return 0, false
+			}
+		}
+		parsed, err := strconv.ParseInt(text, 10, 64)
+		if err == nil && parsed > 0 {
+			return parsed, true
+		}
+	}
+	return 0, false
+}
+
+// parseImportKeyRaw 解析临时 key：字符串 trim 后 1–200 Unicode 码点。
+func parseImportKeyRaw(raw json.RawMessage) (string, bool) {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return "", false
+	}
+	trimmed := strings.TrimSpace(text)
+	length := utf8.RuneCountInString(trimmed)
+	if length < 1 || length > maxImportKeyLen {
+		return "", false
+	}
+	return trimmed, true
+}
+
 // ImportComments 导入评论数据
 func (h *CommentHandler) ImportComments(c *gin.Context) {
+	// HTTP 层互斥：保证同一进程内并发导入不串；单请求原子性由事务保证。
+	h.importMu.Lock()
+	defer h.importMu.Unlock()
+
 	var body struct {
 		Comments []struct {
-			ID          *int64          `json:"id"`
-			PostSlug    string          `json:"postSlug"`
-			Author      string          `json:"author"`
-			Email       string          `json:"email"`
-			URL         *string         `json:"url"`
-			IPAddress   *string         `json:"ipAddress"`
-			OS          *string         `json:"os"`
-			Browser     *string         `json:"browser"`
-			ContentText string          `json:"contentText"`
-			ContentHtml string          `json:"contentHtml"`
-			ParentID    *int64          `json:"parentId"`
-			Status      string          `json:"status"`
-			PubDate     json.RawMessage `json:"pubDate"`
+			ID             json.RawMessage `json:"id"`
+			PostSlug       string          `json:"postSlug"`
+			Author         string          `json:"author"`
+			Email          string          `json:"email"`
+			URL            *string         `json:"url"`
+			IPAddress      *string         `json:"ipAddress"`
+			OS             *string         `json:"os"`
+			Browser        *string         `json:"browser"`
+			ContentText    string          `json:"contentText"`
+			ContentHtml    string          `json:"contentHtml"`
+			ParentID       json.RawMessage `json:"parentId"`
+			ParentIDSnake  json.RawMessage `json:"parent_id"`
+			ClientKey      json.RawMessage `json:"clientKey"`
+			ClientKeySnake json.RawMessage `json:"client_key"`
+			ParentKey      json.RawMessage `json:"parentKey"`
+			ParentKeySnake json.RawMessage `json:"parent_key"`
+			Status         string          `json:"status"`
+			PubDate        json.RawMessage `json:"pubDate"`
 		} `json:"comments"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil || len(body.Comments) == 0 {
@@ -1491,20 +1592,88 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 		return
 	}
 
-	imported := 0
-	var errors []string
-	type pendingParentImport struct {
-		index     int
-		newID     int64
-		parentRef int64
+	type importCandidate struct {
+		itemIndex         int
+		comment           *model.Comment
+		clientKey         string
+		parentKey         string
+		parentRef         int64
+		parentRefProvided bool
+		sourceID          int64
+		sourceIDProvided  bool
 	}
-	sourceIDToNewID := map[int64]int64{}
-	var pendingParents []pendingParentImport
+	type importRowError struct {
+		index   int
+		message string
+	}
+	var rowErrors []importRowError
+	addError := func(index int, message string) {
+		rowErrors = append(rowErrors, importRowError{index: index, message: message})
+	}
+
+	candidates := make([]importCandidate, 0, len(body.Comments))
+	claimedKeys := map[string]bool{}
 	for i, cData := range body.Comments {
+		rowNumber := strconv.Itoa(i + 1)
 		if cData.PostSlug == "" || cData.Author == "" || cData.Email == "" || cData.ContentText == "" {
-			errors = append(errors, "第 "+strconv.Itoa(i+1)+" 条缺少必填字段")
+			addError(i, "第 "+rowNumber+" 条缺少必填字段")
 			continue
 		}
+
+		clientKey := ""
+		if raw := pickPresentRaw(cData.ClientKey, cData.ClientKeySnake); raw != nil {
+			key, ok := parseImportKeyRaw(raw)
+			if !ok {
+				addError(i, "第 "+rowNumber+" 条导入失败，请检查数据格式")
+				continue
+			}
+			clientKey = key
+		}
+		parentKey := ""
+		if raw := pickPresentRaw(cData.ParentKey, cData.ParentKeySnake); raw != nil {
+			key, ok := parseImportKeyRaw(raw)
+			if !ok {
+				addError(i, "第 "+rowNumber+" 条导入失败，请检查数据格式")
+				continue
+			}
+			parentKey = key
+		}
+		if clientKey != "" && parentKey != "" && clientKey == parentKey {
+			addError(i, "第 "+rowNumber+" 条导入失败，父评论不能指向自身")
+			continue
+		}
+
+		parentRef := int64(0)
+		parentRefProvided := false
+		// parentKey 优先：提供 parentKey 时忽略旧 parentId/parent_id
+		if parentKey == "" {
+			if raw := pickTruthyRaw(cData.ParentID, cData.ParentIDSnake); raw != nil {
+				var v interface{}
+				if err := json.Unmarshal(raw, &v); err != nil {
+					addError(i, "第 "+rowNumber+" 条导入失败，请检查数据格式")
+					continue
+				}
+				id, ok := parseImportIDValue(v)
+				if !ok {
+					addError(i, "第 "+rowNumber+" 条导入失败，请检查数据格式")
+					continue
+				}
+				parentRef = id
+				parentRefProvided = true
+			}
+		}
+		sourceID := int64(0)
+		sourceIDProvided := false
+		if !rawJSONAbsent(cData.ID) {
+			var v interface{}
+			if err := json.Unmarshal(cData.ID, &v); err == nil {
+				if id, ok := parseImportIDValue(v); ok {
+					sourceID = id
+					sourceIDProvided = true
+				}
+			}
+		}
+
 		pubDate := parseImportedPubDate(cData.PubDate)
 
 		// 导入路径同样必须净化：数据可能来自不可信文件
@@ -1514,7 +1683,7 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 			utf8.RuneCountInString(safeAuthor) > MaxAuthorLen ||
 			len(cData.Email) > MaxEmailLen ||
 			len(cData.PostSlug) > MaxPostSlugLen {
-			errors = append(errors, "第 "+strconv.Itoa(i+1)+" 条字段超出长度限制")
+			addError(i, "第 "+rowNumber+" 条字段超出长度限制")
 			continue
 		}
 
@@ -1536,8 +1705,7 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 			ContentText: safeText,
 			// 不信任导入文件中的 contentHtml：统一由正文重新渲染并净化
 			ContentHTML: utils.SanitizeHtml(utils.ParseMarkdown(safeText)),
-			// 先不写 parent_id：源 id 在目标库会变，全部导入后再按映射回填
-			ParentID: nil,
+			ParentID:    nil,
 			// 缺省状态与三端表默认值对齐：pending（最安全，C11/C12）
 			Status:  "pending",
 			PubDate: pubDate,
@@ -1545,51 +1713,140 @@ func (h *CommentHandler) ImportComments(c *gin.Context) {
 		if cData.Status != "" {
 			comment.Status = cData.Status
 		}
-		if err := h.Repo.Create(c.Request.Context(), comment); err != nil {
-			log.Printf("[ERROR] Import failed for comment #%d: %v", i+1, err)
-			errors = append(errors, "第 "+strconv.Itoa(i+1)+" 条导入失败，请检查数据格式")
+
+		if clientKey != "" {
+			if claimedKeys[clientKey] {
+				addError(i, "第 "+rowNumber+" 条导入失败，clientKey 重复")
+				continue
+			}
+			claimedKeys[clientKey] = true
+		}
+		candidates = append(candidates, importCandidate{
+			itemIndex:         i,
+			comment:           comment,
+			clientKey:         clientKey,
+			parentKey:         parentKey,
+			parentRef:         parentRef,
+			parentRefProvided: parentRefProvided,
+			sourceID:          sourceID,
+			sourceIDProvided:  sourceIDProvided,
+		})
+	}
+
+	// 按 clientKey 解析 parentKey；父评论不存在或级联失败时该条不导入。
+	keyToCandidate := map[string]int{}
+	for idx, cand := range candidates {
+		if cand.clientKey != "" {
+			keyToCandidate[cand.clientKey] = idx
+		}
+	}
+	failed := map[int]bool{}
+	markFailed := func(candidateIndex int, message string) {
+		if failed[candidateIndex] {
+			return
+		}
+		failed[candidateIndex] = true
+		addError(candidates[candidateIndex].itemIndex, message)
+	}
+	for idx, cand := range candidates {
+		if cand.parentKey == "" {
 			continue
 		}
-		if cData.ID != nil && *cData.ID > 0 {
-			sourceIDToNewID[*cData.ID] = comment.ID
+		if _, ok := keyToCandidate[cand.parentKey]; !ok {
+			markFailed(idx, "第 "+strconv.Itoa(cand.itemIndex+1)+" 条导入失败，父评论 clientKey 未找到")
 		}
-		if cData.ParentID != nil {
-			pendingParents = append(pendingParents, pendingParentImport{
-				index: i, newID: comment.ID, parentRef: *cData.ParentID,
-			})
-		}
-		imported++
 	}
-
-	// 两阶段回填 parent_id：源 id 命中导入映射则指向新父 id，否则保留原值（兼容旧文件）。
-	for _, pending := range pendingParents {
-		target := pending.parentRef
-		if mapped, ok := sourceIDToNewID[pending.parentRef]; ok {
-			target = mapped
-		}
-		if err := h.Repo.SetParentID(c.Request.Context(), pending.newID, target); err != nil {
-			log.Printf("[ERROR] Import failed for comment #%d: %v", pending.index+1, err)
-			errors = append(errors, "第 "+strconv.Itoa(pending.index+1)+" 条导入失败，请检查数据格式")
-			if delErr := h.Repo.Delete(c.Request.Context(), pending.newID); delErr != nil {
-				log.Printf("[WARN] 回滚导入评论 #%d 失败: %v", pending.newID, delErr)
+	changed := true
+	for changed {
+		changed = false
+		for idx, cand := range candidates {
+			if failed[idx] || cand.parentKey == "" {
+				continue
 			}
-			imported--
+			if parentIdx, ok := keyToCandidate[cand.parentKey]; ok && failed[parentIdx] {
+				markFailed(idx, "第 "+strconv.Itoa(cand.itemIndex+1)+" 条导入失败，父评论 clientKey 未找到")
+				changed = true
+			}
 		}
 	}
 
-	resp := gin.H{"imported": imported}
-	if len(errors) > 0 {
-		resp["errors"] = errors
+	sort.SliceStable(rowErrors, func(a, b int) bool { return rowErrors[a].index < rowErrors[b].index })
+	errorMessages := make([]string, len(rowErrors))
+	for idx, e := range rowErrors {
+		errorMessages[idx] = e.message
+	}
+
+	successIndexByCandidate := map[int]int{}
+	successes := make([]importCandidate, 0, len(candidates))
+	for idx, cand := range candidates {
+		if failed[idx] {
+			continue
+		}
+		successIndexByCandidate[idx] = len(successes)
+		successes = append(successes, cand)
+	}
+	sourceIDToSuccess := map[int64]int{}
+	for idx, cand := range successes {
+		if cand.sourceIDProvided {
+			sourceIDToSuccess[cand.sourceID] = idx
+		}
+	}
+
+	rows := make([]repository.ImportCommentRow, 0, len(successes))
+	for _, cand := range successes {
+		row := repository.ImportCommentRow{Comment: cand.comment, ParentIndex: -1}
+		if cand.parentKey != "" {
+			parentCandidateIdx := keyToCandidate[cand.parentKey]
+			parentSuccessIdx, ok := successIndexByCandidate[parentCandidateIdx]
+			if !ok {
+				log.Printf("[ERROR] Import parent key resolution failed for #%d", cand.itemIndex+1)
+				c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "导入失败"})
+				return
+			}
+			row.ParentIndex = parentSuccessIdx
+		} else if cand.parentRefProvided {
+			if parentSuccessIdx, ok := sourceIDToSuccess[cand.parentRef]; ok {
+				row.ParentIndex = parentSuccessIdx
+			} else {
+				parentRef := cand.parentRef
+				row.ExternalParentID = &parentRef
+			}
+		}
+		rows = append(rows, row)
+	}
+
+	idMap := map[string]int64{}
+	if len(rows) > 0 {
+		ids, err := h.Repo.ImportComments(c.Request.Context(), rows)
+		if err != nil {
+			log.Printf("[ERROR] Import comments batch failed: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "导入失败"})
+			return
+		}
+		for idx, cand := range successes {
+			newID := ids[idx]
+			if cand.clientKey != "" {
+				idMap[cand.clientKey] = newID
+			}
+			if cand.sourceIDProvided {
+				idMap[strconv.FormatInt(cand.sourceID, 10)] = newID
+			}
+		}
+	}
+
+	imported := len(rows)
+	resp := gin.H{"imported": imported, "idMap": idMap}
+	if len(errorMessages) > 0 {
+		resp["errors"] = errorMessages
+	}
+	message := "导入完成，成功 " + strconv.Itoa(imported) + " 条"
+	if len(errorMessages) > 0 {
+		message += "，失败 " + strconv.Itoa(len(errorMessages)) + " 条"
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"message": "导入完成，成功 " + strconv.Itoa(imported) + " 条" + func() string {
-			if len(errors) > 0 {
-				return "，失败 " + strconv.Itoa(len(errors)) + " 条"
-			}
-			return ""
-		}(),
-		"data": resp,
+		"code":    200,
+		"message": message,
+		"data":    resp,
 	})
 }
 

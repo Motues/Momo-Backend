@@ -15,7 +15,7 @@
 
 ## Export system settings (GET `/admin/data/export/settings`)
 
-> Exports a full settings snapshot: all **80** writable setting keys appear in `settings`; keys absent from the database are filled with their **effective default values** (e.g. `email_secure` defaults to `"false"`); see [`vectors/settings-export-v1.json`](https://github.com/Motues/Momo-Backend/blob/main/doc/vectors/settings-export-v1.json).
+> Exports a full settings snapshot: all **86** writable setting keys appear in `settings`; keys absent from the database are filled with their **effective default values** (e.g. `email_secure` defaults to `"false"`); see [`vectors/settings-export-v1.json`](https://github.com/Motues/Momo-Backend/blob/main/doc/vectors/settings-export-v1.json).
 > `admin_name` is exported normally so the admin identity survives an export → import round trip.
 > The sensitive keys `email_password`, `admin_comment_key`, `comment_verify_turnstile_secret_key`, `comment_verify_hcaptcha_secret_key`, `comment_verify_cap_secret_key` are always blanked; `sensitiveOmitted` lists keys that had non-empty values in the database and were blanked; fill them in manually after importing.
 > When `emoji_cdn_urls` is empty or missing, the **effective list** is exported after resolving the legacy single-URL key `emoji_cdn_url` → built-in default source (the list takes precedence on import).
@@ -34,14 +34,31 @@
 **Request body**: `{ "comments": [ { ... } ] }`; a missing `comments` array returns `400 请求体须包含 comments 数组`.
 
 **Field contract**:
-- `postSlug` (or `post_slug`), `author`, `email`, `contentText` (or `content_text`) are required.
+- `postSlug` (or `post_slug`), `author`, `email`, `contentText` (or `content_text`) are required; field validation, sanitization, length limits, `status`, `pub_date` and so on keep their existing behavior.
 - `pubDate` (or `pub_date`): accepts both Unix milliseconds (`1712345678901`) and ISO strings (`2025-10-23T10:00:00.000Z`); if it cannot be parsed, the current time is used.
 - `status`: defaults to `pending`.
-- `id` / `parentId` (or `parent_id`): exports contain source `id` and parent `parentId`; import assigns new auto-increment ids and maps `parentId` through "source `id` → new id" (works even when a child appears before its parent); if no mapping is found, the original `parentId` is kept (compatible with partial imports or legacy files referencing existing ids in the target database).
+- `clientKey` (or `client_key`): optional temporary unique key; a string of 1–200 Unicode code points after trimming. It must be unique within one request. An invalid format (non-string, empty/all-whitespace, or too long) fails that row; on duplicates, the first row that passes validation claims the key and later duplicates fail. Absent or `null` means no temporary key.
+- `parentKey` (or `parent_key`): optional parent temporary key with the same format as `clientKey`; it must point to a `clientKey` of another row that will be imported in the same request. If not found, that row fails and is not imported (it is never silently turned into a top-level comment); pointing to itself also fails; if the parent row itself fails, comments depending on it fail as well. A parent may appear after its child.
+- Legacy `id` / `parentId` (or `parent_id`) remain compatible: `parentId` is mapped through "source `id` → new id" (works even when a child appears before its parent); if no mapping is found, the original `parentId` is kept (compatible with partial imports or legacy files referencing existing ids in the target database).
+- Precedence: `clientKey` / `parentKey` take precedence over `id` / `parentId` (when `parentKey` is provided, `parentId` is ignored); when both camelCase and snake_case spellings are provided for the same field, camelCase wins (`clientKey`, `parentKey`, `parentId`).
+
+**Per-row error messages** (all prefixed with `第 N 条`, identical across all three backends):
+- `第 N 条导入失败，请检查数据格式`: `clientKey` / `parentKey` is not a string, is empty/all-whitespace, exceeds 200 Unicode code points, or a legacy `parentId` has an invalid format.
+- `第 N 条导入失败，clientKey 重复`
+- `第 N 条导入失败，父评论 clientKey 未找到`
+- `第 N 条导入失败，父评论不能指向自身`
+- Missing required fields and overlong fields keep their existing per-row messages (e.g. `第 3 条缺少 postSlug`, `第 N 条字段超出长度限制`).
 
 **Success**: `200`, `message` is `导入完成，成功 N 条` (with failures, e.g. `导入完成，成功 8 条，失败 2 条`), `data`:
 - `imported`: number of successful rows
-- `errors[]`: per-row errors on partial failure (e.g. `第 3 条缺少 postSlug`, `第 7 条导入失败: ...`)
+- `idMap`: an object mapping each successfully imported row's `clientKey` (if any) and source `id` in string form (if any) → new id (number); it only contains successful rows and is always returned (`{}` when no keys are available). `clientKey` and source `id` do not rename each other; if they happen to have the same string value, the later write overwrites that key, so migration scripts should avoid keys colliding with numeric source ids.
+- `errors[]`: per-row errors on partial failure (e.g. `第 3 条缺少 postSlug`, `第 7 条导入失败，请检查数据格式`)
+
+**Atomicity and concurrency**:
+- Validation/sanitization/parsing collect per-row errors and failing rows do not affect other valid rows; all valid rows are written atomically in the database (including `parent_id` backfilling) — either all succeed or all roll back.
+- Node sanitizes asynchronously first, then uses a synchronous better-sqlite3 transaction for all inserts and `parent_id` backfilling; Go wraps writes in a sqlx transaction and serializes imports with an in-process mutex in the HTTP layer; Worker uses a single D1 `batch()` for atomicity: it reads `MAX(id)`, assigns explicit consecutive ids to valid rows (explicit `INTEGER PRIMARY KEY` writes are legal and SQLite syncs the `AUTOINCREMENT` sequence), writes the resolved `parent_id` directly when building the SQL, and retries a limited number of times on concurrency conflicts (re-reading `MAX(id)` and rebuilding the batch).
+- If the database transaction/batch fails, the whole batch rolls back without leaving partial data and all three backends return `500` `{ "code": 500, "message": "导入失败" }`.
+- Concurrency notes: serialization only holds within a single process (Node/Go in-process mutex or event loop; in multi-instance deployments the database transaction guarantees per-request atomicity); Worker relies on D1 batch atomicity and conflict retries and does not serialize whole requests across instances.
 
 ## Import system settings (POST `/admin/data/import/settings`)
 

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,6 +25,9 @@ import (
 type CommentHandler struct {
 	Repo    repository.CommentRepository
 	Version string
+	// importMu 串行化进程内的评论导入请求（HTTP 层互斥）；
+	// 单请求原子性另由 sqlx 事务保证，多实例部署时由 SQLite 事务保证原子。
+	importMu sync.Mutex
 }
 
 // 字段长度上限（与前端组件约束对齐）

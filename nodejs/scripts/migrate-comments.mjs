@@ -1239,7 +1239,33 @@ export function parseExistingCommentsText(text) {
   return normalizeExistingCommentList(records, "已有评论文件");
 }
 
-function toMomoComment(candidate, parentId) {
+function codePointLength(text) {
+  return Array.from(String(text ?? "")).length;
+}
+
+function fitClientKey(base, suffix) {
+  const suffixText = suffix > 1 ? "#" + suffix : "";
+  const maxBaseLength = 200 - Array.from(suffixText).length;
+  const chars = Array.from(base);
+  const clipped = chars.length > maxBaseLength ? chars.slice(0, Math.max(0, maxBaseLength)).join("") : base;
+  return clipped + suffixText;
+}
+
+function allocateClientKey(candidate, usedKeys) {
+  const sourceId = String(candidate.sourceId || "").trim();
+  const fallbackBase = "comment-" + candidate.sourceIndex;
+  const base = sourceId && codePointLength(sourceId) <= 200 ? sourceId : fallbackBase;
+  let suffix = 1;
+  let key = fitClientKey(base, suffix);
+  while (usedKeys.has(key)) {
+    suffix++;
+    key = fitClientKey(base, suffix);
+  }
+  usedKeys.add(key);
+  return key;
+}
+
+function toMomoComment(candidate, clientKey) {
   const comment = {
     postSlug: candidate.postSlug,
     author: candidate.author,
@@ -1248,12 +1274,12 @@ function toMomoComment(candidate, parentId) {
     pubDate: new Date(candidate.timeMs).toISOString(),
     status: candidate.status,
   };
+  if (clientKey) comment.clientKey = clientKey;
   if (candidate.url) comment.url = candidate.url;
   if (candidate.ip) comment.ipAddress = candidate.ip;
   if (candidate.os) comment.os = candidate.os;
   if (candidate.browser) comment.browser = candidate.browser;
   if (candidate.userAgent) comment.user_agent = candidate.userAgent;
-  if (parentId !== undefined) comment.parentId = parentId;
   return comment;
 }
 
@@ -1264,11 +1290,6 @@ export function prepareComments(conversion, options = {}) {
   const skipped = Array.isArray(conversion && conversion.skipped) ? conversion.skipped.slice() : [];
   const existingComments = Array.isArray(options.existingComments) ? options.existingComments : [];
   const skipDuplicates = Boolean(options.skipDuplicates);
-  let startId = 1;
-  for (const existing of existingComments) {
-    const id = Number(existing && existing.id);
-    if (Number.isInteger(id) && id >= startId) startId = id + 1;
-  }
   const existingBySignature = new Map();
   if (skipDuplicates) {
     for (const existing of existingComments) {
@@ -1277,10 +1298,11 @@ export function prepareComments(conversion, options = {}) {
     }
   }
   const batchBySignature = new Map();
-  const sourceIdToTargetId = new Map();
+  // 源 ID → 目标：命中已有评论时为真实目标 ID；命中本批保留评论时为临时 clientKey。
+  const sourceIdToTarget = new Map();
+  const usedClientKeys = new Set();
   const duplicates = [];
   const kept = [];
-  let nextId = startId;
   let duplicatesExisting = 0;
   let duplicatesInFile = 0;
   for (const candidate of sourceComments) {
@@ -1297,8 +1319,8 @@ export function prepareComments(conversion, options = {}) {
           reason: "existing",
           targetId: validExistingId ? existingId : undefined,
         });
-        if (candidate.sourceId && validExistingId && !sourceIdToTargetId.has(candidate.sourceId)) {
-          sourceIdToTargetId.set(candidate.sourceId, existingId);
+        if (candidate.sourceId && validExistingId && !sourceIdToTarget.has(candidate.sourceId)) {
+          sourceIdToTarget.set(candidate.sourceId, { existingId });
         }
         continue;
       }
@@ -1309,59 +1331,68 @@ export function prepareComments(conversion, options = {}) {
           sourceIndex: candidate.sourceIndex,
           sourceId: candidate.sourceId || "",
           reason: "in-file",
-          targetId: seen.targetId,
+          targetClientKey: seen.clientKey,
         });
-        if (candidate.sourceId && !sourceIdToTargetId.has(candidate.sourceId)) {
-          sourceIdToTargetId.set(candidate.sourceId, seen.targetId);
+        if (candidate.sourceId && !sourceIdToTarget.has(candidate.sourceId)) {
+          sourceIdToTarget.set(candidate.sourceId, { clientKey: seen.clientKey });
         }
         continue;
       }
     }
-    const targetId = nextId;
-    nextId++;
-    if (skipDuplicates) batchBySignature.set(signature, { targetId });
+    const clientKey = allocateClientKey(candidate, usedClientKeys);
+    if (skipDuplicates) batchBySignature.set(signature, { clientKey });
     if (candidate.sourceId) {
-      if (sourceIdToTargetId.has(candidate.sourceId) && sourceIdToTargetId.get(candidate.sourceId) !== targetId) {
-        warnings.push({
-          sourceIndex: candidate.sourceIndex,
-          sourceId: candidate.sourceId,
-          message: "源 ID 重复出现，父评论引用按第一条处理",
-        });
+      const existingMapping = sourceIdToTarget.get(candidate.sourceId);
+      if (existingMapping) {
+        if (existingMapping.clientKey !== clientKey) {
+          warnings.push({
+            sourceIndex: candidate.sourceIndex,
+            sourceId: candidate.sourceId,
+            message: "源 ID 重复出现，父评论引用按第一条处理",
+          });
+        }
       } else {
-        sourceIdToTargetId.set(candidate.sourceId, targetId);
+        sourceIdToTarget.set(candidate.sourceId, { clientKey });
       }
     }
-    kept.push({ candidate, signature, targetId });
+    kept.push({ candidate, signature, clientKey });
   }
   const items = [];
   for (const entry of kept) {
     const candidate = entry.candidate;
+    const comment = toMomoComment(candidate, entry.clientKey);
+    let parentKey;
     let parentId;
     if (candidate.parentSourceId) {
-      const mapped = sourceIdToTargetId.get(candidate.parentSourceId);
-      if (!mapped) {
+      const mapping = sourceIdToTarget.get(candidate.parentSourceId);
+      if (!mapping) {
         warnings.push({
           sourceIndex: candidate.sourceIndex,
           sourceId: candidate.sourceId || "",
           message: "父评论（源 ID " + candidate.parentSourceId + "）未找到，已作为顶级评论导入",
         });
-      } else if (mapped === entry.targetId) {
-        warnings.push({
-          sourceIndex: candidate.sourceIndex,
-          sourceId: candidate.sourceId || "",
-          message: "父评论指向自身，已作为顶级评论导入",
-        });
-      } else {
-        parentId = mapped;
+      } else if (mapping.clientKey) {
+        if (mapping.clientKey === entry.clientKey) {
+          warnings.push({
+            sourceIndex: candidate.sourceIndex,
+            sourceId: candidate.sourceId || "",
+            message: "父评论指向自身，已作为顶级评论导入",
+          });
+        } else {
+          parentKey = mapping.clientKey;
+        }
+      } else if (mapping.existingId !== undefined) {
+        parentId = mapping.existingId;
       }
     }
-    const comment = toMomoComment(candidate, parentId);
+    if (parentKey !== undefined) comment.parentKey = parentKey;
+    if (parentId !== undefined) comment.parentId = parentId;
     items.push({
       comment,
       sourceIndex: candidate.sourceIndex,
       sourceId: candidate.sourceId || "",
       signature: entry.signature,
-      targetId: entry.targetId,
+      clientKey: entry.clientKey,
     });
   }
   const stats = {
@@ -1382,8 +1413,6 @@ export function prepareComments(conversion, options = {}) {
     duplicates,
     skipped,
     stats,
-    startId,
-    nextId,
   };
 }
 
@@ -1396,15 +1425,18 @@ const HELP_TEXT = [
   "",
   "模式（至少指定一种；--dry-run 优先，不写入文件也不发送导入请求）：",
   "  --out, --output <文件>   转换并写入 Momo comments JSON（可在管理面板导入）",
-  "  --url <服务地址>         直接 POST 到 /admin/data/import/comments（需要管理员 token）",
+  "  --url <服务地址>         直接 POST 到 /admin/data/import/comments（需要管理员 token；读取响应 idMap 校验）",
   "  --dry-run                只预览转换结果与统计，不写入、不导入",
+  "",
+  "转换结果：每条评论生成临时 clientKey，parentKey 引用同批父评论；",
+  "服务端按 clientKey/parentKey 原子导入并返回 idMap，不再预测目标库 ID。",
   "",
   "选项：",
   "  --source <auto|twikoo|valine|waline|artalk|wordpress|disqus>  来源格式，默认 auto",
   "  --map <目标=源字段路径>  可重复；覆盖默认字段映射，例如 --map author=user.nick",
   "                           源字段路径支持 a.b 与 arr[0]；目标：" + MAP_TARGET_HELP,
   "  --skip-duplicates        按归一化 邮箱+正文+文章 slug+时间 的签名跳过已有/文件内重复",
-  "  --existing-export <文件> 离线去重与父评论 ID 规划的 Momo 评论导出文件（与 --url 互斥）",
+  "  --existing-export <文件> 离线去重并识别已有父评论真实 parentId 的 Momo 评论导出文件（与 --url 互斥）",
   "  --content-format <auto|md|html|text>  默认 auto（WordPress/Disqus 自动把 HTML 转为 Markdown）",
   "  --slug-mode <path|raw>   默认 path：完整 URL 取 pathname(+query) 并去掉末尾斜杠",
   "  --fallback-email <邮箱>  缺少邮箱时使用；不提供则该条失败",
@@ -1707,10 +1739,23 @@ export async function importCommentsToServer(options = {}) {
     throw new CliError("服务端导入响应缺少 imported 字段。");
   }
   const errors = Array.isArray(data.errors) ? data.errors.map(function (item) { return String(item); }) : [];
+  let idMap = null;
+  if (data.idMap !== undefined && data.idMap !== null) {
+    if (!isObject(data.idMap)) throw new CliError("服务端导入响应 idMap 格式无效。");
+    idMap = {};
+    for (const [key, value] of Object.entries(data.idMap)) {
+      const id = Number(value);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new CliError("服务端导入响应 idMap 含无效 id：" + key);
+      }
+      idMap[key] = id;
+    }
+  }
   return {
     imported: data.imported,
     errors,
     message: typeof body.message === "string" ? body.message : "",
+    idMap,
   };
 }
 
@@ -1850,16 +1895,13 @@ export async function runMigrationCli(argv, deps = {}) {
     writeWarningDetails(writeErr, prepared.warnings);
     if (args.dryRun) {
       writeOut("dry-run：仅预览，未写入文件也未发送导入请求。\n");
-      if (!baselineLoaded) writeOut("提示：父评论的目标 ID 从 1 开始估算；连接服务端或提供 --existing-export 可得到实际起始 ID。\n");
+      if (!baselineLoaded) writeOut("提示：父评论关系使用临时 clientKey/parentKey 传递，不再预测目标库 ID；连接服务端或提供 --existing-export 可用于去重并把命中已有评论的父评论写成真实 parentId。\n");
       if (args.preview > 0) {
         const preview = prepared.comments.slice(0, args.preview);
         writeOut("预览（前 " + preview.length + " 条，共 " + prepared.comments.length + " 条）：\n");
         writeOut(JSON.stringify(preview, null, 2) + "\n");
       }
       return prepared.errors.length > 0 ? EXIT_PARTIAL : EXIT_OK;
-    }
-    if (!baselineLoaded && prepared.comments.some(function (comment) { return comment.parentId !== undefined; })) {
-      writeErr("提示：未加载已有评论，输出中的 parentId 按目标库从 ID 1 开始估算；若目标库已有评论，建议直接使用 --url 导入或提供 --existing-export。\n");
     }
     if (args.out) {
       const payload = buildOutputPayload(conversion.source, prepared.comments, now());
@@ -1893,7 +1935,29 @@ export async function runMigrationCli(argv, deps = {}) {
           }
         }
         if (result.imported !== sentCount) {
-          writeErr("警告：发送 " + sentCount + " 条，服务端仅成功 " + result.imported + " 条；部分导入失败时后续自增 ID 可能偏移，回复关系可能受影响，请在面板核对。\n");
+          writeErr("警告：发送 " + sentCount + " 条，服务端仅成功 " + result.imported + " 条；失败条目及其依赖的子评论未导入，请查看失败明细并在面板核对。\n");
+        }
+        const failedServerIndexes = new Set();
+        for (const message of result.errors) {
+          const match = /^第\s*(\d+)\s*条/.exec(message);
+          if (match) failedServerIndexes.add(Number(match[1]));
+        }
+        const expectedItems = prepared.items.filter(function (_item, index) {
+          return !failedServerIndexes.has(index + 1);
+        });
+        const expectedKeys = expectedItems.map(function (item) { return item.clientKey; }).filter(Boolean);
+        if (result.idMap === null) {
+          if (expectedKeys.length > 0 && result.imported > 0) {
+            writeErr("警告：服务端未返回 idMap，无法校验 " + expectedKeys.length + " 个临时 key 的导入结果。\n");
+          }
+        } else {
+          const missingKeys = expectedKeys.filter(function (key) {
+            return !Object.prototype.hasOwnProperty.call(result.idMap, key);
+          });
+          if (missingKeys.length > 0) {
+            const sample = missingKeys.slice(0, 5).join("、") + (missingKeys.length > 5 ? " 等" : "");
+            writeErr("警告：服务端响应 idMap 缺少 " + missingKeys.length + " 个临时 key（" + sample + "），请核对导入结果与父子关系。\n");
+          }
         }
       }
     }

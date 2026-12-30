@@ -109,34 +109,117 @@ function parseImportId(value: unknown): number | null {
   return null;
 }
 
+const MAX_IMPORT_KEY = 200;
+
+/** 取可选的 clientKey/client_key、parentKey/parent_key：undefined/null 视为未提供 */
+function pickOptionalField(
+  item: Record<string, any>,
+  camelKey: string,
+  snakeKey: string
+): { present: boolean; value: unknown } {
+  for (const key of [camelKey, snakeKey]) {
+    const value = item[key];
+    if (value !== undefined && value !== null) return { present: true, value };
+  }
+  return { present: false, value: undefined };
+}
+
+/** 临时 key：字符串 trim 后 1–200 Unicode 码点，否则返回 null */
+function normalizeImportKey(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const length = Array.from(trimmed).length;
+  if (length < 1 || length > MAX_IMPORT_KEY) return null;
+  return trimmed;
+}
+
+/** 旧字段 parentId/parent_id：保留原有 truthy 判定（0/空串/null 视为未提供） */
+function pickLegacyParentRaw(item: Record<string, any>): unknown {
+  if (item.parentId) return item.parentId;
+  if (item.parent_id) return item.parent_id;
+  return null;
+}
+
+/** 构造父子依赖的 INSERT 顺序：父评论先于子评论 */
+function orderForInsert(parentIndices: (number | null)[]): number[] {
+  const order: number[] = [];
+  const state: number[] = new Array(parentIndices.length).fill(0);
+  const visit = (idx: number) => {
+    if (state[idx] !== 0) return;
+    state[idx] = 1;
+    const parentIdx = parentIndices[idx];
+    if (parentIdx !== null && parentIdx >= 0 && parentIdx < parentIndices.length) {
+      visit(parentIdx);
+    }
+    state[idx] = 2;
+    order.push(idx);
+  };
+  for (let idx = 0; idx < parentIndices.length; idx++) visit(idx);
+  return order;
+}
+
 export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
   const body = await c.req.json<{ comments: Record<string, any>[] }>();
   if (!body?.comments || !Array.isArray(body.comments)) {
     return c.json({ code: 400, message: "请求体须包含 comments 数组" }, 400);
   }
 
-  let imported = 0;
-  const errors: string[] = [];
-  // 导出文件里的 id 是旧库 id：导入后自增 id 会变化，回复必须按源 id → 新 id 重映射。
-  const sourceIdToNewId = new Map<string, number>();
-  const inserted: { index: number; newId: number; parentRef: number | null }[] = [];
+  interface ImportCandidate {
+    itemIndex: number;
+    data: Record<string, any>;
+    clientKey: string | null;
+    parentKey: string | null;
+    parentRef: number | null;
+    sourceId: number | null;
+  }
 
+  const errors: { index: number; message: string }[] = [];
+  const candidates: ImportCandidate[] = [];
+  const claimedClientKeys = new Set<string>();
+
+  // 第一阶段：逐条校验/净化，只收集候选行与逐条错误，不写库。
   for (let i = 0; i < body.comments.length; i++) {
     const item = body.comments[i];
     try {
-      if (!item.postSlug && !item.post_slug) { errors.push(`第 ${i + 1} 条缺少 postSlug`); continue; }
-      if (!item.author) { errors.push(`第 ${i + 1} 条缺少 author`); continue; }
-      if (!item.email) { errors.push(`第 ${i + 1} 条缺少 email`); continue; }
-      if (!item.contentText && !item.content_text) { errors.push(`第 ${i + 1} 条缺少 contentText`); continue; }
+      if (!item.postSlug && !item.post_slug) { errors.push({ index: i, message: `第 ${i + 1} 条缺少 postSlug` }); continue; }
+      if (!item.author) { errors.push({ index: i, message: `第 ${i + 1} 条缺少 author` }); continue; }
+      if (!item.email) { errors.push({ index: i, message: `第 ${i + 1} 条缺少 email` }); continue; }
+      if (!item.contentText && !item.content_text) { errors.push({ index: i, message: `第 ${i + 1} 条缺少 contentText` }); continue; }
+
+      const clientKeyField = pickOptionalField(item, 'clientKey', 'client_key');
+      let clientKey: string | null = null;
+      if (clientKeyField.present) {
+        clientKey = normalizeImportKey(clientKeyField.value);
+        if (clientKey === null) {
+          errors.push({ index: i, message: `第 ${i + 1} 条导入失败，请检查数据格式` });
+          continue;
+        }
+      }
+      const parentKeyField = pickOptionalField(item, 'parentKey', 'parent_key');
+      let parentKey: string | null = null;
+      if (parentKeyField.present) {
+        parentKey = normalizeImportKey(parentKeyField.value);
+        if (parentKey === null) {
+          errors.push({ index: i, message: `第 ${i + 1} 条导入失败，请检查数据格式` });
+          continue;
+        }
+      }
+      if (clientKey !== null && parentKey !== null && clientKey === parentKey) {
+        errors.push({ index: i, message: `第 ${i + 1} 条导入失败，父评论不能指向自身` });
+        continue;
+      }
 
       const sourceId = parseImportId(item.id);
-      const rawParentRef = item.parentId || item.parent_id;
       let parentRef: number | null = null;
-      if (rawParentRef) {
-        parentRef = parseImportId(rawParentRef);
-        if (parentRef === null) {
-          errors.push(`第 ${i + 1} 条导入失败，请检查数据格式`);
-          continue;
+      // parentKey 优先：提供 parentKey 时忽略旧 parentId/parent_id
+      if (parentKey === null) {
+        const rawParentRef = pickLegacyParentRaw(item);
+        if (rawParentRef) {
+          parentRef = parseImportId(rawParentRef);
+          if (parentRef === null) {
+            errors.push({ index: i, message: `第 ${i + 1} 条导入失败，请检查数据格式` });
+            continue;
+          }
         }
       }
 
@@ -154,7 +237,7 @@ export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
         contentText.length > MAX_CONTENT ||
         (item.url && String(item.url).length > MAX_URL)
       ) {
-        errors.push(`第 ${i + 1} 条字段超出长度限制`);
+        errors.push({ index: i, message: `第 ${i + 1} 条字段超出长度限制` });
         continue;
       }
 
@@ -169,47 +252,149 @@ export const importComments = async (c: Context<{ Bindings: Bindings }>) => {
       const os = item.os || null;
       const browser = item.browser || null;
 
-      const result = await c.env.MOMO_DB.prepare(
-        `INSERT INTO Comment (post_slug, author, email, url, ip_address, os, browser, content_text, content_html, parent_id, status, pub_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(postSlug, author, email, url, ipAddress, os, browser, contentText, contentHtml, null, status, pubDate).run();
+      if (clientKey !== null) {
+        if (claimedClientKeys.has(clientKey)) {
+          errors.push({ index: i, message: `第 ${i + 1} 条导入失败，clientKey 重复` });
+          continue;
+        }
+        claimedClientKeys.add(clientKey);
+      }
 
-      const newId = Number((result.meta as any)?.last_row_id ?? 0);
-      if (sourceId !== null) sourceIdToNewId.set(String(sourceId), newId);
-      inserted.push({ index: i, newId, parentRef });
+      candidates.push({
+        itemIndex: i,
+        data: { postSlug, author, email, url, ipAddress, os, browser, contentText, contentHtml, status, pubDate },
+        clientKey,
+        parentKey,
+        parentRef,
+        sourceId,
+      });
     } catch (e: any) {
       console.error(`Import failed for comment #${i + 1}:`, e);
-      errors.push(`第 ${i + 1} 条导入失败，请检查数据格式`);
+      errors.push({ index: i, message: `第 ${i + 1} 条导入失败，请检查数据格式` });
     }
   }
 
-  // 两阶段写入：全部行先以 parent_id = NULL 落库，再按源 id 映射回填父评论，
-  // 这样子评论排在父评论前面也能还原回复关系；无法回填的行删除并计为失败。
-  for (const rec of inserted) {
-    if (rec.parentRef !== null) {
-      const target = sourceIdToNewId.get(String(rec.parentRef)) ?? rec.parentRef;
-      try {
-        await c.env.MOMO_DB.prepare('UPDATE Comment SET parent_id = ? WHERE id = ?')
-          .bind(target, rec.newId)
-          .run();
-      } catch (e: any) {
-        console.error(`Import failed for comment #${rec.index + 1}:`, e);
-        errors.push(`第 ${rec.index + 1} 条导入失败，请检查数据格式`);
-        try {
-          await c.env.MOMO_DB.prepare('DELETE FROM Comment WHERE id = ?').bind(rec.newId).run();
-        } catch {
-          /* 回滚失败只保留错误记录 */
-        }
-        continue;
+  // 第二阶段：按 clientKey 解析 parentKey；父评论不存在或级联失败时该条不导入。
+  const keyToCandidate = new Map<string, ImportCandidate>();
+  for (const cand of candidates) {
+    if (cand.clientKey !== null) keyToCandidate.set(cand.clientKey, cand);
+  }
+  const failedCandidates = new Set<ImportCandidate>();
+  const markFailed = (cand: ImportCandidate, message: string) => {
+    if (failedCandidates.has(cand)) return;
+    failedCandidates.add(cand);
+    errors.push({ index: cand.itemIndex, message });
+  };
+  for (const cand of candidates) {
+    if (cand.parentKey !== null && !keyToCandidate.has(cand.parentKey)) {
+      markFailed(cand, `第 ${cand.itemIndex + 1} 条导入失败，父评论 clientKey 未找到`);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const cand of candidates) {
+      if (failedCandidates.has(cand) || cand.parentKey === null) continue;
+      const parent = keyToCandidate.get(cand.parentKey);
+      if (parent && failedCandidates.has(parent)) {
+        markFailed(cand, `第 ${cand.itemIndex + 1} 条导入失败，父评论 clientKey 未找到`);
+        changed = true;
       }
     }
-    imported++;
   }
 
+  errors.sort((a, b) => a.index - b.index);
+  const errorMessages = errors.map((e) => e.message);
+  const successes = candidates.filter((cand) => !failedCandidates.has(cand));
+  const idMap: Record<string, number> = {};
+
+  if (successes.length > 0) {
+    const keyToSuccessIndex = new Map<string, number>();
+    const sourceIdToSuccessIndex = new Map<string, number>();
+    for (let idx = 0; idx < successes.length; idx++) {
+      const cand = successes[idx];
+      if (cand.clientKey !== null) keyToSuccessIndex.set(cand.clientKey, idx);
+      if (cand.sourceId !== null) sourceIdToSuccessIndex.set(String(cand.sourceId), idx);
+    }
+    const parentIndices: (number | null)[] = [];
+    const externalParents: (number | null)[] = [];
+    for (const cand of successes) {
+      let parentIndex: number | null = null;
+      let externalParent: number | null = null;
+      if (cand.parentKey !== null) {
+        const target = keyToSuccessIndex.get(cand.parentKey);
+        if (target === undefined) {
+          console.error(`Import parent key resolution failed for comment #${cand.itemIndex + 1}`);
+          return c.json({ code: 500, message: '导入失败' }, 500);
+        }
+        parentIndex = target;
+      } else if (cand.parentRef !== null) {
+        const mapped = sourceIdToSuccessIndex.get(String(cand.parentRef));
+        if (mapped !== undefined) parentIndex = mapped;
+        else externalParent = cand.parentRef;
+      }
+      parentIndices.push(parentIndex);
+      externalParents.push(externalParent);
+    }
+    const insertOrder = orderForInsert(parentIndices);
+
+    // D1 无交互式事务：读取 MAX(id) 后为有效行分配显式连续 id，单次 batch 原子写入。
+    // 并发插入导致 id 冲突时有限重试（重新读 max id 重新构造 batch）。
+    const MAX_ATTEMPTS = 5;
+    let newIds: number[] | null = null;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS && newIds === null; attempt++) {
+      const maxRow = await c.env.MOMO_DB.prepare('SELECT COALESCE(MAX(id), 0) AS maxId FROM Comment').first<{ maxId: number | null }>();
+      const baseId = Number(maxRow?.maxId ?? 0);
+      const candidateIds = successes.map((_, idx) => baseId + 1 + idx);
+      const statements = insertOrder.map((idx) => {
+        const cand = successes[idx];
+        const d = cand.data;
+        const parentId =
+          parentIndices[idx] !== null ? candidateIds[parentIndices[idx] as number] : externalParents[idx];
+        return c.env.MOMO_DB.prepare(
+          `INSERT INTO Comment (id, post_slug, author, email, url, ip_address, os, browser, content_text, content_html, parent_id, status, pub_date)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          candidateIds[idx],
+          d.postSlug,
+          d.author,
+          d.email,
+          d.url,
+          d.ipAddress,
+          d.os,
+          d.browser,
+          d.contentText,
+          d.contentHtml,
+          parentId,
+          d.status,
+          d.pubDate
+        );
+      });
+      try {
+        await c.env.MOMO_DB.batch(statements);
+        newIds = candidateIds;
+      } catch (e: any) {
+        if (attempt === MAX_ATTEMPTS - 1) {
+          console.error('Import comments batch failed:', e);
+          return c.json({ code: 500, message: '导入失败' }, 500);
+        }
+      }
+    }
+    if (newIds === null) {
+      return c.json({ code: 500, message: '导入失败' }, 500);
+    }
+    for (let idx = 0; idx < successes.length; idx++) {
+      const cand = successes[idx];
+      if (cand.clientKey !== null) idMap[cand.clientKey] = newIds[idx];
+      if (cand.sourceId !== null) idMap[String(cand.sourceId)] = newIds[idx];
+    }
+  }
+
+  const imported = successes.length;
   return c.json({
     code: 200,
-    message: `导入完成，成功 ${imported} 条${errors.length ? `，失败 ${errors.length} 条` : ''}`,
-    data: { imported, errors: errors.length > 0 ? errors : undefined },
+    message: `导入完成，成功 ${imported} 条${errorMessages.length ? `，失败 ${errorMessages.length} 条` : ''}`,
+    data: { imported, idMap, errors: errorMessages.length > 0 ? errorMessages : undefined },
   });
 };
 

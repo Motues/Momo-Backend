@@ -432,6 +432,67 @@ func (r *commentRepo) SetParentID(ctx context.Context, id, parentID int64) error
 	return err
 }
 
+// ImportComments 在单个事务内写入导入批次并回填 parent_id：
+// 先全部以 parent_id = NULL 插入拿到新 id，再按批内索引或保留的旧 parentId 回填，
+// 这样子评论排在父评论前面也能解析；任意一步失败整体回滚，不留下半批数据。
+func (r *commentRepo) ImportComments(ctx context.Context, rows []repository.ImportCommentRow) ([]int64, error) {
+	ids := make([]int64, len(rows))
+	if len(rows) == 0 {
+		return ids, nil
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	const insertQuery = `INSERT INTO Comment (
+				post_slug, author, email, url, ip_address,
+				device, os, browser, user_agent,
+				content_text, content_html, parent_id, status, pub_date
+			  )
+			  VALUES (
+				:post_slug, :author, :email, :url, :ip_address,
+				:device, :os, :browser, :user_agent,
+				:content_text, :content_html, :parent_id, :status, :pub_date
+			  )`
+	for i, row := range rows {
+		comment := row.Comment
+		comment.ParentID = nil
+		res, err := tx.NamedExecContext(ctx, insertQuery, comment)
+		if err != nil {
+			return nil, err
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+		comment.ID = id
+		ids[i] = id
+	}
+
+	for i, row := range rows {
+		var target *int64
+		if row.ParentIndex >= 0 && row.ParentIndex < len(rows) {
+			parentID := ids[row.ParentIndex]
+			target = &parentID
+		} else if row.ExternalParentID != nil {
+			parentID := *row.ExternalParentID
+			target = &parentID
+		}
+		if target == nil {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE Comment SET parent_id = ? WHERE id = ?", *target, ids[i]); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 func (r *commentRepo) Delete(ctx context.Context, id int64) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM Comment WHERE id = ?", id)
 	return err

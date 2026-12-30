@@ -5,6 +5,14 @@ import (
 	"momo-backend-go/internal/model"
 )
 
+// ImportCommentRow 数据导入时的一行：ParentIndex 指向同批父行（-1 表示无），
+// 否则 ExternalParentID 非 nil 时保留旧 parentId（兼容引用目标库已有评论的文件）。
+type ImportCommentRow struct {
+	Comment          *model.Comment
+	ParentIndex      int
+	ExternalParentID *int64
+}
+
 type CommentRepository interface {
 	Create(ctx context.Context, c *model.Comment) error
 	GetByID(ctx context.Context, id int64) (*model.Comment, error)
@@ -20,6 +28,9 @@ type CommentRepository interface {
 	UpdatePostSlugBySlug(ctx context.Context, fromSlug, toSlug string) (int64, error)
 	// SetParentID 仅用于数据导入时回填父评论（源 id 已映射为新 id）。
 	SetParentID(ctx context.Context, id, parentID int64) error
+	// ImportComments 在单个事务内插入全部评论并回填 parent_id（任一步失败整体回滚）。
+	// 返回按输入顺序排列的新 id。
+	ImportComments(ctx context.Context, rows []ImportCommentRow) ([]int64, error)
 	Delete(ctx context.Context, id int64) error
 	// Ping 健康检查用的轻量探针：只确认数据库连接可用，不查业务表。
 	// 由 GET /health 调用（容器 HEALTHCHECK / 编排探针）。

@@ -3,7 +3,9 @@ package http
 import (
 	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,8 +57,9 @@ type importResultPayload struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Data    struct {
-		Imported int      `json:"imported"`
-		Errors   []string `json:"errors"`
+		Imported int              `json:"imported"`
+		Errors   []string         `json:"errors"`
+		IdMap    map[string]int64 `json:"idMap"`
 	} `json:"data"`
 }
 
@@ -472,6 +475,341 @@ func TestImportCommentsAllFieldsRequired(t *testing.T) {
 				t.Errorf("不应写入数据库，实际 %d 条", countComments(t))
 			}
 		})
+	}
+}
+
+func TestImportCommentsClientKeyParentKeyAndIdMap(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	body := `{"comments":[
+		{"clientKey":"child","parentKey":"parent","id":100,"postSlug":"/keys","author":"child","email":"c@x.com","contentText":"子"},
+		{"clientKey":"parent","id":200,"postSlug":"/keys","author":"parent","email":"p@x.com","contentText":"父"}
+	]}`
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 200)
+
+	var result importResultPayload
+	decodeInto(t, w, &result)
+	if result.Data.Imported != 2 {
+		t.Fatalf("应导入 2 条，实际 %d 条（errors=%v）", result.Data.Imported, result.Data.Errors)
+	}
+	if len(result.Data.Errors) != 0 {
+		t.Fatalf("不应有错误，实际 %v", result.Data.Errors)
+	}
+	var imported []model.Comment
+	if err := testDB.Select(&imported, `SELECT * FROM Comment WHERE post_slug = '/keys' ORDER BY id`); err != nil {
+		t.Fatalf("查询导入结果失败: %v", err)
+	}
+	if len(imported) != 2 {
+		t.Fatalf("应查询到 2 条导入记录，实际 %d 条", len(imported))
+	}
+	child, parent := imported[0], imported[1]
+	if parent.ID == 200 || child.ID == 100 {
+		t.Errorf("不应保留源 id，实际 child=%d parent=%d", child.ID, parent.ID)
+	}
+	if child.ParentID == nil || *child.ParentID != parent.ID {
+		t.Errorf("子评论 parent_id 应指向新父 id %d，实际 %v", parent.ID, child.ParentID)
+	}
+	wantIdMap := map[string]int64{
+		"child":  child.ID,
+		"parent": parent.ID,
+		"100":    child.ID,
+		"200":    parent.ID,
+	}
+	if len(result.Data.IdMap) != len(wantIdMap) {
+		t.Errorf("idMap 期望 %v，实际 %v", wantIdMap, result.Data.IdMap)
+	}
+	for key, want := range wantIdMap {
+		if got, ok := result.Data.IdMap[key]; !ok || got != want {
+			t.Errorf("idMap[%q] 期望 %d，实际 %d（存在=%v）", key, want, got, ok)
+		}
+	}
+}
+
+func TestImportCommentsSnakeCaseKeys(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	body := `{"comments":[
+		{"client_key":"p","postSlug":"/snake-key","author":"parent","email":"p@x.com","contentText":"父"},
+		{"client_key":"c","parent_key":"p","postSlug":"/snake-key","author":"child","email":"c@x.com","contentText":"子"}
+	]}`
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 200)
+
+	var result importResultPayload
+	decodeInto(t, w, &result)
+	if result.Data.Imported != 2 {
+		t.Fatalf("应导入 2 条，实际 %d 条（errors=%v）", result.Data.Imported, result.Data.Errors)
+	}
+	var rows []model.Comment
+	if err := testDB.Select(&rows, `SELECT * FROM Comment WHERE post_slug = '/snake-key' ORDER BY id`); err != nil {
+		t.Fatalf("查询导入结果失败: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("应查询到 2 条，实际 %d 条", len(rows))
+	}
+	parent, child := rows[0], rows[1]
+	if child.ParentID == nil || *child.ParentID != parent.ID {
+		t.Errorf("下划线 parent_key 应解析到新父 id %d，实际 %v", parent.ID, child.ParentID)
+	}
+	if result.Data.IdMap["p"] != parent.ID || result.Data.IdMap["c"] != child.ID {
+		t.Errorf("idMap 不符合预期: %v（parent=%d child=%d）", result.Data.IdMap, parent.ID, child.ID)
+	}
+}
+
+func TestImportCommentsKeyErrors(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	longKey := strings.Repeat("x", 201)
+	body := fmt.Sprintf(`{"comments":[
+		{"clientKey":"a","postSlug":"/err","author":"A","email":"a@x.com","contentText":"ok"},
+		{"clientKey":"a","postSlug":"/err","author":"dup","email":"a@x.com","contentText":"dup"},
+		{"postSlug":"/err","author":"missing","email":"a@x.com","contentText":"miss","parentKey":"nope"},
+		{"postSlug":"/err","author":"self","email":"a@x.com","contentText":"self","clientKey":"s","parentKey":"s"},
+		{"postSlug":"/err","author":"bad","email":"a@x.com","contentText":"bad","clientKey":123},
+		{"postSlug":"/err","author":"blank","email":"a@x.com","contentText":"blank","parentKey":"   "},
+		{"postSlug":"/err","author":"toolong","email":"a@x.com","contentText":"long","clientKey":%q},
+		{"postSlug":"/err","author":"badp","email":"a@x.com","contentText":"badp","parentId":{"oops":1}},
+		{"clientKey":"ok","id":7,"postSlug":"/err","author":"OK","email":"a@x.com","contentText":"okay"}
+	]}`, longKey)
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 200)
+
+	var result importResultPayload
+	decodeInto(t, w, &result)
+	if result.Data.Imported != 2 {
+		t.Errorf("应导入 2 条，实际 %d 条（errors=%v）", result.Data.Imported, result.Data.Errors)
+	}
+	wantErrors := []string{
+		"第 2 条导入失败，clientKey 重复",
+		"第 3 条导入失败，父评论 clientKey 未找到",
+		"第 4 条导入失败，父评论不能指向自身",
+		"第 5 条导入失败，请检查数据格式",
+		"第 6 条导入失败，请检查数据格式",
+		"第 7 条导入失败，请检查数据格式",
+		"第 8 条导入失败，请检查数据格式",
+	}
+	if len(result.Data.Errors) != len(wantErrors) {
+		t.Fatalf("错误数量期望 %d，实际 %d: %v", len(wantErrors), len(result.Data.Errors), result.Data.Errors)
+	}
+	for i, want := range wantErrors {
+		if result.Data.Errors[i] != want {
+			t.Errorf("errors[%d] 期望 %q，实际 %q", i, want, result.Data.Errors[i])
+		}
+	}
+	var rows []model.Comment
+	if err := testDB.Select(&rows, `SELECT * FROM Comment WHERE post_slug = '/err' ORDER BY id`); err != nil {
+		t.Fatalf("查询导入结果失败: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("应只写入 2 条，实际 %d 条", len(rows))
+	}
+	var rowA, rowOK model.Comment
+	for _, row := range rows {
+		if row.Author == "A" {
+			rowA = row
+		}
+		if row.Author == "OK" {
+			rowOK = row
+		}
+	}
+	if result.Data.IdMap["a"] != rowA.ID || result.Data.IdMap["ok"] != rowOK.ID || result.Data.IdMap["7"] != rowOK.ID {
+		t.Errorf("idMap 不符合预期: %v（A=%d OK=%d）", result.Data.IdMap, rowA.ID, rowOK.ID)
+	}
+	if len(result.Data.IdMap) != 3 {
+		t.Errorf("idMap 应只包含成功行的 key，实际 %v", result.Data.IdMap)
+	}
+}
+
+func TestImportCommentsParentKeyFailureCascade(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	body := `{"comments":[
+		{"clientKey":"p","parentKey":"missing","postSlug":"/chain","author":"parent","email":"p@x.com","contentText":"p"},
+		{"clientKey":"c","parentKey":"p","postSlug":"/chain","author":"child","email":"c@x.com","contentText":"c"},
+		{"clientKey":"ok","postSlug":"/chain","author":"ok","email":"o@x.com","contentText":"ok"}
+	]}`
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 200)
+
+	var result importResultPayload
+	decodeInto(t, w, &result)
+	if result.Data.Imported != 1 {
+		t.Errorf("应仅导入 1 条，实际 %d 条（errors=%v）", result.Data.Imported, result.Data.Errors)
+	}
+	wantErrors := []string{
+		"第 1 条导入失败，父评论 clientKey 未找到",
+		"第 2 条导入失败，父评论 clientKey 未找到",
+	}
+	if strings.Join(result.Data.Errors, "|") != strings.Join(wantErrors, "|") {
+		t.Errorf("错误期望 %v，实际 %v", wantErrors, result.Data.Errors)
+	}
+	if _, ok := result.Data.IdMap["ok"]; !ok {
+		t.Errorf("idMap 应包含 ok，实际 %v", result.Data.IdMap)
+	}
+	if _, ok := result.Data.IdMap["p"]; ok {
+		t.Errorf("失败条目不应出现在 idMap: %v", result.Data.IdMap)
+	}
+	if _, ok := result.Data.IdMap["c"]; ok {
+		t.Errorf("级联失败条目不应出现在 idMap: %v", result.Data.IdMap)
+	}
+}
+
+func TestImportCommentsKeyPrecedenceAndLegacy(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	body := `{"comments":[
+		{"id":10,"postSlug":"/compat","author":"P","email":"p@x.com","contentText":"父"},
+		{"id":20,"postSlug":"/compat","author":"legacy","email":"l@x.com","contentText":"旧","parentId":10},
+		{"clientKey":"k","postSlug":"/compat","author":"keyed","email":"k@x.com","contentText":"key","parentKey":"kp","parentId":10},
+		{"clientKey":"kp","postSlug":"/compat","author":"keyparent","email":"kp@x.com","contentText":"key parent"}
+	]}`
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 200)
+
+	var result importResultPayload
+	decodeInto(t, w, &result)
+	if result.Data.Imported != 4 {
+		t.Fatalf("应导入 4 条，实际 %d 条（errors=%v）", result.Data.Imported, result.Data.Errors)
+	}
+	var rows []model.Comment
+	if err := testDB.Select(&rows, `SELECT * FROM Comment WHERE post_slug = '/compat' ORDER BY id`); err != nil {
+		t.Fatalf("查询导入结果失败: %v", err)
+	}
+	byAuthor := map[string]model.Comment{}
+	for _, row := range rows {
+		byAuthor[row.Author] = row
+	}
+	legacyParent := byAuthor["P"]
+	legacyChild := byAuthor["legacy"]
+	keyParent := byAuthor["keyparent"]
+	keyChild := byAuthor["keyed"]
+	if legacyChild.ParentID == nil || *legacyChild.ParentID != legacyParent.ID {
+		t.Errorf("旧 parentId 应映射到新父 id %d，实际 %v", legacyParent.ID, legacyChild.ParentID)
+	}
+	if keyChild.ParentID == nil || *keyChild.ParentID != keyParent.ID {
+		t.Errorf("parentKey 应优先于旧 parentId，期望父 id %d，实际 %v", keyParent.ID, keyChild.ParentID)
+	}
+	if keyChild.ParentID != nil && *keyChild.ParentID == legacyParent.ID {
+		t.Errorf("提供 parentKey 时应忽略旧 parentId")
+	}
+	if result.Data.IdMap["10"] != legacyParent.ID || result.Data.IdMap["20"] != legacyChild.ID {
+		t.Errorf("旧源 id 应出现在 idMap: %v", result.Data.IdMap)
+	}
+	if result.Data.IdMap["k"] != keyChild.ID || result.Data.IdMap["kp"] != keyParent.ID {
+		t.Errorf("临时 key 应出现在 idMap: %v", result.Data.IdMap)
+	}
+}
+
+func TestImportCommentsConcurrent(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	makeBody := func(tag string) string {
+		return fmt.Sprintf(`{"comments":[
+			{"clientKey":"root","postSlug":"/concurrent-%s","author":"parent-%s","email":"p-%s@x.com","contentText":"parent-%s"},
+			{"clientKey":"child","parentKey":"root","postSlug":"/concurrent-%s","author":"child-%s","email":"c-%s@x.com","contentText":"child-%s"}
+		]}`, tag, tag, tag, tag, tag, tag, tag, tag)
+	}
+	type response struct {
+		tag    string
+		status int
+		body   string
+	}
+	results := make(chan response, 2)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, tag := range []string{"a", "b"} {
+		wg.Add(1)
+		go func(tag string) {
+			defer wg.Done()
+			req := httptest.NewRequest("POST", "/admin/data/import/comments", strings.NewReader(makeBody(tag)))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.RemoteAddr = "10.0.0.1:12345"
+			w := httptest.NewRecorder()
+			<-start
+			testRouter.ServeHTTP(w, req)
+			results <- response{tag: tag, status: w.Code, body: w.Body.String()}
+		}(tag)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	payloads := map[string]importResultPayload{}
+	for res := range results {
+		if res.status != 200 {
+			t.Fatalf("并发导入 %s 状态码期望 200，实际 %d（body=%s）", res.tag, res.status, res.body)
+		}
+		var parsed importResultPayload
+		if err := json.Unmarshal([]byte(res.body), &parsed); err != nil {
+			t.Fatalf("解析并发响应失败: %v；body=%s", err, res.body)
+		}
+		if parsed.Data.Imported != 2 {
+			t.Fatalf("并发导入 %s 应导入 2 条，实际 %d（errors=%v）", res.tag, parsed.Data.Imported, parsed.Data.Errors)
+		}
+		payloads[res.tag] = parsed
+	}
+
+	var rows []model.Comment
+	if err := testDB.Select(&rows, `SELECT * FROM Comment WHERE post_slug IN ('/concurrent-a','/concurrent-b') ORDER BY id`); err != nil {
+		t.Fatalf("查询并发导入结果失败: %v", err)
+	}
+	if len(rows) != 4 {
+		t.Fatalf("并发导入应写入 4 条，实际 %d 条", len(rows))
+	}
+	byAuthor := map[string]model.Comment{}
+	for _, row := range rows {
+		byAuthor[row.Author] = row
+	}
+	for _, tag := range []string{"a", "b"} {
+		parent := byAuthor["parent-"+tag]
+		child := byAuthor["child-"+tag]
+		if parent.ID == 0 || child.ID == 0 {
+			t.Fatalf("并发导入 %s 的父子评论缺失: %+v", tag, rows)
+		}
+		if child.ParentID == nil || *child.ParentID != parent.ID {
+			t.Errorf("并发导入 %s 子评论父 id 期望 %d，实际 %v", tag, parent.ID, child.ParentID)
+		}
+		payload := payloads[tag]
+		if payload.Data.IdMap["root"] != parent.ID || payload.Data.IdMap["child"] != child.ID {
+			t.Errorf("并发导入 %s idMap 不符合预期: %v（parent=%d child=%d）", tag, payload.Data.IdMap, parent.ID, child.ID)
+		}
+	}
+	if payloads["a"].Data.IdMap["root"] == payloads["b"].Data.IdMap["root"] {
+		t.Errorf("两个并发请求的 root 映射不应相同: %v / %v", payloads["a"].Data.IdMap, payloads["b"].Data.IdMap)
+	}
+}
+
+func TestImportCommentsTransactionRollback(t *testing.T) {
+	resetState(t)
+	token := adminToken(t)
+
+	if _, err := testDB.Exec(`CREATE TRIGGER import_fail_guard BEFORE INSERT ON Comment WHEN NEW.author = 'FAIL_TRIGGER' BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
+		t.Fatalf("创建触发器失败: %v", err)
+	}
+	defer func() {
+		_, _ = testDB.Exec("DROP TRIGGER IF EXISTS import_fail_guard")
+	}()
+
+	body := `{"comments":[
+		{"clientKey":"good","postSlug":"/rollback","author":"good","email":"g@x.com","contentText":"ok"},
+		{"clientKey":"bad","postSlug":"/rollback","author":"FAIL_TRIGGER","email":"b@x.com","contentText":"bad"}
+	]}`
+	w := callWithToken(t, "POST", "/admin/data/import/comments", body, token)
+	requireStatus(t, w, 500)
+	requireBodyCode(t, w, 500)
+	if !strings.Contains(w.Body.String(), `"message":"导入失败"`) {
+		t.Errorf("事务失败应返回统一文案，实际 %s", w.Body.String())
+	}
+	if countComments(t) != 0 {
+		t.Errorf("事务失败应整批回滚，实际 %d 条", countComments(t))
 	}
 }
 

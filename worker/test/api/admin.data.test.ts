@@ -362,6 +362,158 @@ describe('POST /admin/data/import/comments', () => {
 		expect(parent.id).not.toBe(200);
 		expect(child.parent_id).toBe(parent.id);
 	});
+
+	it('clientKey/parentKey 支持子评论在前，并返回 idMap', async () => {
+		const res = await importComments({
+			comments: [
+				{ clientKey: 'child', parentKey: 'parent', id: 100, postSlug: '/keys', author: 'child', email: 'c@b.c', contentText: 'child' },
+				{ clientKey: 'parent', id: 200, postSlug: '/keys', author: 'parent', email: 'p@b.c', contentText: 'parent' },
+			],
+		});
+		expect(res.status).toBe(200);
+		expect(res.body.data.imported).toBe(2);
+		expect(res.body.data.errors).toBeUndefined();
+		const rows = await allComments();
+		const parent = rows.find((r) => r.author === 'parent')!;
+		const child = rows.find((r) => r.author === 'child')!;
+		expect(parent.id).not.toBe(200);
+		expect(child.parent_id).toBe(parent.id);
+		expect(res.body.data.idMap).toEqual({
+			child: child.id,
+			parent: parent.id,
+			'100': child.id,
+			'200': parent.id,
+		});
+	});
+
+	it('接受 client_key / parent_key 下划线写法', async () => {
+		const res = await importComments({
+			comments: [
+				{ client_key: 'p', post_slug: '/snake-key', author: 'parent', email: 'p@b.c', content_text: 'parent' },
+				{ client_key: 'c', parent_key: 'p', post_slug: '/snake-key', author: 'child', email: 'c@b.c', content_text: 'child' },
+			],
+		});
+		expect(res.status).toBe(200);
+		expect(res.body.data.imported).toBe(2);
+		const rows = await allComments();
+		const parent = rows.find((row) => row.author === 'parent')!;
+		const child = rows.find((row) => row.author === 'child')!;
+		expect(child.parent_id).toBe(parent.id);
+		expect(res.body.data.idMap).toMatchObject({ p: parent.id, c: child.id });
+	});
+
+	it('临时 key 的缺父、自引用、重复与非法格式按统一文案逐条失败', async () => {
+		const res = await importComments({
+			comments: [
+				{ clientKey: 'a', postSlug: '/err', author: 'A', email: 'a@b.c', contentText: 'ok' },
+				{ clientKey: 'a', postSlug: '/err', author: 'dup', email: 'a@b.c', contentText: 'dup' },
+				{ postSlug: '/err', author: 'missing', email: 'a@b.c', contentText: 'miss', parentKey: 'nope' },
+				{ postSlug: '/err', author: 'self', email: 'a@b.c', contentText: 'self', clientKey: 's', parentKey: 's' },
+				{ postSlug: '/err', author: 'bad', email: 'a@b.c', contentText: 'bad', clientKey: 123 },
+				{ postSlug: '/err', author: 'blank', email: 'a@b.c', contentText: 'blank', parentKey: '   ' },
+				{ postSlug: '/err', author: 'toolong', email: 'a@b.c', contentText: 'long', clientKey: 'x'.repeat(201) },
+				{ postSlug: '/err', author: 'badp', email: 'a@b.c', contentText: 'badp', parentId: { oops: 1 } },
+				{ clientKey: 'ok', id: 7, postSlug: '/err', author: 'OK', email: 'a@b.c', contentText: 'okay' },
+			],
+		});
+		expect(res.status).toBe(200);
+		expect(res.body.data.imported).toBe(2);
+		expect(res.body.data.errors).toEqual([
+			'第 2 条导入失败，clientKey 重复',
+			'第 3 条导入失败，父评论 clientKey 未找到',
+			'第 4 条导入失败，父评论不能指向自身',
+			'第 5 条导入失败，请检查数据格式',
+			'第 6 条导入失败，请检查数据格式',
+			'第 7 条导入失败，请检查数据格式',
+			'第 8 条导入失败，请检查数据格式',
+		]);
+		const rows = await allComments();
+		const rowA = rows.find((r) => r.author === 'A')!;
+		const rowOK = rows.find((r) => r.author === 'OK')!;
+		expect(res.body.data.idMap).toEqual({ a: rowA.id, ok: rowOK.id, '7': rowOK.id });
+		expect(rows).toHaveLength(2);
+	});
+
+	it('父评论自身失败时依赖它的子评论同样失败（不静默变顶级）', async () => {
+		const res = await importComments({
+			comments: [
+				{ clientKey: 'p', parentKey: 'missing', postSlug: '/chain', author: 'parent', email: 'p@b.c', contentText: 'p' },
+				{ clientKey: 'c', parentKey: 'p', postSlug: '/chain', author: 'child', email: 'c@b.c', contentText: 'c' },
+				{ clientKey: 'ok', postSlug: '/chain', author: 'ok', email: 'o@b.c', contentText: 'ok' },
+			],
+		});
+		expect(res.body.data.imported).toBe(1);
+		expect(res.body.data.errors).toEqual([
+			'第 1 条导入失败，父评论 clientKey 未找到',
+			'第 2 条导入失败，父评论 clientKey 未找到',
+		]);
+		expect(res.body.data.idMap.ok).toBeTypeOf('number');
+		expect(res.body.data.idMap.p).toBeUndefined();
+		expect(res.body.data.idMap.c).toBeUndefined();
+	});
+
+	it('parentKey 优先于旧 parentId，旧 id/parentId 映射保持兼容', async () => {
+		const res = await importComments({
+			comments: [
+				{ id: 10, postSlug: '/compat', author: 'P', email: 'p@b.c', contentText: 'parent' },
+				{ id: 20, postSlug: '/compat', author: 'legacy', email: 'l@b.c', contentText: 'legacy', parentId: 10 },
+				{ clientKey: 'k', postSlug: '/compat', author: 'keyed', email: 'k@b.c', contentText: 'key', parentKey: 'kp', parentId: 10 },
+				{ clientKey: 'kp', postSlug: '/compat', author: 'keyparent', email: 'kp@b.c', contentText: 'key parent' },
+			],
+		});
+		expect(res.body.data.imported).toBe(4);
+		const rows = await allComments();
+		const legacyParent = rows.find((r) => r.author === 'P')!;
+		const legacyChild = rows.find((r) => r.author === 'legacy')!;
+		const keyParent = rows.find((r) => r.author === 'keyparent')!;
+		const keyChild = rows.find((r) => r.author === 'keyed')!;
+		expect(legacyChild.parent_id).toBe(legacyParent.id);
+		expect(keyChild.parent_id).toBe(keyParent.id);
+		expect(keyChild.parent_id).not.toBe(legacyParent.id);
+		expect(res.body.data.idMap['10']).toBe(legacyParent.id);
+		expect(res.body.data.idMap['20']).toBe(legacyChild.id);
+		expect(res.body.data.idMap.k).toBe(keyChild.id);
+		expect(res.body.data.idMap.kp).toBe(keyParent.id);
+	});
+
+	it('显式分配 id 导入后 AUTOINCREMENT 序列继续递增', async () => {
+		const res = await importComments({
+			comments: [
+				{ postSlug: '/seq', author: 'A', email: 'a@b.c', contentText: 'a' },
+				{ postSlug: '/seq', author: 'B', email: 'b@b.c', contentText: 'b' },
+			],
+		});
+		expect(res.body.data.imported).toBe(2);
+		const rows = await allComments();
+		expect(rows.map((r) => r.id)).toEqual([1, 2]);
+		const nextId = await seedComment({});
+		expect(nextId).toBe(3);
+	});
+
+	it('并发导入时两个请求的父子关系与 idMap 不串', async () => {
+		const makeBody = (tag: string) => ({
+			comments: [
+				{ clientKey: 'root', postSlug: `/concurrent-${tag}`, author: `parent-${tag}`, email: `p-${tag}@b.c`, contentText: `parent-${tag}` },
+				{ clientKey: 'child', parentKey: 'root', postSlug: `/concurrent-${tag}`, author: `child-${tag}`, email: `c-${tag}@b.c`, contentText: `child-${tag}` },
+			],
+		});
+		const [resA, resB] = await Promise.all([importComments(makeBody('a')), importComments(makeBody('b'))]);
+		expect([resA.status, resB.status]).toEqual([200, 200]);
+		expect(resA.body.data.imported).toBe(2);
+		expect(resB.body.data.imported).toBe(2);
+		const rows = await allComments();
+		for (const [tag, res] of [['a', resA], ['b', resB]] as const) {
+			const parent = rows.find((r) => r.author === `parent-${tag}`)!;
+			const child = rows.find((r) => r.author === `child-${tag}`)!;
+			expect(parent).toBeTruthy();
+			expect(child).toBeTruthy();
+			expect(child.parent_id).toBe(parent.id);
+			expect(res.body.data.idMap.root).toBe(parent.id);
+			expect(res.body.data.idMap.child).toBe(child.id);
+		}
+		expect(new Set(rows.map((r) => r.id)).size).toBe(4);
+		expect(resA.body.data.idMap.root).not.toBe(resB.body.data.idMap.root);
+	});
 });
 
 describe('POST /admin/data/import/settings', () => {

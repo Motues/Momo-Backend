@@ -396,6 +396,201 @@ describe("POST /admin/data/import/comments", () => {
     expect(parent.id).not.toBe(10);
     expect(child.parent_id).toBe(parent.id);
   });
+
+  it("clientKey/parentKey 支持子评论在前，并返回包含 clientKey 与源 id 的 idMap", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { clientKey: "child", parentKey: "parent", id: 100, postSlug: "/keys", author: "child", email: "c@x.com", contentText: "子" },
+          { clientKey: "parent", id: 200, postSlug: "/keys", author: "parent", email: "p@x.com", contentText: "父" },
+        ],
+      },
+    });
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.data.imported).toBe(2);
+    expect(body.data.errors).toBeUndefined();
+    const parent = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'parent'`) as any;
+    const child = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'child'`) as any;
+    expect(parent.id).not.toBe(200);
+    expect(child.parent_id).toBe(parent.id);
+    expect(body.data.idMap).toEqual({
+      child: child.id,
+      parent: parent.id,
+      "100": child.id,
+      "200": parent.id,
+    });
+    expect(typeof body.data.idMap.child).toBe("number");
+  });
+
+  it("接受 client_key / parent_key 下划线写法", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { client_key: "p", post_slug: "/snake-key", author: "parent", email: "p@x.com", content_text: "父" },
+          { client_key: "c", parent_key: "p", post_slug: "/snake-key", author: "child", email: "c@x.com", content_text: "子" },
+        ],
+      },
+    });
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.data.imported).toBe(2);
+    const parent = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'parent'`) as any;
+    const child = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'child'`) as any;
+    expect(child.parent_id).toBe(parent.id);
+    expect(body.data.idMap).toMatchObject({ p: parent.id, c: child.id });
+  });
+
+  it("临时 key 的缺父、自引用、重复与非法格式按统一文案逐条失败", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { clientKey: "a", postSlug: "/err", author: "A", email: "a@x.com", contentText: "ok" },
+          { clientKey: "a", postSlug: "/err", author: "dup", email: "a@x.com", contentText: "dup" },
+          { postSlug: "/err", author: "missing", email: "a@x.com", contentText: "miss", parentKey: "nope" },
+          { postSlug: "/err", author: "self", email: "a@x.com", contentText: "self", clientKey: "s", parentKey: "s" },
+          { postSlug: "/err", author: "bad", email: "a@x.com", contentText: "bad", clientKey: 123 },
+          { postSlug: "/err", author: "blank", email: "a@x.com", contentText: "blank", parentKey: "   " },
+          { postSlug: "/err", author: "toolong", email: "a@x.com", contentText: "long", clientKey: "x".repeat(201) },
+          { postSlug: "/err", author: "badp", email: "a@x.com", contentText: "badp", parentId: { oops: 1 } },
+          { clientKey: "ok", id: 7, postSlug: "/err", author: "OK", email: "a@x.com", contentText: "okay" },
+        ],
+      },
+    });
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.data.imported).toBe(2);
+    expect(body.data.errors).toEqual([
+      "第 2 条导入失败，clientKey 重复",
+      "第 3 条导入失败，父评论 clientKey 未找到",
+      "第 4 条导入失败，父评论不能指向自身",
+      "第 5 条导入失败，请检查数据格式",
+      "第 6 条导入失败，请检查数据格式",
+      "第 7 条导入失败，请检查数据格式",
+      "第 8 条导入失败，请检查数据格式",
+    ]);
+    const rowA = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'A'`) as any;
+    const row = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'OK'`) as any;
+    expect(body.data.idMap).toEqual({ a: rowA.id, ok: row.id, "7": row.id });
+    const count = db.get(sql`SELECT COUNT(*) AS n FROM "Comment"`) as any;
+    expect(count.n).toBe(2);
+  });
+
+  it("父评论自身失败时依赖它的子评论同样失败（不静默变顶级）", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { clientKey: "p", parentKey: "missing", postSlug: "/chain", author: "parent", email: "p@x.com", contentText: "p" },
+          { clientKey: "c", parentKey: "p", postSlug: "/chain", author: "child", email: "c@x.com", contentText: "c" },
+          { clientKey: "ok", postSlug: "/chain", author: "ok", email: "o@x.com", contentText: "ok" },
+        ],
+      },
+    });
+    const body = await json(res);
+    expect(body.data.imported).toBe(1);
+    expect(body.data.errors).toEqual([
+      "第 1 条导入失败，父评论 clientKey 未找到",
+      "第 2 条导入失败，父评论 clientKey 未找到",
+    ]);
+    expect(body.data.idMap.ok).toBeTypeOf("number");
+    expect(body.data.idMap.p).toBeUndefined();
+    expect(body.data.idMap.c).toBeUndefined();
+  });
+
+  it("parentKey 优先于旧 parentId，旧 id/parentId 映射保持兼容", async () => {
+    const token = await loginToken();
+    const res = await api("/admin/data/import/comments", {
+      method: "POST",
+      token,
+      body: {
+        comments: [
+          { id: 10, postSlug: "/compat", author: "P", email: "p@x.com", contentText: "父" },
+          { id: 20, postSlug: "/compat", author: "legacy", email: "l@x.com", contentText: "旧", parentId: 10 },
+          { clientKey: "k", postSlug: "/compat", author: "keyed", email: "k@x.com", contentText: "key", parentKey: "kp", parentId: 10 },
+          { clientKey: "kp", postSlug: "/compat", author: "keyparent", email: "kp@x.com", contentText: "key parent" },
+        ],
+      },
+    });
+    const body = await json(res);
+    expect(body.data.imported).toBe(4);
+    const legacyParent = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'P'`) as any;
+    const legacyChild = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'legacy'`) as any;
+    const keyParent = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'keyparent'`) as any;
+    const keyChild = db.get(sql`SELECT * FROM "Comment" WHERE "author" = 'keyed'`) as any;
+    expect(legacyChild.parent_id).toBe(legacyParent.id);
+    expect(keyChild.parent_id).toBe(keyParent.id);
+    expect(keyChild.parent_id).not.toBe(legacyParent.id);
+    expect(body.data.idMap["10"]).toBe(legacyParent.id);
+    expect(body.data.idMap["20"]).toBe(legacyChild.id);
+    expect(body.data.idMap.k).toBe(keyChild.id);
+    expect(body.data.idMap.kp).toBe(keyParent.id);
+  });
+
+  it("并发导入时两个请求的父子关系与 idMap 不串", async () => {
+    const token = await loginToken();
+    const makeBody = (tag: string) => ({
+      comments: [
+        { clientKey: "root", postSlug: `/concurrent-${tag}`, author: `parent-${tag}`, email: `p-${tag}@x.com`, contentText: `parent-${tag}` },
+        { clientKey: "child", parentKey: "root", postSlug: `/concurrent-${tag}`, author: `child-${tag}`, email: `c-${tag}@x.com`, contentText: `child-${tag}` },
+      ],
+    });
+    const [resA, resB] = await Promise.all([
+      api("/admin/data/import/comments", { method: "POST", token, body: makeBody("a") }),
+      api("/admin/data/import/comments", { method: "POST", token, body: makeBody("b") }),
+    ]);
+    expect([resA.status, resB.status]).toEqual([200, 200]);
+    const [bodyA, bodyB] = [await json(resA), await json(resB)];
+    expect(bodyA.data.imported).toBe(2);
+    expect(bodyB.data.imported).toBe(2);
+    const rows = db.all(sql`SELECT * FROM "Comment" WHERE "post_slug" IN ('/concurrent-a', '/concurrent-b')`) as any[];
+    for (const [tag, body] of [["a", bodyA], ["b", bodyB]] as const) {
+      const parent = rows.find((r) => r.author === `parent-${tag}`);
+      const child = rows.find((r) => r.author === `child-${tag}`);
+      expect(parent).toBeTruthy();
+      expect(child).toBeTruthy();
+      expect(child.parent_id).toBe(parent.id);
+      expect(body.data.idMap.root).toBe(parent.id);
+      expect(body.data.idMap.child).toBe(child.id);
+    }
+    const allIds = rows.map((r) => r.id);
+    expect(new Set(allIds).size).toBe(4);
+    expect(bodyA.data.idMap.root).not.toBe(bodyB.data.idMap.root);
+  });
+
+  it("数据库事务失败时整批回滚并返回 500 导入失败", async () => {
+    const token = await loginToken();
+    db.run(sql`CREATE TRIGGER import_fail_guard BEFORE INSERT ON "Comment" WHEN NEW.author = 'FAIL_TRIGGER' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    try {
+      const res = await api("/admin/data/import/comments", {
+        method: "POST",
+        token,
+        body: {
+          comments: [
+            { clientKey: "good", postSlug: "/rollback", author: "good", email: "g@x.com", contentText: "ok" },
+            { clientKey: "bad", postSlug: "/rollback", author: "FAIL_TRIGGER", email: "b@x.com", contentText: "bad" },
+          ],
+        },
+      });
+      expect(res.status).toBe(500);
+      expect(await json(res)).toEqual({ code: 500, message: "导入失败" });
+      const count = db.get(sql`SELECT COUNT(*) AS n FROM "Comment"`) as any;
+      expect(count.n).toBe(0);
+    } finally {
+      db.run(sql`DROP TRIGGER IF EXISTS import_fail_guard`);
+    }
+  });
 });
 
 describe("GET /admin/data/export/settings", () => {

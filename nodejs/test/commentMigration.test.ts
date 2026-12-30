@@ -228,8 +228,9 @@ describe("XML 与 HTML 轻量解析", () => {
     expect(conversion.errors[0].message).toContain("postSlug");
 
     const prepared = prepareComments(conversion);
-    expect(prepared.comments[1].parentId).toBe(1);
-    expect(prepared.comments[0].parentId).toBeUndefined();
+    expect(prepared.comments.map((item: any) => item.clientKey)).toEqual(["101", "102", "103"]);
+    expect(prepared.comments[1].parentKey).toBe("101");
+    expect(prepared.comments[0].parentKey).toBeUndefined();
     expect(prepared.stats).toMatchObject({ total: 6, valid: 3, failed: 1, skipped: 2, ready: 3 });
   });
 
@@ -263,7 +264,8 @@ describe("XML 与 HTML 轻量解析", () => {
     expect(conversion.comments[2]).toMatchObject({ sourceId: "p4", status: "pending" });
 
     const prepared = prepareComments(conversion);
-    expect(prepared.comments[1].parentId).toBe(1);
+    expect(prepared.comments[1].clientKey).toBe("p2");
+    expect(prepared.comments[1].parentKey).toBe("p1");
   });
 });
 
@@ -286,7 +288,8 @@ describe("JSON 来源识别、字段归一化与转换", () => {
       parentSourceId: "t1",
     });
     const prepared = prepareComments(conversion);
-    expect(prepared.comments[1].parentId).toBe(1);
+    expect(prepared.comments[1].clientKey).toBe("t2");
+    expect(prepared.comments[1].parentKey).toBe("t1");
   });
 
   it("自动识别 Valine（LeanCloud 日期对象与删除标记）", () => {
@@ -491,7 +494,8 @@ describe("字段映射与嵌套回复", () => {
       parentSourceId: "root",
     });
     const prepared = prepareComments(conversion);
-    expect(prepared.comments[1].parentId).toBe(1);
+    expect(prepared.comments[1].clientKey).toBe("child");
+    expect(prepared.comments[1].parentKey).toBe("root");
   });
 });
 
@@ -549,7 +553,7 @@ describe("去重签名与父评论目标 ID 规划", () => {
     expect(() => parseExistingCommentsText(JSON.stringify({ data: { comments: [{ postSlug: "/x" }] } }))).toThrow(/缺少或无效字段/);
   });
 
-  it("--skip-duplicates 同时跳过已有与文件内重复，并重映射父评论", () => {
+  it("--skip-duplicates 同时跳过已有与文件内重复，并传递父评论临时 key / 已有 parentId", () => {
     const conversion = convertComments(JSON.stringify(DEDUPE_RECORDS), {});
     const prepared = prepareComments(conversion, { existingComments: [EXISTING_ROOT], skipDuplicates: true });
     expect(prepared.stats).toMatchObject({
@@ -562,30 +566,58 @@ describe("去重签名与父评论目标 ID 规划", () => {
       duplicatesInFile: 1,
       ready: 4,
     });
-    expect(prepared.items.map((item: any) => [item.sourceId, item.targetId])).toEqual([
-      ["s2", 11],
-      ["s4", 12],
-      ["s5", 13],
-      ["s6", 14],
+    expect(prepared.items.map((item: any) => [item.sourceId, item.clientKey])).toEqual([
+      ["s2", "s2"],
+      ["s4", "s4"],
+      ["s5", "s5"],
+      ["s6", "s6"],
     ]);
     expect(prepared.comments.map((item: any) => item.author)).toEqual(["B", "D", "E", "F"]);
+    expect(prepared.comments[0].clientKey).toBe("s2");
+    expect(prepared.comments[0].parentKey).toBeUndefined();
     expect(prepared.comments[0].parentId).toBe(10);
-    expect(prepared.comments[1].parentId).toBe(11);
+    expect(prepared.comments[1].clientKey).toBe("s4");
+    expect(prepared.comments[1].parentKey).toBe("s2");
+    expect(prepared.comments[1].parentId).toBeUndefined();
+    expect(prepared.comments[2].parentKey).toBeUndefined();
     expect(prepared.comments[2].parentId).toBeUndefined();
+    expect(prepared.comments[3].parentKey).toBeUndefined();
     expect(prepared.comments[3].parentId).toBeUndefined();
     expect(prepared.warnings).toHaveLength(2);
     expect(prepared.duplicates.map((item: any) => item.reason).sort()).toEqual(["existing", "in-file"]);
   });
 
-  it("不跳过重复时仍按已有最大 ID 规划新 ID", () => {
+  it("不跳过重复时用临时 key 表达父子关系（不预测目标库 ID）", () => {
     const conversion = convertComments(JSON.stringify(DEDUPE_RECORDS), {});
     const prepared = prepareComments(conversion, { existingComments: [EXISTING_ROOT], skipDuplicates: false });
     expect(prepared.stats).toMatchObject({ duplicates: 0, duplicatesExisting: 0, duplicatesInFile: 0, ready: 6 });
-    expect(prepared.items.map((item: any) => item.targetId)).toEqual([11, 12, 13, 14, 15, 16]);
-    expect(prepared.comments[0].parentId).toBeUndefined();
-    expect(prepared.comments[1].parentId).toBe(11);
-    expect(prepared.comments[2].parentId).toBe(11);
-    expect(prepared.comments[3].parentId).toBe(13);
+    expect(prepared.items.map((item: any) => item.clientKey)).toEqual(["s1", "s2", "s3", "s4", "s5", "s6"]);
+    expect(prepared.comments[0].parentKey).toBeUndefined();
+    expect(prepared.comments[1].parentKey).toBe("s1");
+    expect(prepared.comments[2].parentKey).toBe("s1");
+    expect(prepared.comments[3].parentKey).toBe("s3");
+    expect(prepared.comments[4].parentKey).toBeUndefined();
+    expect(prepared.comments[5].parentKey).toBeUndefined();
+    expect(prepared.items.every((item: any) => item.targetId === undefined)).toBe(true);
+  });
+
+  it("源 ID 缺失或重复时生成稳定唯一的 clientKey", () => {
+    const records = [
+      { url: "/posts/k", nick: "A", mail: "a@x.com", comment: "root", created: BASE_TIME + 1 },
+      { url: "/posts/k", nick: "B", mail: "b@x.com", comment: "dup-id-1", created: BASE_TIME + 2, id: "same" },
+      { url: "/posts/k", nick: "C", mail: "c@x.com", comment: "dup-id-2", created: BASE_TIME + 3, id: "same" },
+      { url: "/posts/k", nick: "D", mail: "d@x.com", comment: "child", created: BASE_TIME + 4, pid: "same" },
+    ];
+    const conversion = convertComments(JSON.stringify(records), { source: "twikoo" });
+    const prepared = prepareComments(conversion);
+    const keys = prepared.comments.map((item: any) => item.clientKey);
+    expect(keys).toHaveLength(4);
+    expect(new Set(keys).size).toBe(4);
+    expect(keys[0]).toBe("comment-1");
+    expect(keys[1]).toBe("same");
+    expect(keys[2]).toBe("same#2");
+    expect(prepared.comments[3].parentKey).toBe("same");
+    expect(prepared.warnings.some((item: any) => item.message.includes("源 ID 重复出现"))).toBe(true);
   });
 });
 
@@ -664,7 +696,9 @@ describe("CLI 参数解析与集成（注入依赖，不访问网络与真实文
     expect(code).toBe(EXIT_OK);
     expect(io.out()).toContain("来源：twikoo（自动识别）");
     expect(io.out()).toContain("预览（前 2 条，共 2 条）");
-    expect(io.out()).toContain("parentId");
+    expect(io.out()).toContain("clientKey");
+    expect(io.out()).toContain("parentKey");
+    expect(io.out()).toContain("不再预测目标库 ID");
     expect(io.out()).toContain("dry-run：仅预览，未写入文件也未发送导入请求");
     expect(fetchCalled).toBe(false);
     expect(writeCalled).toBe(false);
@@ -712,7 +746,7 @@ describe("CLI 参数解析与集成（注入依赖，不访问网络与真实文
       total: 1,
     });
     expect(payload.comments).toHaveLength(1);
-    expect(payload.comments[0]).toMatchObject({ author: "乙", parentId: 5 });
+    expect(payload.comments[0]).toMatchObject({ author: "乙", clientKey: "t2", parentId: 5 });
     expect(io.out()).toContain("重复跳过：1 条");
     expect(io.out()).toContain("已写入 1 条评论到 out.json");
   });
@@ -723,7 +757,7 @@ describe("CLI 参数解析与集成（注入依赖，不访问网络与真实文
     const fetchImpl = async (url: string, init: any) => {
       calls.push({ url, method: init.method, auth: init.headers.Authorization, body: init.body });
       if (init.method === "GET") return fakeResponse(200, { code: 200, data: { comments: [] } });
-      return fakeResponse(200, { code: 200, message: "导入完成", data: { imported: 2 } });
+      return fakeResponse(200, { code: 200, message: "导入完成", data: { imported: 2, idMap: { t1: 1, t2: 2 } } });
     };
     const code = await runMigrationCli([
       "twikoo.json",
@@ -746,8 +780,12 @@ describe("CLI 参数解析与集成（注入依赖，不访问网络与真实文
     expect(calls[1].auth).toBe("Bearer secret-token-123");
     const body = JSON.parse(calls[1].body);
     expect(body.comments).toHaveLength(2);
-    expect(body.comments[1].parentId).toBe(1);
+    expect(body.comments[0].clientKey).toBe("t1");
+    expect(body.comments[1].clientKey).toBe("t2");
+    expect(body.comments[1].parentKey).toBe("t1");
+    expect(body.comments[1].parentId).toBeUndefined();
     expect(io.out()).toContain("服务端导入完成：成功 2 条");
+    expect(io.err()).toBe("");
     expect(io.out() + io.err()).not.toContain("secret-token-123");
   });
 
@@ -755,7 +793,7 @@ describe("CLI 参数解析与集成（注入依赖，不访问网络与真实文
     const io = capture();
     const fetchImpl = async (_url: string, init: any) => {
       if (init.method === "GET") return fakeResponse(200, { code: 200, data: { comments: [] } });
-      return fakeResponse(200, { code: 200, data: { imported: 1, errors: ["第 2 条缺少 author"] } });
+      return fakeResponse(200, { code: 200, data: { imported: 1, errors: ["第 2 条缺少 author"], idMap: { t1: 1 } } });
     };
     const code = await runMigrationCli([
       "twikoo.json",
@@ -770,7 +808,30 @@ describe("CLI 参数解析与集成（注入依赖，不访问网络与真实文
     expect(code).toBe(EXIT_PARTIAL);
     expect(io.err()).toContain("服务端失败明细");
     expect(io.err()).toContain("源记录第 2 条（源 ID t2）");
-    expect(io.err()).toContain("后续自增 ID 可能偏移");
+    expect(io.err()).toContain("失败条目及其依赖的子评论未导入");
+    expect(io.err()).not.toContain("idMap 缺少");
+    expect(io.out() + io.err()).not.toContain("secret-token-123");
+  });
+
+  it("--url 读取响应 idMap，缺少临时 key 时给出提示", async () => {
+    const io = capture();
+    const fetchImpl = async (_url: string, init: any) => {
+      if (init.method === "GET") return fakeResponse(200, { code: 200, data: { comments: [] } });
+      return fakeResponse(200, { code: 200, data: { imported: 2, idMap: { t1: 1 } } });
+    };
+    const code = await runMigrationCli([
+      "twikoo.json",
+      "--url", "http://example.test",
+      "--token", "secret-token-123",
+    ], {
+      env: {},
+      readTextFile: async () => JSON.stringify(TWIKOO),
+      fetchImpl,
+      stdout: (text: string) => io.stdout.push(text),
+      stderr: (text: string) => io.stderr.push(text),
+    });
+    expect(code).toBe(EXIT_OK);
+    expect(io.err()).toContain("服务端响应 idMap 缺少 1 个临时 key（t2）");
     expect(io.out() + io.err()).not.toContain("secret-token-123");
   });
 
