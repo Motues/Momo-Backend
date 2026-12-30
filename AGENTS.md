@@ -146,7 +146,8 @@ secondary text, `data-reveal="rise"` (never `data-aos`) and the 776 px breakpoin
 you need. User-facing guides live in `doc/guide/` (English mirror in `doc/en/guide/`); upgrade steps live in
 `doc/guide/operations/update.md`; per-version database and settings changes (including the SQL to run by
 hand) live in `doc/changelog.md`. `doc/vectors/README.md` lists every fixture and how each backend
-recomputes it. `doc/web/` is the VitePress documentation site (see `doc/web/README.md`); it builds the
+recomputes it. Root `CHANGELOG.md` is the user-facing bilingual release changelog (see "Changelog"
+below). `doc/web/` is the VitePress documentation site (see `doc/web/README.md`); it builds the
 Chinese and English guides and reference pages and is deployed to GitHub Pages by
 `.github/workflows/docs.yml`.
 
@@ -155,6 +156,24 @@ Chinese and English guides and reference pages and is deployed to GitHub Pages b
 - Conventional commits with a Chinese subject (e.g. `feat: 评论组件支持点赞`), then a bullet body.
 - One topic per commit; docs and fixtures go with the code that uses them.
 - Do not bump versions, create tags or publish to npm/Cloudflare unless the user asks.
+
+## Changelog
+
+Root `CHANGELOG.md` records every release in reverse chronological order, Chinese first and English
+right after within the same version entry. `doc/changelog.md` remains the database / settings-key
+and manual-SQL reference.
+
+- Version headings: `## [版本号] - YYYY-MM-DD`; SemVer, matching the `version` in each sub-project
+  `package.json`, dates `YYYY-MM-DD`. Put work not yet released under `## Unreleased Change`.
+- Chinese sections: `### 新增功能`, `### 体验优化`, `### 问题修复`, `### 其他变更`. The English part
+  is `### English` with fixed `#### Added`, `#### Improved`, `#### Fixed`, `#### Other changes`
+  in the same order. Omit a section in both languages when the release has no entries for it.
+- Entry shape: `- 一句话描述做了什么。@GitHub 用户名（可选的一句话补充）`. Author and parenthetical
+  are optional; add `@用户名` when taking over someone else's change. Describe what changed for
+  users rather than which file changed, and put user-facing behavior changes first.
+- `其他变更` / `Other changes` covers docs, build and dependency changes.
+- Attribute entries only for contributors other than the repository owner; the owner's own entries
+  omit the handle by default.
 
 ## Working agreement
 
