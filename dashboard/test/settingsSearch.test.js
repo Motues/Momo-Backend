@@ -83,6 +83,12 @@ describe('settingsCatalog —— 搜索匹配', () => {
 		expect(results.map((entry) => entry.id)).toContain('setting-sort');
 	});
 
+	it('合并后的区块关键词指向新的分组', () => {
+		expect(searchSettings('置顶').map((entry) => entry.id)).toContain('setting-likes');
+		expect(searchSettings('博主赞').map((entry) => entry.id)).toContain('setting-likes');
+		expect(searchSettings('自动关闭').map((entry) => entry.id)).toContain('setting-closed-posts');
+	});
+
 	it('按常见叫法匹配（SMTP / 黑名单 / 登录有效期）', () => {
 		expect(searchSettings('SMTP').map((entry) => entry.id)).toContain('setting-smtp');
 		expect(searchSettings('黑名单').map((entry) => entry.id)).toEqual(

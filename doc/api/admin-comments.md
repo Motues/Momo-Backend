@@ -72,4 +72,4 @@
 
 **成功**：有记录 `200 Post reopened`、`data: { postSlug, closed: false, changed: true }`；未关闭 `200 Post is not closed`、`data: { postSlug, closed: false, changed: false }`。
 
-> 三个接口均需 `Authorization: Bearer <token>`（失败 `401 Invalid token`）；面板「基本设置 → 按文章关闭评论」提供自动关闭天数与手动关闭文章管理。
+> 三个接口均需 `Authorization: Bearer <token>`（失败 `401 Invalid token`）；面板「基本设置 → 关闭评论」提供自动关闭天数与手动关闭文章管理。

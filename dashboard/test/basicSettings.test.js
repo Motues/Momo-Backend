@@ -782,7 +782,7 @@ describe('BasicSettings - 管理员评论密钥', () => {
 	});
 });
 
-describe('BasicSettings - 评论点赞与评论排序', () => {
+describe('BasicSettings - 点赞与标记和评论排序', () => {
 	const likesSwitch = () => wrapper.get('[data-test="comment-likes-enabled"]');
 	const likesState = () => wrapper.get('[data-test="comment-likes-state"]');
 	const switchableSwitch = () => wrapper.get('[data-test="comment-sort-switchable"]');
@@ -801,23 +801,23 @@ describe('BasicSettings - 评论点赞与评论排序', () => {
 		expect(switchableState().text()).toBe('已开启');
 	});
 
-	it('渲染「评论点赞」「评论排序」两个独立区块', async () => {
+	it('渲染「点赞与标记」「评论排序」两个独立区块', async () => {
 		await mountSettings();
-		const likesSection = sectionByTitle('评论点赞');
+		const likesSection = sectionByTitle('点赞与标记');
 		const sortSection = sectionByTitle('评论排序');
 
 		expect(likesSection).toBeTruthy();
 		expect(sortSection).toBeTruthy();
-		expect(likesSection.find('h2').text()).toContain('评论点赞');
+		expect(likesSection.find('h2').text()).toContain('点赞与标记');
 		expect(sortSection.find('h2').text()).toContain('评论排序');
 		// 原来的合并卡片不再存在
 		expect(wrapper.findAll('section h2').map((heading) => heading.text())).not.toContain('评论区');
 		expect(sortTrigger().text()).toContain('最早在前');
 	});
 
-	it('点赞开关只在「评论点赞」区块', async () => {
+	it('点赞开关只在「点赞与标记」区块', async () => {
 		await mountSettings();
-		const likesSection = sectionByTitle('评论点赞');
+		const likesSection = sectionByTitle('点赞与标记');
 		const sortSection = sectionByTitle('评论排序');
 
 		expect(likesSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(true);
@@ -828,9 +828,40 @@ describe('BasicSettings - 评论点赞与评论排序', () => {
 		expect(sortSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(false);
 	});
 
+	it('置顶 / 精选 / 博主赞与点赞同在一个「点赞与标记」区块', async () => {
+		await mountSettings();
+		const likesSection = sectionByTitle('点赞与标记');
+		const closeSection = sectionByTitle('关闭评论');
+
+		expect(likesSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(true);
+		expect(likesSection.find('[data-test="comment-pin-enabled"]').exists()).toBe(true);
+		expect(likesSection.find('[data-test="comment-featured-enabled"]').exists()).toBe(true);
+		expect(likesSection.find('[data-test="blogger-like-enabled"]').exists()).toBe(true);
+		expect(likesSection.find('[data-test="comment-close-after-days"]').exists()).toBe(false);
+		expect(closeSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(false);
+	});
+
+	it('自动关闭天数与手动关闭同在一个「关闭评论」区块', async () => {
+		await mountSettings();
+		const closeSection = sectionByTitle('关闭评论');
+
+		expect(closeSection).toBeTruthy();
+		expect(closeSection.find('[data-test="comment-close-after-days"]').exists()).toBe(true);
+		expect(closeSection.find('[data-test="closed-post-input"]').exists()).toBe(true);
+		expect(closeSection.find('[data-test="closed-post-add"]').exists()).toBe(true);
+	});
+
+	it('「博主标识」保持独立区块', async () => {
+		await mountSettings();
+		const badgeSection = sectionByTitle('博主标识');
+
+		expect(badgeSection).toBeTruthy();
+		expect(badgeSection.find('[data-test="comment-likes-enabled"]').exists()).toBe(false);
+	});
+
 	it('默认排序与「允许访客切换排序」只在「评论排序」区块', async () => {
 		await mountSettings();
-		const likesSection = sectionByTitle('评论点赞');
+		const likesSection = sectionByTitle('点赞与标记');
 		const sortSection = sectionByTitle('评论排序');
 
 		expect(sortSection.find('[data-test="comment-sort-order"]').exists()).toBe(true);
@@ -980,7 +1011,7 @@ describe('BasicSettings - 评论排序选项（comment_sort_options）', () => {
 	});
 });
 
-describe('BasicSettings - 按文章关闭评论', () => {
+describe('BasicSettings - 关闭评论', () => {
 	it('默认 comment_close_after_days=0，保存时归一化并提交', async () => {
 		await mountSettings();
 		expect(wrapper.vm.form.comment_close_after_days).toBe('0');

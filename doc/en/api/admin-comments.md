@@ -72,4 +72,4 @@
 
 **Success**: existing record `200 Post reopened`, `data: { postSlug, closed: false, changed: true }`; not closed `200 Post is not closed`, `data: { postSlug, closed: false, changed: false }`.
 
-> All three endpoints require `Authorization: Bearer <token>` (`401 Invalid token` on failure); the panel "Basic Settings → Close comments by post" provides the auto-close days and manual closed-post management.
+> All three endpoints require `Authorization: Bearer <token>` (`401 Invalid token` on failure); the panel "Basic Settings → Close comments" provides the auto-close days and manual closed-post management.

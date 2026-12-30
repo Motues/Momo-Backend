@@ -49,7 +49,7 @@ export const SETTINGS_CATALOG = [
 		route: '/settings/basic',
 		get title() { return t('settings.catalog.likes.title') },
 		get keywords() { return t('settings.catalog.likes.keywords').split('|'); },
-		keys: ['comment_likes_enabled'],
+		keys: ['comment_likes_enabled', 'comment_pin_enabled', 'comment_featured_enabled', 'blogger_like_enabled'],
 	},
 	{
 		id: 'setting-sort',
@@ -66,18 +66,11 @@ export const SETTINGS_CATALOG = [
 		keys: ['blogger_badge_enabled', 'blogger_badge_text'],
 	},
 	{
-		id: 'setting-lifecycle',
-		route: '/settings/basic',
-		get title() { return t('settings.catalog.lifecycle.title') },
-		get keywords() { return t('settings.catalog.lifecycle.keywords').split('|'); },
-		keys: ['comment_pin_enabled', 'comment_featured_enabled', 'blogger_like_enabled', 'comment_close_after_days'],
-	},
-	{
 		id: 'setting-closed-posts',
 		route: '/settings/basic',
 		get title() { return t('settings.catalog.closedPosts.title') },
 		get keywords() { return t('settings.catalog.closedPosts.keywords').split('|'); },
-		keys: [],
+		keys: ['comment_close_after_days'],
 	},
 	{
 		id: 'setting-admin-key',

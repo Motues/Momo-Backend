@@ -265,112 +265,112 @@
         </div>
       </section>
 
-      <!-- 评论点赞 -->
+      <!-- 点赞与标记 -->
       <section id="setting-likes" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-heart text-blue-500"></i> {{ t('settings.catalog.likes.title') }}
         </h2>
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.likes.enabled') }}</p>
-            <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.likes.hint') }}</p>
-          </div>
-          <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
-            <input type="checkbox" v-model="form.comment_likes_enabled" class="sr-only peer"
-              true-value="true" false-value="false" data-test="comment-likes-enabled">
-            <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-likes-state">
-              {{ form.comment_likes_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}
-            </span>
-          </label>
-        </div>
-      </section>
-
-      <!-- 评论生命周期 -->
-      <section id="setting-lifecycle" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-thumbtack text-blue-500"></i> {{ t('settings.catalog.lifecycle.title') }}
-        </h2>
         <div class="space-y-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.pin') }}</p>
-              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.pinHint') }}</p>
+              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.likes.enabled') }}</p>
+              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.likes.hint') }}</p>
             </div>
             <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
-              <input type="checkbox" v-model="form.comment_pin_enabled" class="sr-only peer"
-                true-value="true" false-value="false" data-test="comment-pin-enabled">
+              <input type="checkbox" v-model="form.comment_likes_enabled" class="sr-only peer"
+                true-value="true" false-value="false" data-test="comment-likes-enabled">
               <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.comment_pin_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700" data-test="comment-likes-state">
+                {{ form.comment_likes_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}
+              </span>
             </label>
           </div>
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.featured') }}</p>
-              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.featuredHint') }}</p>
+          <div class="pt-4 border-t border-gray-100 space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.pin') }}</p>
+                <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.pinHint') }}</p>
+              </div>
+              <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+                <input type="checkbox" v-model="form.comment_pin_enabled" class="sr-only peer"
+                  true-value="true" false-value="false" data-test="comment-pin-enabled">
+                <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.comment_pin_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+              </label>
             </div>
-            <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
-              <input type="checkbox" v-model="form.comment_featured_enabled" class="sr-only peer"
-                true-value="true" false-value="false" data-test="comment-featured-enabled">
-              <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.comment_featured_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
-            </label>
-          </div>
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.bloggerLike') }}</p>
-              <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.bloggerLikeHint') }}</p>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.featured') }}</p>
+                <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.featuredHint') }}</p>
+              </div>
+              <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+                <input type="checkbox" v-model="form.comment_featured_enabled" class="sr-only peer"
+                  true-value="true" false-value="false" data-test="comment-featured-enabled">
+                <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.comment_featured_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+              </label>
             </div>
-            <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
-              <input type="checkbox" v-model="form.blogger_like_enabled" class="sr-only peer"
-                true-value="true" false-value="false" data-test="blogger-like-enabled">
-              <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-              <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.blogger_like_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
-            </label>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium text-gray-700">{{ t('settings.basic.lifecycle.bloggerLike') }}</p>
+                <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.bloggerLikeHint') }}</p>
+              </div>
+              <label class="relative shrink-0 ms-4 inline-flex items-center cursor-pointer">
+                <input type="checkbox" v-model="form.blogger_like_enabled" class="sr-only peer"
+                  true-value="true" false-value="false" data-test="blogger-like-enabled">
+                <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                <span class="ms-3 text-sm font-medium whitespace-nowrap text-gray-700">{{ form.blogger_like_enabled === 'true' ? t('settings.common.on') : t('settings.common.off') }}</span>
+              </label>
+            </div>
           </div>
-          <div class="pt-4 border-t border-gray-100">
+        </div>
+      </section>
+
+      <!-- 关闭评论 -->
+      <section id="setting-closed-posts" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-lock text-blue-500"></i> {{ t('settings.catalog.closedPosts.title') }}
+        </h2>
+        <div class="space-y-5">
+          <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.lifecycle.closeAfterDays') }}</label>
             <input v-model.number="form.comment_close_after_days" type="number" min="0" max="3650" step="1"
               data-test="comment-close-after-days"
               class="w-full max-w-xs px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
             <p class="text-xs text-gray-400 mt-1">{{ t('settings.basic.lifecycle.closeAfterDaysHint') }}</p>
           </div>
-        </div>
-      </section>
-
-      <!-- 按文章关闭评论 -->
-      <section id="setting-closed-posts" data-settings-section class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-        <h2 class="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-lock text-blue-500"></i> {{ t('settings.catalog.closedPosts.title') }}
-        </h2>
-        <p class="text-sm text-gray-500 mb-4">{{ t('settings.basic.closedPosts.hint') }}</p>
-        <div class="flex flex-wrap gap-2">
-          <input v-model="newClosedPostSlug" type="text" @keydown.enter.prevent="addClosedPost"
-            :placeholder="t('settings.basic.closedPosts.placeholder')"
-            :aria-label="t('settings.basic.closedPosts.placeholder')"
-            data-test="closed-post-input"
-            class="flex-1 min-w-0 md:max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
-          <button type="button" @click="addClosedPost" :disabled="!newClosedPostSlug.trim() || closedPostSubmitting"
-            data-test="closed-post-add"
-            class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
-            {{ t('settings.basic.closedPosts.add') }}
-          </button>
-        </div>
-        <p v-if="closedPostError" role="alert" class="mt-1 text-xs text-red-500" data-test="closed-post-error">{{ closedPostError }}</p>
-        <div class="mt-3 flex flex-wrap gap-2" data-test="closed-post-list">
-          <span v-for="post in closedPosts" :key="post.postSlug"
-            class="inline-flex items-center gap-1 max-w-full px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm break-all">
-            {{ post.postSlug }}
-            <button type="button" @click="removeClosedPost(post.postSlug)"
-              :aria-label="t('settings.basic.closedPosts.removeAria', { slug: post.postSlug })"
-              :title="t('settings.common.remove')" data-test="closed-post-remove"
-              class="hover:text-red-500 transition-colors leading-none">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </span>
-          <span v-if="closedPosts.length === 0" class="text-xs text-gray-400 leading-[28px]" data-test="closed-post-empty">
-            {{ t('settings.basic.closedPosts.empty') }}
-          </span>
+          <div class="pt-4 border-t border-gray-100">
+            <p class="text-sm font-medium text-gray-700 mb-1">{{ t('settings.basic.closedPosts.label') }}</p>
+            <p class="text-sm text-gray-500 mb-4">{{ t('settings.basic.closedPosts.hint') }}</p>
+            <div class="flex flex-wrap gap-2">
+              <input v-model="newClosedPostSlug" type="text" @keydown.enter.prevent="addClosedPost"
+                :placeholder="t('settings.basic.closedPosts.placeholder')"
+                :aria-label="t('settings.basic.closedPosts.placeholder')"
+                data-test="closed-post-input"
+                class="flex-1 min-w-0 md:max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm" />
+              <button type="button" @click="addClosedPost" :disabled="!newClosedPostSlug.trim() || closedPostSubmitting"
+                data-test="closed-post-add"
+                class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors text-sm font-medium whitespace-nowrap">
+                {{ t('settings.basic.closedPosts.add') }}
+              </button>
+            </div>
+            <p v-if="closedPostError" role="alert" class="mt-1 text-xs text-red-500" data-test="closed-post-error">{{ closedPostError }}</p>
+            <div class="mt-3 flex flex-wrap gap-2" data-test="closed-post-list">
+              <span v-for="post in closedPosts" :key="post.postSlug"
+                class="inline-flex items-center gap-1 max-w-full px-3 py-1 bg-blue-50 border border-blue-200 text-blue-700 rounded-full text-sm break-all">
+                {{ post.postSlug }}
+                <button type="button" @click="removeClosedPost(post.postSlug)"
+                  :aria-label="t('settings.basic.closedPosts.removeAria', { slug: post.postSlug })"
+                  :title="t('settings.common.remove')" data-test="closed-post-remove"
+                  class="hover:text-red-500 transition-colors leading-none">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </span>
+              <span v-if="closedPosts.length === 0" class="text-xs text-gray-400 leading-[28px]" data-test="closed-post-empty">
+                {{ t('settings.basic.closedPosts.empty') }}
+              </span>
+            </div>
+          </div>
         </div>
       </section>
 

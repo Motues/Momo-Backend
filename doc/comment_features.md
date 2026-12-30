@@ -264,7 +264,7 @@ CREATE INDEX IF NOT EXISTS idx_cl_comment ON "CommentLike"("comment_id");
 
 ### 8.2 设置项与评论列表
 
-- 「基本设置」页新增「评论点赞」与「评论排序」区块：点赞开关 `comment_likes_enabled`；默认排序 `comment_sort_order`；允许访客切换 `comment_sort_switchable`；前台显示哪些排序方式 `comment_sort_options` 用三个复选项配置，顺序固定为最新 → 最早 → 最热门，至少保留一项；点赞关闭时「最热门」不可选且自动取消，默认排序下拉只列已选项。读取走 `GET /admin/settings?type=basic`，保存走 `PUT /admin/settings`；
+- 「基本设置」页提供「点赞与标记」「评论排序」「关闭评论」区块：「点赞与标记」集中点赞开关 `comment_likes_enabled` 与置顶 / 精选 / 博主赞开关 `comment_pin_enabled` / `comment_featured_enabled` / `blogger_like_enabled`；「评论排序」配置默认排序 `comment_sort_order`、允许访客切换 `comment_sort_switchable`、前台显示哪些排序方式 `comment_sort_options`（三个复选项，顺序固定为最新 → 最早 → 最热门，至少保留一项；点赞关闭时「最热门」不可选且自动取消，默认排序下拉只列已选项）；「关闭评论」集中自动关闭天数 `comment_close_after_days` 与按文章手动关闭列表。读取走 `GET /admin/settings?type=basic`，保存走 `PUT /admin/settings`；
 - 「账户安全」页新增「登录有效期（分钟）」数字输入（1–43200，默认 60），读取 `type=account`，保存时只提交 `admin_token_ttl_minutes`；
 - 管理端评论列表新增「点赞数」列（桌面表格 + 移动端卡片），数据来自 `GET /admin/comments/list` 的 `likeCount`（脏值按 `0` 展示）。
 
