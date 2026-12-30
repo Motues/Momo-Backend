@@ -7,6 +7,7 @@
 
 | Version | Database changes | Manual SQL required |
 | --- | --- | --- |
+| `v1.9.2` | Add composite indexes for the public comment list and verification details; add `WebhookLog` / `ClosedPost` tables | No, self-migration adds tables / indexes on all three backends |
 | `v1.9.0` | Add `AdminLoginHistory` table; add `is_pinned` / `is_featured` / `blogger_liked` columns to `Comment` | No, self-migration adds the table / columns on all three backends |
 | `v1.8.6` | Add `CommentLike` table | No, self-migration adds the table on all three backends |
 | `v1.8.0` | Add `LinkSyncRequest` / `TrustedLink` / `DormantNotice` / `MailLog`; add `source` column to `TrustedLink` | No, self-migration adds tables / columns |
@@ -17,7 +18,7 @@
 
 > "No manual SQL required" means startup self-migration on all three backends adds the changes; if self-migration fails or your database skipped it, run the SQL for that version manually.
 
-## Unreleased (fold into the corresponding version at the next release)
+## `v1.9.2` Version
 
 **Database changes**:
 - Add composite indexes for the public comment list and verification details: `Comment(post_slug, status, pub_date, id)`, `Comment(parent_id)`, `VerifyRecord(post_slug, created_at)`, `VerifyRecord(ip_address, created_at)`. Self-migration `0011_public_list_indexes` on Node.js / Go and `0012_public_list_indexes` on Worker; all are `CREATE INDEX IF NOT EXISTS`, so no manual SQL is needed.

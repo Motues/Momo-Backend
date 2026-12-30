@@ -47,6 +47,11 @@ export const DATABASE_CHANGES = [
 		summary:
 			'新增 AdminLoginHistory 表，Comment 增加 is_pinned / is_featured / blogger_liked 列；并新增第三方验证、评论生命周期、可配置限流、登录保护与通知 / Webhook 设置键（无需 SQL）。',
 	},
+	{
+		version: '1.9.2',
+		summary:
+			'新增公开评论列表与认证明细复合索引、WebhookLog 与 ClosedPost 表；并新增评论自动关闭、令牌端点限流与 Webhook 日志保留设置键（无需 SQL）。',
+	},
 ];
 
 /**

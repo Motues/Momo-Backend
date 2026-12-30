@@ -7,6 +7,7 @@
 
 | 版本 | 数据库变更 | 需要手工 SQL |
 | --- | --- | --- |
+| `v1.9.2` | 新增公开评论列表与认证明细复合索引；新增 `WebhookLog` / `ClosedPost` 表 | 否，三端自迁移自动补表 / 补索引 |
 | `v1.9.0` | 新增 `AdminLoginHistory` 表；`Comment` 加 `is_pinned` / `is_featured` / `blogger_liked` 列 | 否，三端自迁移自动补表 / 补列 |
 | `v1.8.6` | 新增 `CommentLike` 表 | 否，三端自迁移自动补表 |
 | `v1.8.0` | 新增 `LinkSyncRequest` / `TrustedLink` / `DormantNotice` / `MailLog`，`TrustedLink` 加 `source` 列 | 否，自迁移补表 / 补列 |
@@ -17,7 +18,7 @@
 
 > 「不需要手工 SQL」指三端启动时自迁移会补齐；若自迁移失败，或你的库跳过了自迁移，按对应版本的 SQL 手工执行。
 
-## 未发布（下次发版时归入对应版本）
+## `v1.9.2` 版本
 
 **数据库变更**：
 - 新增公开评论列表与认证明细复合索引：`Comment(post_slug, status, pub_date, id)`、`Comment(parent_id)`、`VerifyRecord(post_slug, created_at)`、`VerifyRecord(ip_address, created_at)`。Node.js / Go 自迁移 `0011_public_list_indexes`，Worker `0012_public_list_indexes`；均为 `CREATE INDEX IF NOT EXISTS`，无需手工 SQL。

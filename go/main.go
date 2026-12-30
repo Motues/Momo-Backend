@@ -23,7 +23,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const Version = "1.9.1"
+const Version = "1.9.2"
 
 func main() {
 
